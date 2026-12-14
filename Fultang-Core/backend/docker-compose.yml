@@ -22,6 +22,9 @@ services:
       # surchargeant cette variable pour un environnement de démo plus
       # proche de la production).
       - TENANT_ROOT_DOMAIN=${TENANT_ROOT_DOMAIN:-localhost}
+      # Adresse sans sous-domaine d'établissement (localhost, démonstration) :
+      # hôpital principal. Tout agent appartient à un établissement.
+      - TENANT_PAR_DEFAUT=${TENANT_PAR_DEFAUT:-fultang}
     depends_on:
       - service-personnel
     networks:

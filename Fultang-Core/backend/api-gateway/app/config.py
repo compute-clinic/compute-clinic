@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Domaine racine utilisé pour la résolution de tenant par sous-domaine
     # (Phase 2.1) : <tenant_identifier>.TENANT_ROOT_DOMAIN
     TENANT_ROOT_DOMAIN: str = "fulltang.com"
+    # Établissement pris quand l'adresse n'a pas de sous-domaine d'établissement
+    # (localhost, démonstration) : l'identifiant de l'hôpital principal, « fultang ».
+    TENANT_PAR_DEFAUT: str = ""
 
     # Jeton partagé prouvant au Tenant Service que l'appelant est la
     # Gateway (communication interne, GET /tenants/resolve/). Pas de valeur

@@ -80,11 +80,17 @@ class TenantResolver:
         tenant_service_url: str,
         root_domain: str,
         internal_service_token: str,
+        default_identifier: str = "",
     ):
         self._client = http_client
         self._tenant_service_url = tenant_service_url.rstrip("/")
         self._root_domain = root_domain.lower()
         self._internal_service_token = internal_service_token
+        # Établissement utilisé quand l'adresse n'a pas de sous-domaine
+        # d'établissement (localhost, adresse de démonstration) : l'hôpital
+        # principal. Tout agent appartient à un établissement ; il n'y a plus
+        # de « pool non assigné » côté connexion. Vide = ancien comportement.
+        self._default_identifier = (default_identifier or "").strip().lower()
 
     def extract_identifier(self, hostname: str) -> Optional[str]:
         """
@@ -121,7 +127,7 @@ class TenantResolver:
         interne rejeté par IsInternalService — 401/403 imprévus ici :
         c'est un problème de configuration, pas un cas métier).
         """
-        identifier = self.extract_identifier(hostname)
+        identifier = self.extract_identifier(hostname) or self._default_identifier or None
         if identifier is None:
             return None
 

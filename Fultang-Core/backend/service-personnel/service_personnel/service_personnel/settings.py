@@ -188,6 +188,12 @@ DATABASE_ROUTERS = ['api.tenant_routing.router.TenantDatabaseRouter']
 # aucun nouveau protocole introduit.
 TENANT_SERVICE_URL = os.environ.get('TENANT_SERVICE_URL', 'http://fultang-tenant-web:8000')
 TENANT_SERVICE_INTERNAL_TOKEN = os.environ.get('TENANT_SERVICE_INTERNAL_TOKEN', '')
+
+# Hôpital principal : l'établissement auquel appartiennent les comptes
+# historiques de Fultang (même identifiant fixe dans tenant-service,
+# tenants/hopital_principal.py). Tout agent appartient à un établissement :
+# la colonne tenant_id n'accepte plus de valeur vide.
+HOPITAL_PRINCIPAL_TENANT_ID = os.getenv('HOPITAL_PRINCIPAL_TENANT_ID', '00000000-0000-4000-8000-0000000f0174')
 TENANT_SERVICE_TIMEOUT_SECONDS = int(os.environ.get('TENANT_SERVICE_TIMEOUT_SECONDS', '5'))
 
 # Cache TTL du mapping tenant → base (voir api/tenant_routing/cache.py).

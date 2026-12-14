@@ -121,7 +121,7 @@ def seed_papiers():
                     continue
                 doc = DocumentPersonnel(
                     personnel_id=agent.id_personnel,
-                    tenant_id=getattr(agent, 'tenant_id', None),
+                    tenant_id=agent.tenant_id,
                     type_document=type_doc,
                     libelle=f"{libelle} — {agent.nom} {agent.prenom}",
                 )
@@ -149,6 +149,10 @@ def get_service_map():
 
 
 def upsert_person(model_cls, email, matricule, defaults):
+    # Tout agent appartient à un établissement : les comptes de démonstration
+    # sont ceux de l'hôpital principal (identifiant fixe, voir settings).
+    from django.conf import settings
+    defaults = dict(defaults, tenant_id=settings.HOPITAL_PRINCIPAL_TENANT_ID)
     obj = model_cls.objects.filter(email=email).first()
     if not obj:
         obj = model_cls.objects.filter(matricule=matricule).first()

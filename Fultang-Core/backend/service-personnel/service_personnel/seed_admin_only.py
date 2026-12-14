@@ -32,6 +32,8 @@ def seed_admin():
         'service': None,
     }
     
+    from django.conf import settings
+    defaults['tenant_id'] = settings.HOPITAL_PRINCIPAL_TENANT_ID  # compte de l'hôpital principal
     obj, created = Admin.objects.get_or_create(
         email=email,
         defaults=defaults

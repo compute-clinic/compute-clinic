@@ -70,6 +70,8 @@ class DemandeServiceViewSet(viewsets.ModelViewSet):
             )
         data = request.data.copy()
         tenant_id = getattr(request.user, 'tenant_id', None)
+        if not tenant_id:
+            return Response({"detail": "Aucun établissement : tout agent appartient à un établissement (hôpital)."}, status=status.HTTP_400_BAD_REQUEST)
         nom = (data.get('nom_service_propose') or '').strip()
         if not nom:
             return Response({'nom_service_propose': ['Ce champ est obligatoire.']}, status=status.HTTP_400_BAD_REQUEST)
@@ -84,7 +86,7 @@ class DemandeServiceViewSet(viewsets.ModelViewSet):
                 demandeur_email = ''
 
         instance = DemandeService.objects.create(
-            tenant_id=UUID(str(tenant_id)) if tenant_id else None,
+            tenant_id=UUID(str(tenant_id)),
             nom_service_propose=nom,
             desc_service=data.get('desc_service', ''),
             code_analytique_propose=data.get('code_analytique_propose', ''),

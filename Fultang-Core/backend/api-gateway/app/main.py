@@ -103,6 +103,7 @@ tenant_resolver = TenantResolver(
     settings.SERVICE_TENANT_URL,
     settings.TENANT_ROOT_DOMAIN,
     settings.TENANT_SERVICE_INTERNAL_TOKEN,
+    settings.TENANT_PAR_DEFAUT,
 )
 
 

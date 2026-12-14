@@ -77,11 +77,11 @@ class Personnel(models.Model):
     # (tenant-service), pas de ForeignKey : bases de données distinctes.
     # editable=False : DRF exclut automatiquement ce champ de l'écriture sur
     # tous les serializers `fields = '__all__'` existants, donc aucun client
-    # ne peut jamais définir son propre tenant_id via l'API CRUD. NULL =
-    # compte non encore rattaché à un tenant (pool historique/dev — voir
-    # AuthVerifyView) ; ce n'est pas un état définitif, seulement transitoire
-    # tant que la phase de provisioning/migration de données n'existe pas.
-    tenant_id = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
+    # ne peut jamais définir son propre tenant_id via l'API CRUD.
+    # OBLIGATOIRE : tout agent appartient à un établissement (BF-33, RG-PI-01).
+    # Les anciens comptes sans établissement ont été rattachés à l'hôpital
+    # principal (migration 0012) ; la base refuse désormais un compte sans établissement.
+    tenant_id = models.UUIDField(editable=False, db_index=True)
 
     nom = models.CharField(max_length=100)
     prenom = models.CharField(max_length=100)
@@ -273,7 +273,7 @@ def _chemin_papier_personnel(instance, filename):
 class DocumentPersonnel(models.Model):
     """Pièce du dossier RH d'un agent (recrutement et suivi)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    tenant_id = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
+    tenant_id = models.UUIDField(editable=False, db_index=True)
     personnel_id = models.UUIDField(db_index=True)
     type_document = models.CharField(
         max_length=20,
@@ -308,7 +308,7 @@ class DemandeService(models.Model):
     le service lui-même : validation directeur puis plateforme CompuClinic.
     """
     id_demande = models.AutoField(primary_key=True)
-    tenant_id = models.UUIDField(null=True, blank=True, db_index=True)
+    tenant_id = models.UUIDField(db_index=True)
     nom_service_propose = models.CharField(max_length=100)
     desc_service = models.TextField(blank=True, default='')
     code_analytique_propose = models.CharField(max_length=100, blank=True, default='')

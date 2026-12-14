@@ -53,7 +53,10 @@ class BasePersonnelSerializer(serializers.ModelSerializer):
         # même source de vérité que le Router lui-même — jamais d'une
         # valeur fournie par le client.
         tenant_context = get_current_tenant_context()
-        validated_data['tenant_id'] = tenant_context.tenant_id if tenant_context else None
+        if tenant_context is None or not tenant_context.tenant_id:
+            raise serializers.ValidationError(
+                {"detail": "Aucun établissement : tout agent appartient à un établissement (hôpital)."})
+        validated_data['tenant_id'] = tenant_context.tenant_id
 
         return super().create(validated_data)
 

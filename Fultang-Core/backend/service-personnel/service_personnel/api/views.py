@@ -374,11 +374,15 @@ class AuthVerifyView(APIView):
         email = request.data.get('email')
         username = request.data.get('username')
         password = request.data.get('password')
-        tenant_id = request.data.get('tenant_id')  # None = pool non assigné
+        tenant_id = request.data.get('tenant_id')
         login_identifier = email or username
 
         if not login_identifier or not password:
             return Response({"detail": "Email ou nom d'utilisateur et mot de passe requis"}, status=status.HTTP_400_BAD_REQUEST)
+        # Plus de « pool non assigné » : on se connecte toujours dans un établissement.
+        if not tenant_id:
+            return Response({"detail": "Connexion impossible sans établissement : utilisez l'adresse de votre hôpital."},
+                            status=status.HTTP_401_UNAUTHORIZED)
 
         # Doit être fait AVANT tout accès ORM ci-dessous (y compris les
         # logs de debug qui suivent) — voir tenant_routing/router.py.
@@ -738,6 +742,8 @@ class PersonnelViewSet(viewsets.ViewSet):
         # BasePersonnelSerializer.create() dans serializers.py pour le
         # même correctif appliqué aux ModelViewSet génériques).
         tenant_context = get_current_tenant_context()
+        if tenant_context is None or not tenant_context.tenant_id:
+            return Response({"detail": "Aucun établissement : tout agent appartient à un établissement (hôpital)."}, status=status.HTTP_400_BAD_REQUEST)
 
         requester_roles = getattr(request.user, 'roles', []) or []
         if poste in POSTES_RESERVES_HR and not any(r in requester_roles for r in ('Admin', 'Directeur', 'PLATFORM_ADMIN')):
@@ -762,7 +768,7 @@ class PersonnelViewSet(viewsets.ViewSet):
             'date_embauche': data.get('date_embauche'),
             'statut': data.get('statut', 'Actif'),
             'mot_de_passe': make_password(temporary_password),
-            'tenant_id': tenant_context.tenant_id if tenant_context else None,
+            'tenant_id': tenant_context.tenant_id,
         }
         
         service_id = data.get('service')
@@ -947,10 +953,12 @@ class PersonnelViewSet(viewsets.ViewSet):
         if type_doc not in types_ok:
             type_doc = TypeDocumentPersonnel.AUTRE
         deposant = getattr(request.user, 'id', None)
-        tenant_id = getattr(request.user, 'tenant_id', None)
+        tenant_id = getattr(request.user, 'tenant_id', None) or getattr(user, 'tenant_id', None)
+        if not tenant_id:
+            return Response({"detail": "Aucun établissement : tout agent appartient à un établissement (hôpital)."}, status=status.HTTP_400_BAD_REQUEST)
         doc = DocumentPersonnel.objects.create(
             personnel_id=user.id_personnel,
-            tenant_id=tenant_id or getattr(user, 'tenant_id', None),
+            tenant_id=tenant_id,
             type_document=type_doc,
             libelle=(request.data.get('libelle') or '').strip()[:255],
             fichier=fichier,
