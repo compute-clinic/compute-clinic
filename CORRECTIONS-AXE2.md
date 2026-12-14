@@ -221,3 +221,12 @@ J'ai corrigé les transactions ouvertes sur la mauvaise base : la création d'un
   - `backend/fultang-compta-financiere/apps/caisse/` : `models/quittance.py`, `views/__init__.py`
   - `backend/fultang-compta-financiere/apps/sorties/` : `models/demande_achat.py`, `models/facture.py`, `views/__init__.py`
   - `backend/fultang-compta-financiere/apps/integration/relais.py`
+
+## 12. Écrans de la caisse
+
+J'ai corrigé l'écran de facturation : chaque acte dû est coché (consultation, examen, médicament, payables séparément), le montant est celui des actes cochés, et la quittance envoie la liste des actes payés au lieu que l'écran débloque lui-même la visite.
+
+J'ai corrigé l'affichage de l'état des actes (à payer, payé, sans frais, indisponible), l'avertissement de caisse non clôturée, et le faux « Aucun impayé » affiché pendant le chargement.
+
+- **Modifiés** :
+  - `Frontend/src/Pages/Cashier/` : `PatientInvoiceModal.jsx`, `Cashier.jsx`, `PatientBillingPanel.jsx`, `PatientsList.jsx`, `components/CaisseContextBanner.jsx`

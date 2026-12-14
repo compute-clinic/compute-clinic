@@ -7,10 +7,11 @@ import { searchPatientsForHistory } from "../../services/caissierApi.js";
 const formatFcfa = (value) =>
     new Intl.NumberFormat("fr-FR").format(Number(value) || 0);
 
-export default function PatientsList({ patientsList, onRefresh }) {
+export default function PatientsList({ patientsList, onRefresh, chargement = false }) {
     PatientsList.propTypes = {
         patientsList: PropTypes.array.isRequired,
         onRefresh: PropTypes.func,
+        chargement: PropTypes.bool,
     };
 
     const [searchQuery, setSearchQuery] = useState("");
@@ -214,7 +215,7 @@ export default function PatientsList({ patientsList, onRefresh }) {
                 {filteredAssistant.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-10 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200">
                         <AlertCircle className="h-10 w-10 text-gray-400 mb-3" />
-                        <p className="text-gray-600 font-medium">Aucun patient avec impayé détecté</p>
+                        <p className="text-gray-600 font-medium">{chargement ? "Recherche des impayés en cours…" : "Aucun patient avec impayé détecté"}</p>
                         <p className="text-sm text-gray-500 mt-1">Utilisez la recherche ci-dessus pour un patient walk-in.</p>
                     </div>
                 ) : (

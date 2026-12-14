@@ -15,6 +15,8 @@ export function Cashier() {
   const [patients, setPatients] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [authError, setAuthError] = useState(false);
+  // Tant que la première réponse n'est pas arrivée, on ne dit pas « Aucun impayé » (CAI-2).
+  const [premierChargement, setPremierChargement] = useState(true);
 
   const fetchPatients = useCallback(async (page = 1, isBackground = false) => {
     if (!getToken()) {
@@ -30,6 +32,7 @@ export function Cashier() {
       if (response.success) {
         const newData = response.data || [];
         setPatients(prev => deepEqual(prev, newData) ? prev : newData);
+        setPremierChargement(false);
       }
     } catch (error) {
       if (!isBackground) setIsLoading(false);
@@ -67,7 +70,9 @@ export function Cashier() {
             <p className="text-sm text-slate-500 m-0">Bonjour,</p>
             <p className="text-xl font-bold text-slate-900 m-0">{userName}</p>
             <p className="text-sm text-slate-600 mt-1 m-0">
-              {patientsAvecImpayes.length > 0 ? (
+              {premierChargement ? (
+                <>Recherche des impayés en cours…</>
+              ) : patientsAvecImpayes.length > 0 ? (
                 <>
                   <strong>{patientsAvecImpayes.length}</strong> patient{patientsAvecImpayes.length !== 1 ? 's' : ''} avec impayé{patientsAvecImpayes.length !== 1 ? 's' : ''} détecté{patientsAvecImpayes.length !== 1 ? 's' : ''}
                 </>
@@ -102,6 +107,7 @@ export function Cashier() {
 
       <PatientsList
         patientsList={patients}
+        chargement={premierChargement}
         onRefresh={() => fetchPatients(1, false)}
       />
     </CashierLayout>

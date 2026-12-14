@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Wallet } from 'lucide-react';
+import { Wallet, AlertTriangle } from 'lucide-react';
 import { formatFcfa } from './cashierTheme.js';
 
 /**
@@ -7,6 +7,20 @@ import { formatFcfa } from './cashierTheme.js';
  */
 export function CaisseContextBanner({ caisse, className = '' }) {
   if (!caisse) return null;
+
+  if (caisse.perimee) {
+    const jour = caisse.date ? new Date(caisse.date).toLocaleDateString('fr-FR') : '';
+    return (
+      <div className={`mb-5 flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 ${className}`}>
+        <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+        <div>
+          <strong>La caisse ouverte le {jour} n&apos;a pas été clôturée.</strong> Clôturez-la (comptage et
+          rapport) dans « Caisse journalière », puis ouvrez la caisse du jour : aucun encaissement n&apos;est
+          possible d&apos;ici là.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -35,6 +49,8 @@ CaisseContextBanner.propTypes = {
     libelle_periode: PropTypes.string,
     solde_ouverture: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
     solde_theorique: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    perimee: PropTypes.bool,
+    date: PropTypes.string,
   }),
   className: PropTypes.string,
 };

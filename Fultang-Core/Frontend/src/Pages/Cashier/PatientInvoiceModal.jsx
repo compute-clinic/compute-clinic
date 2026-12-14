@@ -14,7 +14,8 @@ import { useAuthentication } from '../../Utils/Provider.jsx';
 import Loader from '../../GlobalComponents/Loader';
 import { MOTIFS_QUITTANCE } from '../../constants/motifsCaisse.js';
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
-import { getVisiteEnCoursNonPayee, confirmVisitePaiement } from '../../services/visiteApi.js';
+import { confirmVisitePaiement } from '../../services/visiteApi.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 
 const formatFcfa = (value) =>
     new Intl.NumberFormat('fr-FR').format(Number(value) || 0);
@@ -23,16 +24,12 @@ function inferTypeRecette(prestations = []) {
     if (!prestations.length) return 'consultation';
     const types = prestations.map((p) => p.type_recette || p.categorie || 'autre');
     if (types.every((t) => t === 'consultation')) return 'consultation';
+    if (types.every((t) => t === 'pharmacie')) return 'pharmacie';
     if (types.some((t) => t === 'laboratoire')) return 'laboratoire';
     if (types.some((t) => t === 'imagerie')) return 'imagerie';
     return 'autre';
 }
 
-// La quittance paie-t-elle la consultation ? (sans détail des prestations : oui, comme avant)
-function couvreConsultation(prestations = []) {
-    if (!prestations.length) return true;
-    return prestations.some((p) => (p.type_recette || p.categorie) === 'consultation');
-}
 
 export default function PatientInvoiceModal({
     isOpen,
@@ -62,19 +59,16 @@ export default function PatientInvoiceModal({
     const [ficheLoading, setFicheLoading] = useState(false);
     const [caisseOuverte, setCaisseOuverte] = useState(null);
     const [caisseLoading, setCaisseLoading] = useState(false);
-    const [visiteCible, setVisiteCible] = useState(null);
+    // Actes que cette quittance va payer (cochés par défaut). Entretiens de terrain :
+    // le patient peut payer la consultation, l'examen ou les médicaments séparément.
+    const [selection, setSelection] = useState([]);
 
     const prestations = fiche?.prestations_a_payer || patient?.prestations_a_payer || [];
-    const montantSuggere =
-        fiche?.montant_restant_total ??
-        patient?.montant_restant_total ??
-        patient?.montant_restant ??
-        patient?.montant_total_suggere ??
-        prestations.reduce((s, p) => s + (Number(p.montant) || 0), 0);
-    const motifSuggere =
-        patient?.motif_caisse ||
-        prestations.map((p) => p.libelle).join(' ; ') ||
-        'Paiement prestations médicales';
+    const choisies = prestations.filter((p) => selection.includes(p.id));
+    const montantSuggere = choisies.reduce((s, p) => s + (Number(p.montant) || 0), 0);
+    const basculer = (id) => setSelection((prev) => (
+        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    ));
 
     const [formData, setFormData] = useState({
         montant: '',
@@ -126,10 +120,8 @@ export default function PatientInvoiceModal({
             loadQuittances();
             loadFiche();
             if (mode === 'facturer') loadCaisse();
-            getVisiteEnCoursNonPayee(patient.id)
-                .then(setVisiteCible)
-                .catch(() => setVisiteCible(null));
             const prest = patient.prestations_a_payer || [];
+            setSelection(prest.map((p) => p.id));
             const montant =
                 patient.montant_restant_total ??
                 patient.montant_restant ??
@@ -151,19 +143,19 @@ export default function PatientInvoiceModal({
 
     useEffect(() => {
         if (fiche && isFacturerMode) {
-            const montant = fiche.montant_restant_total ?? 0;
-            const motif =
-                fiche.prestations_a_payer?.map((p) => p.libelle).join(' ; ') ||
-                'Paiement prestations médicales';
-            if (montant > 0) {
-                setFormData((prev) => ({
-                    ...prev,
-                    montant: String(montant),
-                    motif,
-                }));
-            }
+            setSelection((fiche.prestations_a_payer || []).map((p) => p.id));
         }
     }, [fiche, mode, isFacturerMode]);
+
+    // Montant et motif suivent les actes cochés.
+    useEffect(() => {
+        if (!isFacturerMode || prestations.length === 0) return;
+        setFormData((prev) => ({
+            ...prev,
+            montant: montantSuggere ? String(montantSuggere) : '',
+            motif: choisies.map((p) => p.libelle).join(' ; ') || prev.motif,
+        }));
+    }, [selection.join('|'), fiche]);
 
     const loadQuittances = async () => {
         if (!patient?.id) return;
@@ -236,12 +228,17 @@ export default function PatientInvoiceModal({
             }
         }
 
+        if (prestations.length > 0 && choisies.length === 0) {
+            showWarning('Cochez au moins un acte à encaisser.', 'Aucun acte choisi');
+            return;
+        }
         const montantNum = parseFloat(formData.montant);
-        if (montantSuggere > 0 && montantNum < montantSuggere) {
+        if (choisies.length > 0 && montantNum !== montantSuggere) {
             showWarning(
-                `Le montant saisi (${formatFcfa(montantNum)}) est inférieur au total dû (${formatFcfa(montantSuggere)} FCFA).`,
-                'Attention',
+                `Le montant (${formatFcfa(montantNum)} FCFA) doit être celui des actes cochés (${formatFcfa(montantSuggere)} FCFA).`,
+                'Montant',
             );
+            return;
         }
 
         setSubmitting(true);
@@ -256,12 +253,12 @@ export default function PatientInvoiceModal({
                 montant: montantNum,
                 motif: formData.motif,
                 mode_paiement: formData.mode_paiement,
-                type_recette: inferTypeRecette(prestations),
+                type_recette: inferTypeRecette(choisies.length ? choisies : prestations),
+                // Actes réglés par cette quittance : le serveur les marque payés au suivi
+                // médical (laboratoire, pharmacie, infirmier) et en déduit la visite.
+                prestations: choisies.map((p) => p.id),
                 patient_id: String(patient.id),
                 session_id: patient.id_session || null,
-                // Le serveur débloque lui-même la visite quand cette quittance est validée.
-                visite_id: visiteCible?.id ? String(visiteCible.id) : null,
-                couvre_consultation: Boolean(visiteCible?.id) && couvreConsultation(prestations),
                 est_validee: validerImmediatement,
                 cheque_numero: formData.cheque_numero,
                 cheque_banque: formData.cheque_banque,
@@ -300,19 +297,23 @@ export default function PatientInvoiceModal({
             showSuccess(msg, 'Quittance');
 
             // Ancienne voie, gardée pour la transition : seulement si le serveur ne
-            // confirme pas lui-même le paiement de la visite.
+            // confirme pas lui-même les paiements (CONFIRMATION_PAIEMENT_SERVEUR=0).
             const confirmationParServeur = (finalQuittance?.confirmation_visite || created?.confirmation_visite) === 'serveur';
-            if (!confirmationParServeur && validerImmediatement && visiteCible?.id && payload.couvre_consultation) {
-                try {
-                    await confirmVisitePaiement(visiteCible.id, finalQuittance?.id || created?.id);
-                } catch (payErr) {
-                    console.warn('Confirmation paiement visite:', payErr);
-                    showWarning(
-                        'Quittance enregistrée, mais la visite n\'a pas pu être marquée payée. Réessayez ou contactez l\'administrateur.',
-                        'Synchronisation visite',
-                    );
+            const visitesPayees = choisies.filter((p) => String(p.id).startsWith('visite-')).map((p) => String(p.id).slice(7));
+            if (!confirmationParServeur && validerImmediatement) {
+                for (const visiteId of visitesPayees) {
+                    try {
+                        await confirmVisitePaiement(visiteId, finalQuittance?.id || created?.id);
+                    } catch (payErr) {
+                        console.warn('Confirmation paiement visite:', payErr);
+                        showWarning(
+                            'Quittance enregistrée, mais la visite n\'a pas pu être marquée payée. Réessayez ou contactez l\'administrateur.',
+                            'Synchronisation visite',
+                        );
+                    }
                 }
             }
+            await loadFiche();
 
             setNewlyCreatedQuittance({
                 numero: finalQuittance?.numero || created?.numero,
@@ -329,12 +330,7 @@ export default function PatientInvoiceModal({
             if (onSuccess) onSuccess();
         } catch (error) {
             console.error('Error creating quittance:', error);
-            const detail =
-                error.response?.data?.detail ||
-                error.response?.data?.error ||
-                JSON.stringify(error.response?.data) ||
-                'Erreur lors de la création de la quittance.';
-            showError(typeof detail === 'string' ? detail : 'Erreur lors de la création.', 'Échec');
+            showError(formatApiError(error, 'Erreur lors de la création de la quittance.'), 'Échec');
         } finally {
             setSubmitting(false);
         }
@@ -464,7 +460,16 @@ export default function PatientInvoiceModal({
                                         key={p.id || p.libelle}
                                         className="flex justify-between text-sm"
                                     >
-                                        <span>{p.libelle}{p.motif ? ` — ${p.motif}` : ''}</span>
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            {isFacturerMode && (
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selection.includes(p.id)}
+                                                    onChange={() => basculer(p.id)}
+                                                />
+                                            )}
+                                            <span>{p.libelle}{p.motif ? ` — ${p.motif}` : ''}</span>
+                                        </label>
                                         <span className="font-semibold">
                                             {formatFcfa(p.montant)} FCFA
                                         </span>
@@ -472,7 +477,7 @@ export default function PatientInvoiceModal({
                                 ))}
                             </ul>
                             <div className="flex justify-between mt-3 pt-3 border-t border-blue-200 font-bold">
-                                <span>Total indicatif</span>
+                                <span>Total des actes cochés</span>
                                 <span className="text-primary-end">
                                     {formatFcfa(montantSuggere)} FCFA
                                 </span>
@@ -500,6 +505,14 @@ export default function PatientInvoiceModal({
                                         avant d&apos;enregistrer un encaissement.
                                     </span>
                                 </div>
+                            ) : caisseOuverte?.perimee ? (
+                                <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-800 text-sm flex items-start gap-2">
+                                    <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                                    <span>
+                                        <strong>Caisse du {new Date(caisseOuverte.date).toLocaleDateString('fr-FR')} non clôturée.</strong>{' '}
+                                        Clôturez-la, puis ouvrez la caisse du jour avant d&apos;encaisser.
+                                    </span>
+                                </div>
                             ) : (
                                 <div className="mb-4 rounded-lg border border-green-300 bg-green-100/60 px-4 py-2 text-green-900 text-sm">
                                     Caisse ouverte — {caisseOuverte.libelle_periode || 'Période active'}
@@ -515,6 +528,8 @@ export default function PatientInvoiceModal({
                                         name="montant"
                                         value={formData.montant}
                                         onChange={handleInputChange}
+                                        readOnly={prestations.length > 0}
+                                        title={prestations.length > 0 ? 'Somme des actes cochés' : undefined}
                                         min="0"
                                         step="1"
                                         required
@@ -617,12 +632,6 @@ export default function PatientInvoiceModal({
                                 </div>
                             )}
 
-                            {montantSuggere > 0 && Number(formData.montant) > 0 && Number(formData.montant) < montantSuggere && (
-                                <p className="text-sm text-amber-700 flex items-center gap-1 mb-3">
-                                    <AlertTriangle className="w-4 h-4" />
-                                    Montant inférieur au total dû ({formatFcfa(montantSuggere)} FCFA)
-                                </p>
-                            )}
 
                             <label className="flex items-center gap-2 mb-4 cursor-pointer">
                                 <input

@@ -13,8 +13,16 @@ const modeLabel = (mode) => ({
     assurance: 'Assurance',
 }[mode] || mode);
 
+// Statut d'un acte, calculé par la caisse acte par acte (et non plus par totaux).
+const STATUTS = {
+    impaye: { label: 'À payer', css: 'bg-red-100 text-red-700' },
+    paye: { label: 'Payé', css: 'bg-green-100 text-green-700' },
+    sans_frais: { label: 'Sans frais', css: 'bg-gray-100 text-gray-600' },
+    indisponible: { label: 'Indisponible', css: 'bg-amber-100 text-amber-800' },
+};
+
 function ActeRow({ acte, highlight }) {
-    const isUnpaid = acte.statut_encaissement === 'impaye';
+    const statut = STATUTS[acte.statut_encaissement] || STATUTS.paye;
     return (
         <li className={`flex justify-between gap-3 text-sm py-2 border-b border-gray-100 last:border-0 ${highlight ? 'bg-red-50 -mx-2 px-2 rounded' : ''}`}>
             <div>
@@ -28,8 +36,8 @@ function ActeRow({ acte, highlight }) {
             </div>
             <div className="text-right shrink-0">
                 <p className="font-semibold">{formatFcfa(acte.tarif_indicatif ?? acte.montant)} FCFA</p>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${isUnpaid ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-                    {isUnpaid ? 'À payer' : 'Payé'}
+                <span className={`text-xs px-2 py-0.5 rounded-full ${statut.css}`}>
+                    {statut.label}
                 </span>
             </div>
         </li>
