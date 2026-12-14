@@ -281,3 +281,9 @@ J'ai corrigé les écrans de l'infirmier, du médecin et du spécialiste (fin de
   - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
   - `Frontend/src/Utils/` : `compute.js`, `formatApiError.js` ; `Frontend/src/services/` : `doctorApi.js`, `nurseApi.js`, `patientRegistrationApi.js`
   - `Frontend/src/constants/apiRoutes.js`
+
+## 15. Nom du patient chez le médecin
+
+J'ai corrigé « Inconnu » à la place du nom du patient dans les rendez-vous du médecin : sans visite ouverte dans son service, le médecin n'a pas encore accès au dossier complet ; l'écran affiche maintenant l'identité fournie avec le rendez-vous.
+
+- **Modifié** : `Frontend/src/services/doctorApi.js`

@@ -584,13 +584,13 @@ export const doctorApi = {
                             }
                         };
                     } catch {
+                        // Sans visite ouverte dans son service, le médecin n'a pas encore
+                        // accès au dossier complet (404) : on affiche l'identité fournie
+                        // avec le rendez-vous, au lieu d'« Inconnu » (RDV-A1).
+                        const p = patientFromAppointment(rdv);
                         return {
                             ...rdv,
-                            patient: {
-                                id: rdv.patient,
-                                nom: "Inconnu",
-                                prenom: ""
-                            }
+                            patient: { id: p.id, nom: p.nom, prenom: p.prenom }
                         };
                     }
                 })
