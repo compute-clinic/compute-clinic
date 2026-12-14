@@ -135,27 +135,22 @@ class AuthVerifyTenantScopingTests(APITestCase):
         )
         self.assertEqual(response_b.status_code, status.HTTP_200_OK)
 
-    def test_unassigned_pool_login_when_no_tenant_resolved(self):
-        """CAS D (Gateway) : hostname hors convention → tenant_id=None → pool non assigné (dev/legacy)."""
-        _create_medecin("legacy.user@fultang.local", "secret123", tenant_id=None)
+    def test_connexion_sans_etablissement_refusee(self):
+        """Tout agent appartient à un établissement : plus de connexion « pool non assigné »."""
+        _create_medecin("agent.a@fultang.local", "secret123", tenant_id=TENANT_A)
 
         response = self.client.post(
             "/api/auth/verify/",
-            {"email": "legacy.user@fultang.local", "password": "secret123"},  # pas de tenant_id
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_unassigned_pool_user_cannot_login_under_a_tenant(self):
-        """Un compte non rattaché à un tenant ne doit pas être trouvable sous un tenant réel."""
-        _create_medecin("legacy.user@fultang.local", "secret123", tenant_id=None)
-
-        response = self.client.post(
-            "/api/auth/verify/",
-            {"email": "legacy.user@fultang.local", "password": "secret123", "tenant_id": str(TENANT_A)},
+            {"email": "agent.a@fultang.local", "password": "secret123"},  # pas de tenant_id
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_la_base_refuse_un_agent_sans_etablissement(self):
+        """La colonne tenant_id est obligatoire : la base elle-même refuse un compte sans établissement."""
+        from django.db import IntegrityError, transaction
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            _create_medecin("sans.etablissement@fultang.local", "secret123", tenant_id=None)
 
     def test_missing_credentials_returns_400(self):
         response = self.client.post("/api/auth/verify/", {"tenant_id": str(TENANT_A)}, format="json")
@@ -1189,7 +1184,14 @@ class PersonnelPasswordHashingTests(APITestCase):
     """ModelViewSet génériques (Medecin, Pharmacien...) — via BasePersonnelSerializer."""
 
     def setUp(self):
-        self.client.credentials(**{'HTTP_X_USER_ID': 'admin-test', 'HTTP_X_USER_ROLES': 'Admin'})
+        # Tout agent appartient à un établissement : la requête porte l'établissement de test,
+        # que le routeur envoie vers la base de test.
+        routeur = patch('api.tenant_routing.router.ensure_connection_alias', return_value='default')
+        routeur.start()
+        self.addCleanup(routeur.stop)
+        self.addCleanup(lambda: set_tenant_context(None))
+        self.client.credentials(**{'HTTP_X_USER_ID': 'admin-test', 'HTTP_X_USER_ROLES': 'Admin',
+                                   'HTTP_X_TENANT_ID': str(TENANT_A)})
 
     def _medecin_payload(self, **overrides):
         payload = {
@@ -1237,7 +1239,14 @@ class PersonnelViewSetPasswordTests(APITestCase):
     """Endpoint générique polymorphe /api/personnel/ (PersonnelViewSet.create)."""
 
     def setUp(self):
-        self.client.credentials(**{'HTTP_X_USER_ID': 'admin-test', 'HTTP_X_USER_ROLES': 'Admin'})
+        # Tout agent appartient à un établissement : la requête porte l'établissement de test,
+        # que le routeur envoie vers la base de test.
+        routeur = patch('api.tenant_routing.router.ensure_connection_alias', return_value='default')
+        routeur.start()
+        self.addCleanup(routeur.stop)
+        self.addCleanup(lambda: set_tenant_context(None))
+        self.client.credentials(**{'HTTP_X_USER_ID': 'admin-test', 'HTTP_X_USER_ROLES': 'Admin',
+                                   'HTTP_X_TENANT_ID': str(TENANT_A)})
 
     def _personnel_payload(self, **overrides):
         payload = {
