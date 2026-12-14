@@ -6,12 +6,15 @@ from django.db import migrations, models
 
 def remplir_personnel_id(apps, schema_editor):
     RendezVous = apps.get_model('patient_informations', 'RendezVous')
-    for rdv in RendezVous.objects.using(schema_editor.connection.alias).filter(personnel_id__isnull=True):
+    base = schema_editor.connection.alias
+    # Toujours préciser la base : pendant une migration, aucun établissement
+    # n'est fixé dans le contexte, et le routeur refuserait d'en choisir une.
+    for pk, concerne in RendezVous.objects.using(base).filter(personnel_id__isnull=True).values_list('pk', 'personnel_concerne'):
         try:
-            rdv.personnel_id = uuid.UUID(str(rdv.personnel_concerne or '').strip())
+            personnel_id = uuid.UUID(str(concerne or '').strip())
         except ValueError:
             continue
-        rdv.save(update_fields=['personnel_id'])
+        RendezVous.objects.using(base).filter(pk=pk).update(personnel_id=personnel_id)
 
 
 class Migration(migrations.Migration):
