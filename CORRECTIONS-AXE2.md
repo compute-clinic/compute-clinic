@@ -145,3 +145,26 @@ J'ai corrigé les tests, qui tournaient « sans établissement » : ils tournent
   - `backend/fultang-compta-financiere/apps/integration/tests_relais.py`
   - `Frontend/src/Pages/Receptionist/CreateVisitModal.jsx`
   - `Frontend/src/Utils/formatApiError.js`
+
+## 8. Tout agent appartient à un établissement
+
+J'ai corrigé la possibilité d'avoir un agent sans établissement : la base de données le refuse maintenant (colonne `tenant_id` obligatoire).
+
+J'ai corrigé les comptes de l'hôpital Fultang, qui n'appartenaient à aucun établissement : ils sont rattachés à l'hôpital principal, avec ses bases existantes, sans aucune copie de données.
+
+J'ai corrigé la connexion sans établissement : une adresse sans sous-domaine (localhost, démonstration) mène à l'hôpital principal ; une connexion, une création d'agent, un dépôt de papier ou une demande de service sans établissement sont refusés.
+
+J'ai corrigé la migration des rendez-vous, qui échouait sur une vraie base PostgreSQL.
+
+J'ai corrigé les tests du personnel qui supposaient encore un agent sans établissement.
+
+- **Ajoutés** :
+  - `rattacher_hopital_principal.sh`
+  - `backend/tenant-service/tenants/` : `hopital_principal.py`, `management/__init__.py`, `management/commands/__init__.py`, `management/commands/rattacher_hopital_principal.py`
+  - `backend/service-personnel/service_personnel/api/migrations/0012_etablissement_obligatoire.py`
+  - `backend/api-gateway/tests/test_etablissement_par_defaut.py`
+- **Modifiés** :
+  - `backend/docker-compose.yml`
+  - `backend/api-gateway/app/` : `config.py`, `main.py`, `tenant/resolver.py`
+  - `backend/service-personnel/service_personnel/` : `service_personnel/settings.py`, `api/models.py`, `api/views.py`, `api/serializers.py`, `api/demande_service_views.py`, `api/tests.py`, `seed_data.py`, `seed_admin_only.py`
+  - `backend/Medical-Monitoring/backend/patient_informations/migrations/0010_rendezvous_personnel_id.py`
