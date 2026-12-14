@@ -85,6 +85,13 @@ class Quittance(models.Model):
         max_length=36, null=True, blank=True, verbose_name="ID Visite",
         help_text="# EXT : visite du suivi médical payée par cette quittance",
     )
+    # Actes réglés par cette quittance (« visite-<id> », « examen-<id> », « medicament-<id> »).
+    # Avant, la caisse comparait seulement le total payé au total des actes : un acte
+    # jamais encaissé pouvait passer « Payé » (CLO-4). Reprise de notre correction du 28/11.
+    prestations = models.JSONField(
+        default=list, blank=True, verbose_name="Actes payés",
+        help_text="Identifiants des actes réglés par cette quittance (ex. « examen-<uuid> »).",
+    )
     couvre_consultation = models.BooleanField(
         default=False, verbose_name="Couvre la consultation",
         help_text="La quittance règle la consultation de la visite : sa validation débloque la visite.",

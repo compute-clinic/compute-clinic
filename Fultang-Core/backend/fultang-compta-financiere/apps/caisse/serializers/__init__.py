@@ -44,11 +44,42 @@ class QuittanceSerializer(serializers.ModelSerializer):
             'est_assure', 'taux_couverture', 'montant_assurance', 'montant_patient',
             'assurance_id', 'compte_tiers', 'journal', 'exercice',
             'caissier_id', 'caissier_uuid', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
+            'prestations',
             'date_creation', 'date_modification',
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ]
         read_only_fields = ['id', 'numero', 'date_creation', 'date_modification',
                             'montant_assurance', 'montant_patient', 'caissier_uuid']
+
+    GENRES_ACTES = ('visite', 'examen', 'medicament', 'hospitalisation')
+
+    def validate_prestations(self, valeur):
+        import uuid
+        if not isinstance(valeur, list):
+            raise serializers.ValidationError("La liste des actes payés est attendue.")
+        propres = []
+        for ident in valeur:
+            genre, _, pk = str(ident).partition('-')
+            try:
+                uuid.UUID(pk)
+            except ValueError:
+                raise serializers.ValidationError(f"Acte invalide : {ident}")
+            if genre not in self.GENRES_ACTES:
+                raise serializers.ValidationError(f"Type d'acte inconnu : {ident}")
+            if ident not in propres:
+                propres.append(str(ident))
+        return propres
+
+    def validate(self, attrs):
+        # Le serveur déduit lui-même la visite et la consultation payées des actes :
+        # l'écran n'a plus à le dire (avant, il le devinait d'après le type de recette).
+        visites = [p.partition('-')[2] for p in attrs.get('prestations') or [] if p.startswith('visite-')]
+        if visites:
+            attrs.setdefault('visite_id', visites[0])
+            if not attrs.get('visite_id'):
+                attrs['visite_id'] = visites[0]
+            attrs['couvre_consultation'] = True
+        return attrs
 
 
 class QuittanceListSerializer(serializers.ModelSerializer):

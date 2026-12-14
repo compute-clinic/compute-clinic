@@ -142,7 +142,18 @@ class QuittanceViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         from apps.caisse.models import CaisseJournaliere
-        if not CaisseJournaliere.get_ouverte():
+        caisse_ouverte = CaisseJournaliere.get_ouverte()
+        if caisse_ouverte and caisse_ouverte.est_perimee():
+            # CU-08 / CAI-1 : la caisse d'un jour précédent doit être clôturée d'abord.
+            return Response(
+                {
+                    'error': (f"La caisse ouverte le {caisse_ouverte.date:%d/%m/%Y} n'a pas été clôturée. "
+                              "Clôturez-la (comptage et rapport), puis ouvrez la caisse du jour avant d'encaisser."),
+                    'code': 'CAISSE_NON_CLOTUREE',
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not caisse_ouverte:
             return Response(
                 {
                     'error': 'Aucune caisse ouverte actuellement.',
@@ -225,11 +236,6 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         )
         if instance.est_validee:
             self._appliquer_validation_quittance(instance, self.request)
-        from apps.caisse.models import CaisseJournaliere
-        caisse = CaisseJournaliere.get_ouverte()
-        if caisse and instance.est_validee and instance.mode_paiement == 'especes':
-            caisse.solde_theorique = caisse.recalculer_solde_theorique()
-            caisse.save(update_fields=['solde_theorique'])
 
     @action(detail=False, methods=['get'], url_path='a_comptabiliser')
     def a_comptabiliser(self, request):
@@ -351,9 +357,16 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         from config.tenant_routing.context import get_current_tenant_context
 
         logger = logging.getLogger(__name__)
-        # Table d'envoi : « visite payée », dans la même transaction que la validation.
-        from apps.integration.relais import enfiler_paiement_visite
-        enfiler_paiement_visite(quittance)
+        # Table d'envoi : actes payés (ou « visite payée »), dans la même transaction.
+        from apps.integration.relais import enfiler_paiements
+        enfiler_paiements(quittance)
+        # Solde théorique : recalculé à chaque validation, à la création comme plus
+        # tard (« Quittances à valider ») — CAI-6.
+        from apps.caisse.models import CaisseJournaliere
+        caisse = CaisseJournaliere.get_ouverte()
+        if caisse and quittance.mode_paiement == 'especes':
+            caisse.solde_theorique = caisse.recalculer_solde_theorique()
+            caisse.save(update_fields=['solde_theorique'])
         try:
             audit_action(
                 request, 'validation', 'quittance',
@@ -630,6 +643,8 @@ class CaisseJournaliereViewSet(viewsets.ModelViewSet):
             return Response({'ouverte': False, 'caisse': None})
         data = CaisseJournaliereSerializer(caisse).data
         data['solde_theorique'] = str(caisse.recalculer_solde_theorique())
+        # CU-08 : une caisse d'un jour précédent doit être clôturée avant d'encaisser (CAI-1).
+        data['perimee'] = caisse.est_perimee()
         return Response({'ouverte': True, 'caisse': data})
 
     @action(detail=False, methods=['get'], url_path='dernier-solde')

@@ -192,3 +192,22 @@ J'ai corrigé un ancien test de résultat d'examen qui ne passait que par accide
   - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/consultation.py`, `models/examination.py`, `models/visit.py`, `views.py`, `views_interne.py`, `serializers.py`
   - `backend/Medical-Monitoring/backend/core/urls.py`
   - `backend/Medical-Monitoring/backend/medical_workflow/tests/endpoint_consultations/test_exam_results.py`
+
+## 10. Caisse : actes payés, médicaments, caisse de la veille
+
+J'ai corrigé le calcul de ce que doit le patient : un acte n'est payé que si une quittance le nomme, au lieu d'une comparaison des totaux qui faisait passer « payé » un examen jamais encaissé.
+
+J'ai corrigé la confirmation des paiements au suivi médical : la quittance nomme ses actes (visite, examens, médicaments) et le serveur les marque payés par la table d'envoi ; la visite payée est déduite de ces actes.
+
+J'ai corrigé l'oubli des médicaments à la caisse : ils sont facturés au prix de la pharmacie, avec un avertissement quand le stock est insuffisant.
+
+J'ai corrigé l'encaissement sur une caisse de la veille non clôturée, et le solde théorique qui ne comptait que le jour d'ouverture.
+
+J'ai corrigé la liste des impayés, qui rechargeait tout le suivi médical pour chaque patient.
+
+- **Ajoutés** :
+  - `backend/fultang-compta-financiere/apps/caisse/migrations/0006_quittance_prestations.py`
+  - `backend/fultang-compta-financiere/apps/integration/tests_actes_payes.py`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/quittance.py`, `models/caisse_journaliere.py`, `serializers/__init__.py`, `views/__init__.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `relais.py`, `routes.py`

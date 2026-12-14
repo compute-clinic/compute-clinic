@@ -24,6 +24,7 @@ from apps.integration import routes
 logger = logging.getLogger(__name__)
 
 TYPE_PAIEMENT_VISITE = 'visite.paiement_confirme'
+TYPE_PAIEMENT_ACTES = 'actes.paiement_confirme'
 ESSAIS_MAX = int(os.getenv('RELAIS_ESSAIS_MAX', '50'))
 
 
@@ -36,6 +37,29 @@ def _tenant_courant():
     from config.tenant_routing.context import get_current_tenant_context
     ctx = get_current_tenant_context()
     return (ctx.tenant_id or '') if ctx else ''
+
+
+def enfiler_paiements(quittance):
+    """Message à envoyer au suivi médical pour une quittance validée.
+
+    - la quittance nomme ses actes : un message « actes payés » (visite, examens,
+      médicaments) ; le laboratoire, la pharmacie et l'infirmier travaillent ensuite
+      sur ce « reçu numérique » ;
+    - sinon (écran ancien), le message « visite payée » si elle paie la consultation.
+    """
+    from apps.caisse.models import MessageSortant
+    if not (confirmation_par_le_serveur() and quittance.est_validee):
+        return None
+    if quittance.prestations:
+        message, _ = MessageSortant.objects.get_or_create(
+            cle_idempotence=f'{TYPE_PAIEMENT_ACTES}:{quittance.id}',
+            defaults=dict(type=TYPE_PAIEMENT_ACTES, tenant_id=_tenant_courant(),
+                          charge={'quittance_id': str(quittance.id), 'numero': quittance.numero,
+                                  'prestations': list(quittance.prestations)}),
+        )
+        transaction.on_commit(lambda: envoyer(message.pk))
+        return message
+    return enfiler_paiement_visite(quittance)
 
 
 def enfiler_paiement_visite(quittance):
@@ -70,13 +94,18 @@ def envoyer(message_id):
     message = MessageSortant.objects.filter(pk=message_id, statut=MessageSortant.EN_ATTENTE).first()
     if message is None:
         return False
-    if message.type != TYPE_PAIEMENT_VISITE:
+    if message.type == TYPE_PAIEMENT_VISITE:
+        url = routes.url_medical_interne('paiement_confirme', visite_id=message.charge.get('visite_id'))
+        corps = {'quittance_id': message.charge.get('quittance_id')}
+    elif message.type == TYPE_PAIEMENT_ACTES:
+        url = routes.url_medical_interne('actes_paiement_confirme')
+        corps = {'quittance_id': message.charge.get('quittance_id'), 'prestations': message.charge.get('prestations')}
+    else:
         logger.error('[Relais] type de message inconnu : %s', message.type)
         return False
-    url = routes.url_medical_interne('paiement_confirme', visite_id=message.charge.get('visite_id'))
     erreur, definitif = '', False
     try:
-        _poster(url, {'quittance_id': message.charge.get('quittance_id')}, message.tenant_id)
+        _poster(url, corps, message.tenant_id)
     except urllib.error.HTTPError as exc:
         erreur = f'HTTP {exc.code}'
         # 400 / 404 : la demande ne passera jamais telle quelle ; 401/403 : jeton à corriger, on réessaie.

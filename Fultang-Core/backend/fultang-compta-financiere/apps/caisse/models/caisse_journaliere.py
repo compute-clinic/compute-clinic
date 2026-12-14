@@ -49,12 +49,36 @@ class CaisseJournaliere(models.Model):
         return self.recalculer_solde_theorique()
 
     def quittances_du_jour(self):
+        """Quittances en espèces encaissées pendant la période de cette caisse.
+
+        Avant : seules les quittances datées du jour d'ouverture comptaient, si bien
+        qu'une caisse ouverte la veille gardait le même solde théorique (CAI-6).
+        Reprise de notre correction du 28/11.
+        """
         from apps.caisse.models.quittance import Quittance
-        return Quittance.objects.filter(
-            date_creation__date=self.date,
-            est_validee=True,
-            mode_paiement='especes'
-        )
+        qs = Quittance.objects.filter(est_validee=True, mode_paiement='especes')
+        debut = self.periode_debut or getattr(self, 'date_creation', None)
+        if debut:
+            qs = qs.filter(date_creation__gte=debut)
+        else:
+            qs = qs.filter(date_creation__date__gte=self.date)
+        if self.date_fermeture:
+            qs = qs.filter(date_creation__lte=self.date_fermeture)
+        return qs
+
+    def est_perimee(self, maintenant=None):
+        """CU-08 : la caisse s'ouvre le matin et se clôture le soir.
+
+        Une caisse restée ouverte au-delà de sa période (ou d'un jour sur l'autre)
+        doit être clôturée avant tout nouvel encaissement (CAI-1 : ouverte le 26/11,
+        encore utilisée le 28/11). Jour par jour : un caissier qui finit un patient
+        après l'heure prévue n'est pas bloqué ; une garde de nuit reste valable
+        jusqu'à sa fin.
+        """
+        from django.utils import timezone
+        maintenant = maintenant or timezone.now()
+        dernier_jour = timezone.localdate(self.periode_fin_prevue) if self.periode_fin_prevue else self.date
+        return timezone.localdate(maintenant) > dernier_jour
 
 
 class DepenseMenue(models.Model):

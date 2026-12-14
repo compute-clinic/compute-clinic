@@ -218,6 +218,61 @@ def _patient_quittance_stats(patient_id: str) -> dict:
     }
 
 
+def _paiements_patient(patient_id: str) -> tuple[set, int]:
+    """(actes réglés par une quittance validée, crédit des anciennes quittances sans liste d'actes)."""
+    from apps.caisse.models import Quittance
+
+    regles: set = set()
+    credit_ancien = 0
+    for q in Quittance.objects.filter(patient_id=str(patient_id), est_validee=True):
+        if q.prestations:
+            regles.update(str(x) for x in q.prestations)
+        else:
+            credit_ancien += int(q.montant or 0)
+    return regles, credit_ancien
+
+
+def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict], list[dict], int]:
+    """Classe chaque acte : payé, à payer, sans frais ou indisponible.
+
+    Un acte n'est payé que si une quittance validée le nomme, ou si le suivi médical
+    l'a déjà enregistré comme payé. Avant, la caisse comparait les totaux : une
+    visite payée passait à 0 FCFA mais son argent restait compté, et « payait »
+    l'analyse jamais encaissée (CLO-4). Les anciennes quittances, sans liste d'actes,
+    gardent l'ancien calcul pour ce qu'elles n'ont pas déjà couvert.
+    Reprise de notre correction du 28/11. Retourne (actes classés, actes à payer, reste).
+    """
+    regles, credit = _paiements_patient(patient_id)
+    classes, attente = [], []
+    for p in sorted(prestations, key=lambda x: x.get('date_tri') or ''):
+        item = {k: v for k, v in p.items() if k not in ('date_tri', 'paye_hors_quittance')}
+        montant = int(p.get('montant', 0) or 0)
+        if p.get('indisponible'):
+            item['statut_encaissement'] = 'indisponible'
+        elif montant <= 0:
+            item['statut_encaissement'] = 'sans_frais'
+        elif str(p.get('id')) in regles:
+            item['statut_encaissement'] = 'paye'
+        elif p.get('paye_hors_quittance'):
+            item['statut_encaissement'] = 'paye'
+            credit = max(0, credit - montant)  # payé par une ancienne quittance
+        else:
+            attente.append(item)
+        item.setdefault('quittance_numero', None)
+        classes.append(item)
+    a_payer = []
+    for item in attente:
+        montant = int(item.get('montant', 0) or 0)
+        if credit >= montant:
+            credit -= montant
+            item['statut_encaissement'] = 'paye'
+        else:
+            item['statut_encaissement'] = 'impaye'
+            a_payer.append(item)
+    reste = sum(int(i.get('montant', 0) or 0) for i in a_payer)
+    return classes, a_payer, reste
+
+
 def _filter_prestations_fifo(prestations: list[dict], montant_paye: int) -> tuple[list[dict], int, int]:
     """
     Applique les paiements déjà encaissés sur les prestations (FIFO par date).
@@ -295,6 +350,51 @@ def _append_prestation(bucket: dict[str, list[dict]], pid: str, prestation: dict
     items.append(prestation)
 
 
+def _catalogue_pharmacie(token: str | None) -> list[dict]:
+    """Médicaments de la pharmacie (comptabilité matière) : nom, prix de vente, stock."""
+    headers = {'Accept': 'application/json'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    tenant = _tenant_courant()
+    if tenant:
+        headers['X-Tenant-ID'] = tenant
+    url = routes.COMPTA_MATIERE_PASSERELLE.rstrip('/') + routes.ROUTES_COMPTA_MATIERE['materiels'] + '?page_size=1000'
+    try:
+        with urlopen(Request(url, headers=headers), timeout=routes.DELAI) as resp:
+            return _as_list(json.loads(resp.read().decode('utf-8')))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        logger.warning('[MedicalClient] catalogue pharmacie indisponible: %s', exc)
+        return []
+
+
+def _normaliser_nom(nom: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(nom or '')).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', ' ', t).strip()
+
+
+def trouver_medicament(nom: str, catalogue: list[dict]) -> dict | None:
+    """Article de la pharmacie qui correspond au nom prescrit (« Paracétamol 500mg »)."""
+    cible = _normaliser_nom(nom)
+    if not cible:
+        return None
+    meilleur = None
+    for m in catalogue:
+        n = _normaliser_nom(m.get('nom_Materiel') or m.get('nom') or '')
+        if not n:
+            continue
+        if n == cible:
+            return m
+        if (cible in n or n in cible) and (meilleur is None or len(n) > len(_normaliser_nom(meilleur.get('nom_Materiel', '')))):
+            meilleur = m
+    return meilleur
+
+
+def _quantite(valeur) -> int:
+    m = re.search(r'\d+', str(valeur or ''))
+    return max(1, int(m.group())) if m else 1
+
+
 def _fetch_medical_snapshot(token: str | None) -> dict | None:
     """Charge les listes Medical (lecture seule)."""
     if not token:
@@ -304,6 +404,7 @@ def _fetch_medical_snapshot(token: str | None) -> dict | None:
     examens_raw = _get_tout(ROUTES_MEDICAL['examens'], token=token)
     visites_raw = _get_tout(ROUTES_MEDICAL['visites'], token=token)
     hospitalisations_raw = _get_tout(ROUTES_MEDICAL['hospitalisations'], token=token)
+    prescriptions_raw = _get_tout(ROUTES_MEDICAL['prescriptions'], token=token)
     if not any([patients_raw, consultations_raw, examens_raw, visites_raw]):
         return None
 
@@ -317,6 +418,8 @@ def _fetch_medical_snapshot(token: str | None) -> dict | None:
         'examens': _as_list(examens_raw),
         'visites': visites,
         'hospitalisations': _as_list(hospitalisations_raw),
+        'prescriptions': _as_list(prescriptions_raw),
+        'medicaments': _catalogue_pharmacie(token),
         'consultation_to_patient': {
             str(c['id']): str(c['patient'])
             for c in consultations if c.get('id') and c.get('patient')
@@ -365,6 +468,7 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'libelle': nom_exam,
             'motif': exam.get('motif', ''),
             'montant': _tarif_for_exam(nom_exam),
+            'paye_hors_quittance': bool(exam.get('paiement_valide')),
             'statut_medical': exam.get('statut'),
             'service': 'laboratoire',
             'type_recette': 'laboratoire',
@@ -403,34 +507,66 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'date_heure': date_tri,
         })
 
+    for med in snapshot.get('prescriptions', []):
+        cid = str(med.get('consultation', ''))
+        if consultation_to_patient.get(cid) != pid or med.get('statut') == 'ANOMALIE':
+            continue
+        meta = consultation_meta.get(cid, {})
+        date_tri = meta.get('date_tri') or ''
+        article = trouver_medicament(med.get('nom'), snapshot.get('medicaments', []))
+        qte = _quantite(med.get('quantite'))
+        prix = int(float(article.get('prix_vente_unitaire') or 0)) if article else 0
+        stock = int(article.get('quantite_stock') or 0) if article else 0
+        indisponible = ((not article or stock < qte) and not med.get('paiement_valide')
+                        and med.get('statut') != 'DELIVREE')
+        libelle = f"{med.get('nom', 'Médicament')} × {qte}"
+        if indisponible:
+            libelle += ' — indisponible à la pharmacie' if not article else f' — stock insuffisant ({stock})'
+        _append_prestation(bucket, pid, {
+            'id': f"medicament-{med.get('id', '')}",
+            'type': 'medicament',
+            'libelle': libelle,
+            'motif': med.get('posologie', ''),
+            'montant': prix * qte,
+            'indisponible': indisponible,
+            'paye_hors_quittance': bool(med.get('paiement_valide')),
+            'statut_medical': med.get('statut'),
+            'service': 'pharmacie',
+            'type_recette': 'pharmacie',
+            'categorie': 'medicament',
+            'visite_id': meta.get('visite_id', ''),
+            'consultation_id': cid,
+            'date_tri': date_tri,
+            'date_heure': date_tri,
+        })
+
     for visite in snapshot['visites']:
         if str(visite.get('patient', '')) != pid:
             continue
         if visite.get('statut') not in ('EN_COURS', 'TERMINE'):
             continue
         date_tri = visite.get('date_heure') or ''
-        paiement_ok = bool(visite.get('paiement_valide'))
         urgence = bool(visite.get('mode_urgence'))
-        paiement_requis = visite.get('paiement_requis', True)
-        # Urgence : les soins passent d'abord, mais la consultation reste due
-        # (avant, elle n'était jamais facturée ensuite).
-        if paiement_requis is False or paiement_ok:
-            montant_visite = 0
-        else:
-            montant_visite = _tarif_consultation()
+        # Chaque visite doit sa consultation, urgence comprise (les soins passent
+        # d'abord, le paiement est différé). Seul « passer sans caisse » hors urgence
+        # est sans frais. Payée ou non : ce sont les quittances qui le disent, plus
+        # un montant mis à 0 (CLO-4).
+        sans_frais = visite.get('paiement_requis', True) is False and not urgence
+        montant_visite = 0 if sans_frais else _tarif_consultation()
         motif = visite.get('motif_visite', '') or 'passage'
-        if montant_visite > 0 and urgence:
+        if sans_frais:
+            libelle = f"Visite sans frais — {motif}"
+        elif urgence:
             libelle = 'Consultation médicale (urgence, à régulariser)'
-        elif montant_visite > 0:
-            libelle = 'Consultation médicale'
         else:
-            libelle = f"Visite — {motif}"
+            libelle = 'Consultation médicale'
         _append_prestation(bucket, pid, {
             'id': f"visite-{visite.get('id', '')}",
             'type': 'visite',
             'libelle': libelle,
             'motif': motif,
             'montant': montant_visite,
+            'paye_hors_quittance': bool(visite.get('paiement_valide')),
             'statut_medical': visite.get('statut'),
             'service': 'consultation',
             'type_recette': 'consultation',
@@ -522,8 +658,13 @@ def build_patient_billing_profile(
     patient_id: str,
     auth_header: str | None = None,
     date_ref: date | None = None,
+    snapshot: dict | None = None,
 ) -> dict:
-    """Profil facturation : actes, impayés, encaissements."""
+    """Profil facturation : actes, impayés, encaissements.
+
+    `snapshot` : instantané déjà chargé. La liste des impayés le passe pour chaque
+    patient ; avant, elle rechargeait tout le suivi médical patient par patient (CAI-2).
+    """
     ref = date_ref or date.today()
     ref_str = ref.isoformat()
     pid = str(patient_id)
@@ -531,7 +672,8 @@ def build_patient_billing_profile(
 
     patient = None
     medical_available = False
-    snapshot = _fetch_medical_snapshot(token) if token else None
+    if snapshot is None:
+        snapshot = _fetch_medical_snapshot(token) if token else None
     if snapshot:
         medical_available = True
         patient = snapshot['patients_by_id'].get(pid)
@@ -551,10 +693,7 @@ def build_patient_billing_profile(
 
     montant_paye = _montant_deja_paye(pid)
     all_prestations = _collect_patient_prestations(pid, snapshot) if snapshot else []
-    classified, unpaid_raw = _classify_prestations_payment(all_prestations, montant_paye)
-    _, montant_restant, _ = _filter_prestations_fifo(all_prestations, montant_paye)
-
-    unpaid_clean = [{k: v for k, v in p.items() if k != 'date_tri'} for p in unpaid_raw]
+    classified, unpaid_clean, montant_restant = _etat_paiements(pid, all_prestations)
 
     actes_aujourdhui = []
     actes_impayes_historique = []
@@ -628,12 +767,10 @@ def fetch_patients_en_attente(auth_header: str | None = None) -> list[dict]:
         if not patient:
             continue
         montant_paye = _montant_deja_paye(pid)
-        unpaid_prestations, montant_restant, _ = _filter_prestations_fifo(
-            all_prestations, montant_paye
-        )
+        _, unpaid_prestations, montant_restant = _etat_paiements(pid, all_prestations)
         if montant_restant <= 0:
             continue
-        profile = build_patient_billing_profile(pid, auth_header)
+        profile = build_patient_billing_profile(pid, auth_header, snapshot=snapshot)
         entry = _build_patient_entry(
             patient,
             unpaid_prestations,

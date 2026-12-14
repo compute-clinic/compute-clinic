@@ -16,11 +16,19 @@ ROUTES_MEDICAL = {
     'examens': '/examens/',
     'visites': '/visites/',
     'hospitalisations': '/hospitalisations/',
+    'prescriptions': '/prescriptions/',
 }
 
 # Routes internes du suivi médical (appel direct, jeton interne, jamais par la passerelle)
 ROUTES_MEDICAL_INTERNE = {
     'paiement_confirme': '/internal/visites/{visite_id}/paiement-confirme/',
+    'actes_paiement_confirme': '/internal/actes/paiement-confirme/',
+}
+
+# Comptabilité matière (catalogue de la pharmacie : nom, prix de vente, stock), par la passerelle
+COMPTA_MATIERE_PASSERELLE = os.getenv('COMPTA_MATIERE_GATEWAY_URL', 'http://api-gateway:8080/compta-matiere')
+ROUTES_COMPTA_MATIERE = {
+    'materiels': '/materiels-medicaux/',
 }
 
 DELAI = float(os.getenv('APPEL_INTERNE_DELAI_CAISSE', '8'))
