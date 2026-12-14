@@ -168,3 +168,27 @@ J'ai corrigé les tests du personnel qui supposaient encore un agent sans établ
   - `backend/api-gateway/app/` : `config.py`, `main.py`, `tenant/resolver.py`
   - `backend/service-personnel/service_personnel/` : `service_personnel/settings.py`, `api/models.py`, `api/views.py`, `api/serializers.py`, `api/demande_service_views.py`, `api/tests.py`, `seed_data.py`, `seed_admin_only.py`
   - `backend/Medical-Monitoring/backend/patient_informations/migrations/0010_rendezvous_personnel_id.py`
+
+## 9. Parcours patient : paiement par acte, sortie, ordre caisse/infirmier
+
+J'ai corrigé la réalisation d'un examen et la remise d'un médicament sans paiement : le laboratoire et la pharmacie attendent le paiement à la caisse, sauf urgence selon le réglage de l'établissement.
+
+J'ai corrigé la double délivrance d'un même médicament.
+
+J'ai corrigé la sortie du patient : ce qui reste dû est toujours annoncé, et la sortie n'est refusée que si l'établissement l'exige (réglage « sortie.solde_exige »).
+
+J'ai corrigé la fin de consultation : le médecin termine les soins, puis la visite attend la sortie à l'accueil.
+
+J'ai corrigé l'infirmier qui travaillait avant la caisse : il attend le paiement quand l'établissement fait passer la caisse d'abord.
+
+J'ai corrigé le « passer sans caisse » hors urgence et les hospitalisations en double pour une même visite.
+
+J'ai corrigé un ancien test de résultat d'examen qui ne passait que par accident.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0021_paiement_par_acte_soins_termines.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/test_paiement_par_acte.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/consultation.py`, `models/examination.py`, `models/visit.py`, `views.py`, `views_interne.py`, `serializers.py`
+  - `backend/Medical-Monitoring/backend/core/urls.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/endpoint_consultations/test_exam_results.py`

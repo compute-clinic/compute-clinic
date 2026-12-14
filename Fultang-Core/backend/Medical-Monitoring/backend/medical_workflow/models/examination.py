@@ -23,6 +23,12 @@ class Examen(models.Model):
         default=StatutExamen.EN_ATTENTE,
         verbose_name=_("Statut")
     )
+    # Entretiens de terrain (CHU) : l'acte se paie à la caisse avant d'être réalisé ou remis ;
+    # le laboratoire et la pharmacie travaillent sur présentation du reçu (sauf urgence,
+    # selon le réglage de l'établissement). Marqué payé par la caisse (table d'envoi).
+    paiement_valide = models.BooleanField(default=False, verbose_name=_("Payé à la caisse"))
+    date_paiement = models.DateTimeField(null=True, blank=True, verbose_name=_("Date du paiement"))
+    quittance_id = models.CharField(max_length=64, null=True, blank=True, verbose_name=_("Quittance"))
     medecin_prescripteur_nom = models.CharField(
         max_length=255,
         blank=True,

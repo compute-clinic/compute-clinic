@@ -1,0 +1,129 @@
+"""Paiement par acte, sortie, ordre caisse/infirmier : reprise des corrections du 28/11, selon les réglages."""
+from unittest.mock import patch
+
+from django.test import override_settings
+from rest_framework.test import APITestCase
+
+from core.interne.parametres import DEFAUTS
+from medical_workflow.models import Consultation, Examen, Hospitalisation, MedicamentPrescrit, Visite
+from medical_workflow.models.choices import StatutExamen, StatutHospitalisation
+from patient.models.patient import Patient
+
+from .contexte import DansUnEtablissementMixin, ETABLISSEMENT_TEST
+
+JETON = 'jeton-interne-test'
+URL = '/api/medical-monitoring'
+
+
+SERVICE = 9  # les soignants ne voient que les visites de leur service
+
+
+def entetes(role, uid='00000000-0000-0000-0000-0000000000a1'):
+    return dict(HTTP_X_TENANT_ID=ETABLISSEMENT_TEST, HTTP_X_USER_ID=uid, HTTP_X_USER_ROLES=role,
+                HTTP_X_USER_SERVICE_ID=str(SERVICE))
+
+
+@override_settings(TENANT_SERVICE_INTERNAL_TOKEN=JETON)
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class PaiementParActeTests(DansUnEtablissementMixin, APITestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(nom="Belibi", prenom="Samuel", sexe="M", date_naissance="1985-05-05",
+                                              statut_matrimonial="MARIE", numero_securite_sociale="SSN-ACT-1")
+        self.visite = Visite.objects.create(patient=self.patient, motif_visite="Fièvre", reglages=dict(DEFAUTS),
+                                            paiement_valide=True, service_id=SERVICE)
+        self.consultation = Consultation.objects.create(visite=self.visite, patient=self.patient, motif="Fièvre")
+        self.examen = Examen.objects.create(consultation=self.consultation, nom="NFS")
+        self.med = MedicamentPrescrit.objects.create(consultation=self.consultation, nom="Paracétamol",
+                                                     quantite="1", type_medicament="comprimé", posologie="3/j")
+
+    def payer(self, *actes):
+        return self.client.post(f'{URL}/internal/actes/paiement-confirme/',
+                                {'quittance_id': 'q-1', 'prestations': list(actes)}, format='json',
+                                HTTP_X_INTERNAL_SERVICE_TOKEN=JETON, HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
+
+    def test_prelevement_refuse_avant_paiement_puis_accepte(self, _f):
+        r = self.client.post(f'{URL}/examens/{self.examen.id}/prelevement/', {}, format='json', **entetes('Laborantin'))
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(self.payer(f'examen-{self.examen.id}').data['actes'][f'examen-{self.examen.id}'], 'paye')
+        self.examen.refresh_from_db()
+        self.assertEqual((self.examen.paiement_valide, self.examen.quittance_id), (True, 'q-1'))
+        r = self.client.post(f'{URL}/examens/{self.examen.id}/prelevement/', {}, format='json', **entetes('Laborantin'))
+        self.assertNotEqual(r.status_code, 402)
+
+    def test_medicament_paye_puis_delivre_une_seule_fois(self, _f):
+        r = self.client.post(f'{URL}/prescriptions/{self.med.id}/delivrer/', {}, format='json', **entetes('Pharmacien'))
+        self.assertEqual(r.status_code, 402)
+        self.payer(f'medicament-{self.med.id}')
+        MedicamentPrescrit.objects.filter(pk=self.med.pk).update(statut='DELIVREE')
+        r = self.client.post(f'{URL}/prescriptions/{self.med.id}/delivrer/', {}, format='json', **entetes('Pharmacien'))
+        self.assertEqual((r.status_code, r.data.get('code')), (400, 'DEJA_DELIVRE'))
+
+    def test_paiement_idempotent(self, _f):
+        self.payer(f'examen-{self.examen.id}')
+        r = self.payer(f'examen-{self.examen.id}', 'inconnu-1')
+        self.assertEqual(r.data['actes'], {f'examen-{self.examen.id}': 'deja_paye', 'inconnu-1': 'ignore'})
+
+    def test_urgence_soins_d_abord_sans_paiement(self, _f):
+        Visite.objects.filter(pk=self.visite.pk).update(mode_urgence=True)
+        r = self.client.post(f'{URL}/examens/{self.examen.id}/prelevement/', {}, format='json', **entetes('Laborantin'))
+        self.assertNotEqual(r.status_code, 402)
+
+
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class SortieEtOrdreTests(DansUnEtablissementMixin, APITestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(nom="Owona", prenom="Grace", sexe="F", date_naissance="1993-03-03",
+                                              statut_matrimonial="CELIBATAIRE", numero_securite_sociale="SSN-ACT-2")
+
+    def visite(self, **kw):
+        kw.setdefault('reglages', dict(DEFAUTS))
+        kw.setdefault('service_id', SERVICE)
+        return Visite.objects.create(patient=self.patient, motif_visite="Toux", **kw)
+
+    def sortir(self, v):
+        return self.client.patch(f'{URL}/visites/{v.id}/', {'statut': 'TERMINE'}, format='json', **entetes('Receptionniste'))
+
+    def test_sortie_autorisee_avec_reste_du_annonce(self, _f):
+        v = self.visite()
+        r = self.sortir(v)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data['reste_du'], ['la consultation'])
+
+    def test_sortie_refusee_si_l_etablissement_l_exige(self, _f):
+        v = self.visite(reglages=dict(DEFAUTS, **{'sortie.solde_exige': True}))
+        r = self.sortir(v)
+        self.assertEqual((r.status_code, r.data['code']), (402, 'FRAIS_RESTANT_DUS'))
+
+    def test_fin_des_soins_puis_attente_de_sortie(self, _f):
+        v = self.visite(paiement_valide=True)
+        r = self.client.post(f'{URL}/visites/{v.id}/terminer-soins/', {}, format='json', **entetes('Medecin'))
+        self.assertEqual(r.data['etape_parcours'], 'EN_ATTENTE_SORTIE')
+
+    def test_infirmier_attend_la_caisse_par_defaut(self, _f):
+        v = self.visite()
+        # Tant que la caisse n'a pas encaissé, la visite reste cachée à l'infirmier.
+        r = self.client.post(f'{URL}/visites/{v.id}/prendre-en-charge/', {}, format='json', **entetes('Infirmiere'))
+        self.assertEqual(r.status_code, 404)
+        liste = self.client.get(f'{URL}/visites/', **entetes('Infirmiere')).data
+        ids = [x['id'] for x in (liste.get('results', liste) if isinstance(liste, dict) else liste)]
+        self.assertNotIn(str(v.id), ids)
+
+    def test_infirmier_d_abord_si_l_etablissement_le_regle(self, _f):
+        v = self.visite(reglages=dict(DEFAUTS, **{'parcours.ordre': 'parametres_puis_paiement'}))
+        r = self.client.post(f'{URL}/visites/{v.id}/prendre-en-charge/', {}, format='json', **entetes('Infirmiere'))
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_passer_sans_caisse_reserve_a_l_urgence(self, _f):
+        v = self.visite()
+        r = self.client.post(f'{URL}/visites/{v.id}/passer-sans-caisse/', {}, format='json', **entetes('Receptionniste'))
+        self.assertEqual((r.status_code, r.data['code']), (400, 'CAISSE_OBLIGATOIRE'))
+
+    def test_une_seule_hospitalisation_active(self, _f):
+        v = self.visite(paiement_valide=True)
+        Hospitalisation.objects.create(patient=self.patient, visite=v, motif="Surveillance",
+                                       statut=StatutHospitalisation.EN_ATTENTE_LIT)
+        r = self.client.post(f'{URL}/visites/{v.id}/hospitalisations/', {'motif': 'Encore'}, format='json',
+                             **entetes('Medecin'))
+        self.assertEqual((r.status_code, r.data['code']), (400, 'HOSPITALISATION_EN_COURS'))

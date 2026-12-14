@@ -21,7 +21,7 @@ from django.conf.urls.static import static
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
-from medical_workflow.views_interne import PaiementVisiteConfirmeView
+from medical_workflow.views_interne import ActesPaiementConfirmeView, PaiementVisiteConfirmeView
 from core.views import (
     ProvisionDatabaseView, FunctionalServiceInvalidateView,
     ArchiveTenantDataView, DeprovisionTenantDataView,
@@ -58,6 +58,11 @@ urlpatterns = [
         'api/medical-monitoring/internal/visites/<str:visite_id>/paiement-confirme/',
         PaiementVisiteConfirmeView.as_view(),
         name='internal-visite-paiement-confirme',
+    ),
+    path(
+        'api/medical-monitoring/internal/actes/paiement-confirme/',
+        ActesPaiementConfirmeView.as_view(),
+        name='internal-actes-paiement-confirme',
     ),
     path(
         'api/medical-monitoring/internal/deprovision-tenant-data/',

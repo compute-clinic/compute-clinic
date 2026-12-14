@@ -6,13 +6,17 @@ from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Examen, ResultatExamen
 import uuid
 
-class ExamResultAPITest(APITestCase):
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
+
+
+class ExamResultAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la saisie des résultats d'examens (Phase 4.2).
     Vérifie l'enregistrement et la mise à jour automatique du statut.
     """
 
     def setUp(self):
+        super().setUp()  # dans l'établissement de test
         self.user = User.objects.create_user(username="lab_tech", password="password123")
         self.client.force_authenticate(user=self.user)
         
@@ -33,7 +37,8 @@ class ExamResultAPITest(APITestCase):
             consultation=self.consultation,
             nom="ECG",
             motif="Signes d'insuffisance coronaire",
-            statut="EN_ATTENTE"
+            statut="EN_ATTENTE",
+            paiement_valide=True,  # l'examen se paie à la caisse avant d'être réalisé (RG-CF-001)
         )
         
         # URL : /api/medical-monitoring/examens/{id}/resultat/
@@ -64,17 +69,16 @@ class ExamResultAPITest(APITestCase):
         self.examen.refresh_from_db()
         self.assertEqual(self.examen.statut, 'REALISE')
 
-    def test_sc_res_02_fail_if_nested_result_exists(self):
-        """SC_RES_02 : Empêcher la création de deux résultats pour un même examen (OneToOne)."""
+    def test_sc_res_02_un_seul_resultat_par_examen(self):
+        """SC_RES_02 : un examen n'a qu'un résultat ; un second envoi le MET À JOUR (code voulu de la vue
+        `resultat` : correction d'un résultat par le laboratoire), il n'en crée pas un second."""
         doctor_id = str(uuid.uuid4())
-        payload = {"doctor_id": doctor_id, "resultats": "Test 1"}
-        
-        # Premier enregistrement
-        self.client.post(self.result_url, payload)
-        
-        # Deuxième enregistrement (devrait échouer car OneToOneField)
-        response = self.client.post(self.result_url, payload)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.post(self.result_url, {"doctor_id": doctor_id, "resultats": "Test 1"}).status_code,
+                         status.HTTP_201_CREATED)
+        response = self.client.post(self.result_url, {"doctor_id": doctor_id, "resultats": "Test 2"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(ResultatExamen.objects.filter(examen=self.examen).count(), 1)
+        self.assertEqual(ResultatExamen.objects.get(examen=self.examen).resultats, "Test 2")
 
     def test_sc_res_03_get_result_details(self):
         """SC_RES_03 : Récupérer les détails d'un résultat existant via GET."""

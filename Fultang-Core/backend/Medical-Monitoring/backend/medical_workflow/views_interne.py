@@ -50,3 +50,57 @@ class PaiementVisiteConfirmeView(APIView):
         visite.quittance_id = quittance_id
         visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id'])
         return Response({'visite_id': str(visite.id), 'quittance_id': quittance_id, 'deja_confirme': False})
+
+
+class ActesPaiementConfirmeView(APIView):
+    """
+    POST /api/medical-monitoring/internal/actes/paiement-confirme/
+    Corps : {"quittance_id": "...", "prestations": ["visite-<id>", "examen-<id>", "medicament-<id>"]}
+    En-tête X-Tenant-ID obligatoire.
+
+    Appelée par la comptabilité financière (table d'envoi) quand une quittance
+    validée nomme les actes qu'elle paie. Le laboratoire, la pharmacie et
+    l'infirmier travaillent ensuite sur ce « reçu numérique ».
+    Idempotente : un acte déjà payé garde sa première quittance.
+    """
+    authentication_classes = []
+    permission_classes = [IsInternalService]
+
+    def post(self, request):
+        from .models import Examen, MedicamentPrescrit
+        tenant_id = request.headers.get('X-Tenant-ID')
+        quittance_id = str(request.data.get('quittance_id') or '').strip()
+        prestations = request.data.get('prestations') or []
+        if not tenant_id or not quittance_id or not isinstance(prestations, list):
+            return Response({'detail': "X-Tenant-ID, quittance_id et la liste prestations sont requis."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        set_tenant_context(tenant_id)
+        modeles = {'visite': Visite, 'examen': Examen, 'medicament': MedicamentPrescrit}
+        resultats = {}
+        for ident in prestations:
+            genre, _, pk = str(ident).partition('-')
+            modele = modeles.get(genre)
+            if modele is None or not pk:
+                resultats[ident] = 'ignore'
+                continue
+            try:
+                uuid.UUID(pk)
+            except ValueError:
+                resultats[ident] = 'identifiant_invalide'
+                continue
+            acte = modele.objects.filter(pk=pk).first()
+            if acte is None:
+                resultats[ident] = 'introuvable'
+                continue
+            if acte.paiement_valide:
+                if not acte.quittance_id:
+                    acte.quittance_id = quittance_id
+                    acte.save(update_fields=['quittance_id'])
+                resultats[ident] = 'deja_paye'
+                continue
+            acte.paiement_valide = True
+            acte.date_paiement = timezone.now()
+            acte.quittance_id = quittance_id
+            acte.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id'])
+            resultats[ident] = 'paye'
+        return Response({'quittance_id': quittance_id, 'actes': resultats})

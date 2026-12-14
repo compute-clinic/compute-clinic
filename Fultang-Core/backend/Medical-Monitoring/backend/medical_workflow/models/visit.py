@@ -84,6 +84,12 @@ class Visite(models.Model):
         help_text=_("Avec le réglage « urgences.paiement = selon_gravite », seule une urgence grave "
                     "passe avant le paiement."),
     )
+    soins_termines = models.BooleanField(
+        default=False,
+        verbose_name=_("Consultation terminée par le médecin"),
+        help_text=_("Le médecin a fini ; la visite attend la sortie, enregistrée par l'accueil "
+                    "(figure 3.9 du rapport du parcours patient)."),
+    )
     quittance_id = models.CharField(
         max_length=64,
         null=True,
@@ -169,6 +175,8 @@ class Visite(models.Model):
         """
         if self.statut != StatutVisite.EN_COURS:
             return self.statut
+        if self.soins_termines:
+            return 'EN_ATTENTE_SORTIE'
         attente_caisse = None
         if not self.acces_soins_autorise():
             attente_caisse = 'EN_ATTENTE_CAISSE' if not self.paiement_valide else 'PAIEMENT_EXPIRE'

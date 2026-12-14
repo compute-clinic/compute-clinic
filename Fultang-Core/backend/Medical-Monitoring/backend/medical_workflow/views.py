@@ -36,6 +36,54 @@ from .scope import (
 
 # --- ViewSets pour les Visites et Consultations ---
 
+# --- Paiement avant service (RG-CF-001 et entretiens de terrain) ---
+# Reprise de nos corrections du 28/11, adaptées aux réglages de l'établissement.
+
+def _visite_de(acte):
+    try:
+        return acte.consultation.visite
+    except AttributeError:
+        return None
+
+
+def exiger_paiement_acte(acte, quoi):
+    """402 tant que l'acte n'est pas payé à la caisse, sauf si l'urgence passe avant le paiement.
+
+    Entretiens de terrain (CHU, HGY) : « Ce reçu est ensuite présenté au pharmacien,
+    qui remet le médicament » ; « le même principe s'applique pour les examens ».
+    """
+    visite = _visite_de(acte)
+    if acte.paiement_valide or (visite is not None and visite.urgence_passe_avant_paiement()):
+        return None
+    if visite is not None and not visite.paiement_requis and not visite.mode_urgence:
+        return None  # visite ouverte « sans caisse » : rien n'est facturé
+    return Response(
+        {'error': f"{quoi} n'est pas encore payé : le patient doit d'abord passer à la caisse.",
+         'code': 'PAIEMENT_REQUIS'},
+        status=status.HTTP_402_PAYMENT_REQUIRED,
+    )
+
+
+def actes_impayes_visite(visite):
+    """Ce qui reste dû sur une visite (RG-WP-005, fig. 3.15).
+
+    - la consultation, si elle est facturée (urgence comprise : paiement différé) ;
+    - les examens réalisés et les médicaments délivrés sans paiement (cas de l'urgence).
+      Un examen non réalisé ou un médicament non délivré n'est pas dû.
+    """
+    from .models.choices import StatutExamen
+    restes = []
+    facturee = visite.paiement_requis or visite.mode_urgence
+    if facturee and not visite.paiement_valide:
+        restes.append('la consultation')
+    for c in visite.consultations.all():
+        for e in c.examens.filter(paiement_valide=False).exclude(statut=StatutExamen.EN_ATTENTE):
+            restes.append(f"l'examen « {e.nom} »")
+        for m in c.prescriptions.filter(paiement_valide=False, statut='DELIVREE'):
+            restes.append(f"le médicament « {m.nom} »")
+    return restes
+
+
 class VisiteViewSet(viewsets.ModelViewSet):
     """
     Dossier de visite regroupant toutes les prestations.
@@ -83,6 +131,10 @@ class VisiteViewSet(viewsets.ModelViewSet):
                 pass
         if snom:
             extra['service_nom'] = snom
+        # Entretiens de terrain (CHU, HGY) : pas de prise en charge sans paiement
+        # préalable, sauf urgence. Hors urgence, la visite passe par la caisse.
+        if not serializer.validated_data.get('mode_urgence'):
+            extra['paiement_requis'] = True
         # Copie des réglages de l'établissement : la visite gardera ces règles
         # jusqu'à sa clôture, même si l'établissement les change ensuite.
         from core.interne.parametres import en_vigueur
@@ -124,10 +176,33 @@ class VisiteViewSet(viewsets.ModelViewSet):
         visite = self.get_object()
         new_statut = request.data.get('statut')
         if new_statut == 'TERMINE':
-            blocked = self._exiger_paiement(visite)
-            if blocked:
-                return blocked
+            # RG-WP-005 : ce qui reste dû est toujours annoncé ; la sortie n'est
+            # refusée que si l'établissement l'exige (réglage « sortie.solde_exige »).
+            restes = actes_impayes_visite(visite)
+            if restes and visite.regle('sortie.solde_exige'):
+                return Response(
+                    {'error': ("La sortie ne peut pas être enregistrée : il reste à payer "
+                               + ', '.join(restes) + ". Envoyez le patient à la caisse."),
+                     'code': 'FRAIS_RESTANT_DUS', 'reste_du': restes},
+                    status=status.HTTP_402_PAYMENT_REQUIRED,
+                )
+            reponse = super().partial_update(request, *args, **kwargs)
+            if restes and reponse.status_code == 200:
+                reponse.data['reste_du'] = restes
+            return reponse
         return super().partial_update(request, *args, **kwargs)
+
+    @action(detail=True, methods=['post'], url_path='terminer-soins')
+    def terminer_soins(self, request, pk=None):
+        """Le médecin a fini : la visite quitte sa salle d'attente et attend la sortie.
+
+        La sortie elle-même est enregistrée par l'accueil (figure 3.9 du rapport du
+        parcours patient), avec le reste dû affiché.
+        """
+        visite = self.get_object()
+        visite.soins_termines = True
+        visite.save(update_fields=['soins_termines'])
+        return Response(VisiteSerializer(visite).data)
 
     ROLES_CONFIRMATION_PAIEMENT = ('Caissier', 'ComptableFinancier', 'Admin')
 
@@ -170,17 +245,27 @@ class VisiteViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='passer-sans-caisse')
     def passer_sans_caisse(self, request, pk=None):
-        """Réception : le patient passe directement (dossier visible infirmier/médecin)."""
+        """Réception : le patient passe sans caisse — réservé à l'urgence (entretiens de terrain)."""
         visite = self.get_object()
+        if not visite.mode_urgence:
+            return Response(
+                {'error': "Hors urgence, le patient paie à la caisse avant d'être pris en charge.",
+                 'code': 'CAISSE_OBLIGATOIRE'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         visite.paiement_requis = False
         visite.save(update_fields=['paiement_requis'])
         return Response(VisiteSerializer(visite).data)
 
     @action(detail=True, methods=['post'], url_path='prendre-en-charge')
     def prendre_en_charge(self, request, pk=None):
-        """Verrouillage infirmier — CORR-A3-007. Le triage n'attend pas la caisse."""
+        """Verrouillage infirmier — CORR-A3-007. Selon le réglage, la caisse passe avant (fig. 3.15)."""
         import uuid as uuid_lib
         visite = self.get_object()
+        if visite.caisse_avant_infirmier:
+            blocked = self._exiger_paiement(visite)
+            if blocked:
+                return blocked
         user_id = request.META.get('HTTP_X_USER_ID') or request.headers.get('X-User-Id')
         if not user_id:
             return Response({'error': 'Identifiant infirmier requis.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -204,6 +289,10 @@ class VisiteViewSet(viewsets.ModelViewSet):
     def confirmer_parametres(self, request, pk=None):
         """Marque le triage infirmier terminé — le patient passe ensuite chez le médecin du service."""
         visite = self.get_object()
+        if visite.caisse_avant_infirmier:
+            blocked = self._exiger_paiement(visite)
+            if blocked:
+                return blocked
         visite.parametres_complets = True
         nurse_uuid = request.META.get('HTTP_X_USER_ID') or request.headers.get('X-User-Id')
         update_fields = ['parametres_complets']
@@ -243,7 +332,17 @@ class VisiteViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='hospitalisations')
     def hospitaliser(self, request, pk=None):
         """Lance une hospitalisation liée à cette visite."""
+        from .models.choices import StatutHospitalisation
         visite = self.get_object()
+        # Une seule hospitalisation active par visite (une seconde demande créait un doublon).
+        if Hospitalisation.objects.filter(visite=visite).exclude(
+            statut__in=[StatutHospitalisation.TERMINE, StatutHospitalisation.REFUSEE],
+        ).exists():
+            return Response(
+                {'error': "Une hospitalisation est déjà demandée ou en cours pour cette visite.",
+                 'code': 'HOSPITALISATION_EN_COURS'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         data = request.data.copy()
         data['visite'] = visite.id
         data['patient'] = visite.patient.id
@@ -447,6 +546,9 @@ class ExamenViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_404_NOT_FOUND
                 )
         
+        bloque = exiger_paiement_acte(examen, "Cet examen")
+        if bloque:
+            return bloque
         data = request.data.copy()
         data['examen'] = examen.id
         if not data.get('doctor_id'):
@@ -476,6 +578,9 @@ class ExamenViewSet(viewsets.ModelViewSet):
     def prelevement(self, request, pk=None):
         from .serializers import PrelevementSerializer
         examen = self.get_object()
+        bloque = exiger_paiement_acte(examen, "Cet examen")
+        if bloque:
+            return bloque
         data = request.data.copy()
         data['examen'] = examen.id
         serializer = PrelevementSerializer(data=data)
@@ -784,6 +889,12 @@ class MedicamentPrescritViewSet(viewsets.ModelViewSet):
     def delivrer(self, request, pk=None):
         from .serializers import DelivranceMedicamentSerializer
         med = self.get_object()
+        bloque = exiger_paiement_acte(med, "Ce médicament")
+        if bloque:
+            return bloque
+        if med.statut == 'DELIVREE':
+            return Response({'error': 'Ce médicament a déjà été délivré.', 'code': 'DEJA_DELIVRE'},
+                            status=status.HTTP_400_BAD_REQUEST)
         data = request.data.copy()
         data['medicament'] = med.id
         data['pharmacien_id'] = data.get('pharmacien_id', '00000000-0000-0000-0000-000000000000') # fallback

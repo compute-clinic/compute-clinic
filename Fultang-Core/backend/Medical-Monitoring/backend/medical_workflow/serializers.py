@@ -63,8 +63,17 @@ class MedicamentPrescritSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'consultation', 'nom', 'quantite', 'type_medicament', 
             'posologie', 'statut', 'anomalies', 'delivrances',
-            'patient_info', 'medecin', 'date_heure'
+            'patient_info', 'medecin', 'date_heure',
+            'paiement_valide', 'date_paiement', 'quittance_id', 'urgence',
         ]
+        # Le paiement est enregistré par la caisse (table d'envoi), jamais par l'interface.
+        read_only_fields = ('paiement_valide', 'date_paiement', 'quittance_id')
+
+    urgence = serializers.SerializerMethodField()
+
+    def get_urgence(self, obj):
+        visite = getattr(obj.consultation, 'visite', None)
+        return bool(visite and visite.mode_urgence)
 
     def get_patient_info(self, obj):
         try:
@@ -110,13 +119,18 @@ class VisiteSerializer(serializers.ModelSerializer):
     paiement_expire_le = serializers.SerializerMethodField()
     acces_soins_autorise = serializers.SerializerMethodField()
     etape_parcours = serializers.SerializerMethodField()
+    patient_info = serializers.SerializerMethodField()
+
+    def get_patient_info(self, obj):
+        p = obj.patient
+        return {'nom': p.nom, 'prenom': p.prenom or '', 'matricule': p.matricule}
 
     class Meta:
         model = Visite
         fields = '__all__'
         # Les réglages sont copiés par le serveur à l'ouverture : jamais fixés par l'interface.
         read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement',
-                            'reglages', 'reglages_version')
+                            'reglages', 'reglages_version', 'quittance_id', 'soins_termines')
 
     def validate(self, attrs):
         """Un patient n'a qu'une seule visite ouverte à la fois (RG-PP-02, VIS-3).
@@ -177,9 +191,17 @@ class ExamenSerializer(serializers.ModelSerializer):
             'id', 'consultation', 'nom', 'categorie', 'motif', 'anatomie', 'statut',
             'resultat', 'prelevements', 'medecin_prescripteur_id', 'medecin_prescripteur_nom',
             'medecin', 'date_prescription', 'patient', 'patient_info',
+            'paiement_valide', 'date_paiement', 'quittance_id', 'urgence',
         ]
-        read_only_fields = ('id', 'medecin_prescripteur_nom')
+        # Le paiement est enregistré par la caisse (table d'envoi), jamais par l'interface.
+        read_only_fields = ('id', 'medecin_prescripteur_nom', 'paiement_valide', 'date_paiement', 'quittance_id')
         extra_kwargs = {'categorie': {'required': True}}
+
+    urgence = serializers.SerializerMethodField()
+
+    def get_urgence(self, obj):
+        visite = getattr(obj.consultation, 'visite', None)
+        return bool(visite and visite.mode_urgence)
 
     def _prescripteur_id(self, obj):
         try:
