@@ -160,7 +160,11 @@ export const FinalizeHospitalizationModal = ({ isOpen, onClose, hospitalization,
                                     <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center">
                                         <Stethoscope className="w-4 h-4" />
                                     </div>
-                                    {hospitalization.medecin_details?.nom} {hospitalization.medecin_details?.prenom}
+                                    {hospitalization.medecin_details
+                                        ? `${hospitalization.medecin_details.nom || ''} ${hospitalization.medecin_details.prenom || ''}`.trim()
+                                        : (hospitalization.medecin_resolution === 'indisponible'
+                                            ? 'Médecin non disponible pour le moment'
+                                            : '—')}
                                 </div>
                             </div>
 

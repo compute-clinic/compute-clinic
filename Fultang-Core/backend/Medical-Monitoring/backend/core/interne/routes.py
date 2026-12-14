@@ -27,7 +27,7 @@ ROUTES_AGENT_CLINIQUE = {
 }
 
 ROUTES_ETABLISSEMENTS = {
-    "parametres": "/internal/tenants/{tenant_id}/parametres/",
+    "parametres": "/api/tenants/parametres/resolve/",
 }
 
 # Délais en secondes (un seul réglage, au lieu d'un délai différent par appel)

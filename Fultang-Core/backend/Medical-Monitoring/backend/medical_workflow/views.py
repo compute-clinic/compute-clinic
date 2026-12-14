@@ -28,6 +28,7 @@ from .scope import (
     est_medecin,
     est_soignant,
     filtre_acces_soins,
+    est_infirmier,
     request_roles,
     request_service_id,
     request_service_nom,
@@ -60,9 +61,13 @@ class VisiteViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = appliquer_portee_service(super().get_queryset(), self.request)
-        # La caisse masque le dossier au médecin, pas à l'infirmier (triage d'abord).
-        if est_medecin(request_roles(self.request)):
+        roles = request_roles(self.request)
+        # Le médecin ne voit une visite qu'une fois l'accès aux soins ouvert ;
+        # l'infirmier aussi, si l'établissement fait passer la caisse avant lui.
+        if est_medecin(roles):
             qs = filtre_acces_soins(qs)
+        elif est_infirmier(roles):
+            qs = filtre_acces_soins(qs, pour_infirmier=True)
         return qs
 
     def perform_create(self, serializer):
@@ -78,6 +83,12 @@ class VisiteViewSet(viewsets.ModelViewSet):
                 pass
         if snom:
             extra['service_nom'] = snom
+        # Copie des réglages de l'établissement : la visite gardera ces règles
+        # jusqu'à sa clôture, même si l'établissement les change ensuite.
+        from core.interne.parametres import en_vigueur
+        reglages = en_vigueur(self.request)
+        extra['reglages'] = reglages['valeurs']
+        extra['reglages_version'] = reglages['version']
         medecin_id = data.get('medecin_oriente_id')
         if medecin_id not in (None, ''):
             try:

@@ -624,3 +624,34 @@ class TenantDeletionRecord(models.Model):
 
     def __str__(self):
         return f"Suppression {self.tenant_identifier} — {self.status}"
+
+
+class ConfigurationParametres(models.Model):
+    """
+    Une VERSION complète des réglages métier d'un établissement
+    (catalogue : parametres_catalogue.py).
+
+    Chaque modification crée une nouvelle version (jamais de mise à jour en
+    place) : une visite ouverte sous la version N garde les règles de la
+    version N, même si l'établissement change ses réglages ensuite
+    (proposition de l'Axe 1). La version en vigueur est la plus récente.
+    Un établissement sans aucune ligne suit les valeurs par défaut du
+    catalogue (version 0).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='configurations_parametres')
+    version = models.PositiveIntegerField()
+    valeurs = models.JSONField(help_text="Toutes les valeurs du catalogue en vigueur pour cette version.")
+    cree_le = models.DateTimeField(auto_now_add=True)
+    cree_par = models.CharField(max_length=255, blank=True, default='')
+    motif = models.CharField(max_length=500, blank=True, default='')
+
+    class Meta:
+        ordering = ['tenant_id', '-version']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'version'], name='configuration_parametres_unique_version'),
+        ]
+
+    def __str__(self):
+        return f"{self.tenant.identifier} / réglages v{self.version}"

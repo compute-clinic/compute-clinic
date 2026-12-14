@@ -104,11 +104,32 @@ def est_infirmier(roles):
     return bool(set(roles) & ROLES_INFIRMIER) and not est_role_transverse(roles)
 
 
-def filtre_acces_soins(qs):
-    """Masque aux médecins les visites envoyées à la caisse et non encore payées (hors urgence)."""
-    return qs.filter(
-        Q(paiement_requis=False) | Q(mode_urgence=True) | Q(paiement_valide=True)
+def filtre_acces_soins(qs, pour_infirmier=False):
+    """Visites dont l'accès aux soins est ouvert, selon les réglages copiés dans chaque visite.
+
+    Même règle que Visite.acces_soins_autorise() (hors délai d'expiration,
+    vérifié à l'ouverture du dossier) :
+    - passage sans caisse, ou paiement enregistré ;
+    - urgence, selon « urgences.paiement » (soins d'abord / selon la gravité /
+      paiement d'abord) ;
+    - les visites closes restent visibles (historique du dossier).
+    Pour l'infirmier, seules les visites où la caisse passe avant lui sont
+    concernées (« parcours.ordre ») ; une visite sans copie de réglages suit
+    l'ordre historique (infirmier d'abord).
+    """
+    from .models.choices import StatutVisite
+    urgence_soins_d_abord = Q(mode_urgence=True) & (
+        ~Q(reglages__has_key='urgences.paiement')
+        | Q(**{'reglages__urgences.paiement': 'soins_d_abord'})
+        | (Q(**{'reglages__urgences.paiement': 'selon_gravite'}) & Q(urgence_grave=True))
     )
+    ouvert = (Q(paiement_requis=False) | Q(paiement_valide=True) | urgence_soins_d_abord
+              | ~Q(statut=StatutVisite.EN_COURS))
+    if pour_infirmier:
+        infirmier_d_abord = (~Q(reglages__has_key='parcours.ordre')
+                             | Q(**{'reglages__parcours.ordre': 'parametres_puis_paiement'}))
+        return qs.filter(ouvert | infirmier_d_abord)
+    return qs.filter(ouvert)
 
 
 def _modele_a_le_champ(qs, name):

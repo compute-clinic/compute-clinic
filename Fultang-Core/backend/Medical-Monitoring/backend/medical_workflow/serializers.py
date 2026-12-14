@@ -114,7 +114,9 @@ class VisiteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Visite
         fields = '__all__'
-        read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement')
+        # Les réglages sont copiés par le serveur à l'ouverture : jamais fixés par l'interface.
+        read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement',
+                            'reglages', 'reglages_version')
 
     def get_paiement_actif(self, obj):
         return obj.paiement_est_actif()

@@ -691,6 +691,87 @@ class TenantViewSet(mixins.CreateModelMixin,
 
         return Response(TenantSerializer(tenant).data)
 
+    # ------------------------------------------------------------------
+    # Réglages métier par établissement (versionnés) — voir parametres_catalogue.py
+    # ------------------------------------------------------------------
+    ROLES_REGLAGES_ETABLISSEMENT = ('Admin', 'Directeur')
+
+    @action(
+        detail=False, methods=['get'], url_path='parametres/resolve',
+        permission_classes=[IsInternalService],
+    )
+    def parametres_resolve(self, request):
+        """
+        GET /tenants/parametres/resolve/?tenant=<uuid>[&version=<n>]
+
+        Appel interne (jeton partagé) : les services métier lisent ici les
+        réglages en vigueur, ou ceux d'une version précise (celle d'une
+        visite). 404 si l'établissement ou la version n'existe pas.
+        """
+        from . import parametres
+        tenant_id = request.query_params.get('tenant')
+        if not tenant_id:
+            return Response({'detail': "Le paramètre 'tenant' est requis."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            tenant = self.service.get_tenant(tenant_id)
+        except (Tenant.DoesNotExist, ValueError, ValidationError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        numero = request.query_params.get('version')
+        if numero not in (None, ''):
+            try:
+                resultat = parametres.version(tenant, int(numero))
+            except ValueError:
+                return Response({'detail': 'Version invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+            if resultat is None:
+                return Response(status=status.HTTP_404_NOT_FOUND)
+            return Response(resultat)
+        return Response(parametres.en_vigueur(tenant))
+
+    @action(
+        detail=False, methods=['get', 'patch'], url_path='parametres/mine',
+        permission_classes=[IsAuthenticated],
+    )
+    def my_parametres(self, request):
+        """
+        GET  /tenants/parametres/mine/ : réglages de SON établissement (tout utilisateur connecté).
+        PATCH /tenants/parametres/mine/ {"valeurs": {...}, "motif": "..."} : nouvelle version,
+        réservée à l'administrateur ou au directeur de l'établissement.
+        """
+        from . import parametres
+        tenant_id = getattr(request.user, 'tenant_id', None)
+        if not tenant_id:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            tenant = self.service.get_tenant(tenant_id)
+        except (Tenant.DoesNotExist, ValueError, ValidationError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if request.method == 'PATCH':
+            roles = getattr(request.user, 'roles', None) or []
+            if not any(r in roles for r in self.ROLES_REGLAGES_ETABLISSEMENT):
+                return Response({'detail': "Seul l'administrateur ou le directeur de l'établissement peut "
+                                           "modifier ses réglages."}, status=status.HTTP_403_FORBIDDEN)
+            return self._modifier_parametres(request, tenant)
+        return Response(dict(parametres.en_vigueur(tenant), catalogue=parametres.catalogue_public()))
+
+    @action(detail=True, methods=['get', 'patch'], url_path='parametres')
+    def parametres_etablissement(self, request, id=None):
+        """GET/PATCH /tenants/{id}/parametres/ : réglages d'un établissement (administrateur de la plateforme)."""
+        from . import parametres
+        tenant = self.get_object()
+        if request.method == 'PATCH':
+            return self._modifier_parametres(request, tenant)
+        return Response(dict(parametres.en_vigueur(tenant), catalogue=parametres.catalogue_public()))
+
+    def _modifier_parametres(self, request, tenant):
+        from . import parametres
+        valeurs = request.data.get('valeurs') if isinstance(request.data, dict) else None
+        auteur = getattr(request.user, 'email', '') or str(getattr(request.user, 'id', '') or '')
+        try:
+            resultat = parametres.modifier(tenant, valeurs, auteur=auteur, motif=request.data.get('motif', ''))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(resultat, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['get'], url_path='functional-services')
     def functional_services(self, request, id=None):
         """
