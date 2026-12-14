@@ -84,6 +84,12 @@ class Visite(models.Model):
         help_text=_("Avec le réglage « urgences.paiement = selon_gravite », seule une urgence grave "
                     "passe avant le paiement."),
     )
+    quittance_id = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        verbose_name=_("Quittance qui a payé la consultation"),
+    )
     reglages_version = models.PositiveIntegerField(
         null=True,
         blank=True,

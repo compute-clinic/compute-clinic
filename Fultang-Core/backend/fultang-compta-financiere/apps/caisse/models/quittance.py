@@ -76,6 +76,14 @@ class Quittance(models.Model):
     caissier_id = models.IntegerField(null=True, blank=True, verbose_name="ID Caissier", help_text="# EXT")
     patient_id = models.CharField(max_length=36, null=True, blank=True, verbose_name="ID Patient", help_text="# EXT UUID ou référence")
     session_id = models.IntegerField(null=True, blank=True, verbose_name="ID Session", help_text="# EXT")
+    visite_id = models.CharField(
+        max_length=36, null=True, blank=True, verbose_name="ID Visite",
+        help_text="# EXT : visite du suivi médical payée par cette quittance",
+    )
+    couvre_consultation = models.BooleanField(
+        default=False, verbose_name="Couvre la consultation",
+        help_text="La quittance règle la consultation de la visite : sa validation débloque la visite.",
+    )
 
     date_creation = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
     date_modification = models.DateTimeField(auto_now=True)

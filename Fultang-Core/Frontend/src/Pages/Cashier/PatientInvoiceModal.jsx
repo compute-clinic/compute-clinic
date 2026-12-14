@@ -28,6 +28,12 @@ function inferTypeRecette(prestations = []) {
     return 'autre';
 }
 
+// La quittance paie-t-elle la consultation ? (sans détail des prestations : oui, comme avant)
+function couvreConsultation(prestations = []) {
+    if (!prestations.length) return true;
+    return prestations.some((p) => (p.type_recette || p.categorie) === 'consultation');
+}
+
 export default function PatientInvoiceModal({
     isOpen,
     onClose,
@@ -253,6 +259,9 @@ export default function PatientInvoiceModal({
                 type_recette: inferTypeRecette(prestations),
                 patient_id: String(patient.id),
                 session_id: patient.id_session || null,
+                // Le serveur débloque lui-même la visite quand cette quittance est validée.
+                visite_id: visiteCible?.id ? String(visiteCible.id) : null,
+                couvre_consultation: Boolean(visiteCible?.id) && couvreConsultation(prestations),
                 est_validee: validerImmediatement,
                 cheque_numero: formData.cheque_numero,
                 cheque_banque: formData.cheque_banque,
@@ -290,10 +299,12 @@ export default function PatientInvoiceModal({
                 : 'Reçu créé — en attente de validation.';
             showSuccess(msg, 'Quittance');
 
-            const typeRecette = inferTypeRecette(prestations);
-            if (validerImmediatement && visiteCible?.id && (typeRecette === 'consultation' || payload.type_recette === 'consultation')) {
+            // Ancienne voie, gardée pour la transition : seulement si le serveur ne
+            // confirme pas lui-même le paiement de la visite.
+            const confirmationParServeur = (finalQuittance?.confirmation_visite || created?.confirmation_visite) === 'serveur';
+            if (!confirmationParServeur && validerImmediatement && visiteCible?.id && payload.couvre_consultation) {
                 try {
-                    await confirmVisitePaiement(visiteCible.id);
+                    await confirmVisitePaiement(visiteCible.id, finalQuittance?.id || created?.id);
                 } catch (payErr) {
                     console.warn('Confirmation paiement visite:', payErr);
                     showWarning(

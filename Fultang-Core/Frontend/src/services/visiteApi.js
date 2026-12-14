@@ -21,8 +21,11 @@ export const getVisiteEnCoursNonPayee = async (patientId) => {
     ) || null;
 };
 
-export const confirmVisitePaiement = async (visiteId) => {
-    const response = await axiosInstance.post(ROUTES.medical.visitesConfirmerPaiement(visiteId));
+export const confirmVisitePaiement = async (visiteId, quittanceId = null) => {
+    const response = await axiosInstance.post(
+        ROUTES.medical.visitesConfirmerPaiement(visiteId),
+        quittanceId ? { quittance_id: String(quittanceId) } : {},
+    );
     return response.data;
 };
 

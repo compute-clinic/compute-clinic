@@ -43,7 +43,7 @@ class QuittanceSerializer(serializers.ModelSerializer):
             'est_validee', 'est_urgence', 'est_comptabilisee',
             'est_assure', 'taux_couverture', 'montant_assurance', 'montant_patient',
             'assurance_id', 'compte_tiers', 'journal', 'exercice',
-            'caissier_id', 'patient_id', 'session_id',
+            'caissier_id', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
             'date_creation', 'date_modification',
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ]

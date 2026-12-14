@@ -157,10 +157,29 @@ class QuittanceViewSet(viewsets.ModelViewSet):
             self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
         return Response(
-            QuittanceSerializer(serializer.instance).data,
+            self._avec_mode_confirmation(QuittanceSerializer(serializer.instance).data),
             status=status.HTTP_201_CREATED,
             headers=headers,
         )
+
+    @staticmethod
+    def _avec_mode_confirmation(donnees):
+        """« serveur » : la comptabilité confirme elle-même le paiement de la visite ;
+        l'interface n'a plus à appeler le suivi médical (champ ajouté, rien de retiré)."""
+        from apps.integration.relais import confirmation_par_le_serveur
+        donnees = dict(donnees)
+        donnees['confirmation_visite'] = 'serveur' if confirmation_par_le_serveur() else 'interface'
+        return donnees
+
+    def list(self, request, *args, **kwargs):
+        # Rattrapage : à chaque affichage, on réessaie les messages restés en attente.
+        try:
+            from apps.integration.relais import relayer_en_attente
+            relayer_en_attente(limite=10)
+        except Exception as exc:  # le rattrapage ne doit jamais empêcher l'affichage
+            import logging
+            logging.getLogger(__name__).warning('[Relais] rattrapage ignoré : %s', exc)
+        return super().list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         """Assigne automatiquement le journal selon le mode de paiement."""
@@ -328,6 +347,9 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         from config.tenant_routing.context import get_current_tenant_context
 
         logger = logging.getLogger(__name__)
+        # Table d'envoi : « visite payée », dans la même transaction que la validation.
+        from apps.integration.relais import enfiler_paiement_visite
+        enfiler_paiement_visite(quittance)
         try:
             audit_action(
                 request, 'validation', 'quittance',
@@ -363,10 +385,11 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                 quittance.compte_tiers = compte
             except CompteComptable.DoesNotExist:
                 pass
-        quittance.est_validee = True
-        quittance.save()
-        self._appliquer_validation_quittance(quittance, request)
-        return Response(QuittanceSerializer(quittance).data)
+        with transaction.atomic():
+            quittance.est_validee = True
+            quittance.save()
+            self._appliquer_validation_quittance(quittance, request)
+        return Response(self._avec_mode_confirmation(QuittanceSerializer(quittance).data))
 
     @action(detail=False, methods=['get'], url_path='validees')
     def validees(self, request):

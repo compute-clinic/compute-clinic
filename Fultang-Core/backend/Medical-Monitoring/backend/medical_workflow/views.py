@@ -129,13 +129,35 @@ class VisiteViewSet(viewsets.ModelViewSet):
                 return blocked
         return super().partial_update(request, *args, **kwargs)
 
+    ROLES_CONFIRMATION_PAIEMENT = ('Caissier', 'ComptableFinancier', 'Admin')
+
     @action(detail=True, methods=['post'], url_path='confirmer-paiement')
     def confirmer_paiement(self, request, pk=None):
-        """Marque la visite comme payée (appelé par la caisse après validation quittance)."""
+        """Marque la visite payée — ancienne voie, appelée par l'écran de la caisse.
+
+        Désormais la comptabilité financière confirme elle-même le paiement
+        (route interne paiement-confirme). Cette voie reste pour la transition,
+        mais seulement pour la caisse, et avec la quittance quand elle est fournie.
+        """
+        roles = request_roles(request)
+        if not any(r in roles for r in self.ROLES_CONFIRMATION_PAIEMENT):
+            return Response({'error': "Seule la caisse peut confirmer le paiement d'une visite.",
+                             'code': 'ROLE_REFUSE'}, status=status.HTTP_403_FORBIDDEN)
         visite = self.get_object()
+        quittance_id = str(request.data.get('quittance_id') or '').strip() or None
+        if visite.paiement_valide:
+            # Déjà payée : on complète seulement le lien vers la quittance s'il manque.
+            if quittance_id and not visite.quittance_id:
+                visite.quittance_id = quittance_id
+                visite.save(update_fields=['quittance_id'])
+            return Response(VisiteSerializer(visite).data)
         visite.paiement_valide = True
         visite.date_paiement = timezone.now()
-        visite.save(update_fields=['paiement_valide', 'date_paiement'])
+        champs = ['paiement_valide', 'date_paiement']
+        if quittance_id:
+            visite.quittance_id = quittance_id
+            champs.append('quittance_id')
+        visite.save(update_fields=champs)
         return Response(VisiteSerializer(visite).data)
 
     @action(detail=True, methods=['post'], url_path='envoyer-caisse')

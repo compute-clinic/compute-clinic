@@ -18,7 +18,19 @@ ROUTES_MEDICAL = {
     'hospitalisations': '/hospitalisations/',
 }
 
+# Routes internes du suivi médical (appel direct, jeton interne, jamais par la passerelle)
+ROUTES_MEDICAL_INTERNE = {
+    'paiement_confirme': '/internal/visites/{visite_id}/paiement-confirme/',
+}
+
 DELAI = float(os.getenv('APPEL_INTERNE_DELAI_CAISSE', '8'))
+
+
+DELAI_RELAIS = float(os.getenv('RELAIS_DELAI', '3'))
+
+
+def url_medical_interne(cle, **valeurs):
+    return MEDICAL_DIRECT.rstrip('/') + ROUTES_MEDICAL_INTERNE[cle].format(**valeurs)
 
 
 def bases_medical():
