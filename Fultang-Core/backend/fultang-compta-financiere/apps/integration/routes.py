@@ -1,0 +1,25 @@
+"""Adresses des autres services et routes appelées par la comptabilité financière.
+
+Toutes les adresses de service à service sont ici, et nulle part ailleurs.
+Chaque adresse peut être changée par une variable d'environnement.
+"""
+import os
+
+# Suivi médical : d'abord par la passerelle (le jeton du caissier y est accepté),
+# puis en direct sur le service.
+MEDICAL_PASSERELLE = os.getenv('MEDICAL_GATEWAY_URL', 'http://api-gateway:8080/medical')
+MEDICAL_DIRECT = os.getenv('SERVICE_MEDICAL_URL', 'http://fultang-medical-backend:8000') + '/api/medical-monitoring'
+
+ROUTES_MEDICAL = {
+    'patients': '/patients/',
+    'consultations': '/consultations/',
+    'examens': '/examens/',
+    'visites': '/visites/',
+    'hospitalisations': '/hospitalisations/',
+}
+
+DELAI = float(os.getenv('APPEL_INTERNE_DELAI_CAISSE', '8'))
+
+
+def bases_medical():
+    return [MEDICAL_PASSERELLE.rstrip('/'), MEDICAL_DIRECT.rstrip('/')]

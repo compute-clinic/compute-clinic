@@ -1,3 +1,6 @@
+import logging
+from urllib.parse import quote
+
 import httpx
 from fastapi import FastAPI, Request, Response, HTTPException, Depends
 from fastapi.responses import JSONResponse, HTMLResponse
@@ -15,6 +18,8 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel, Field, EmailStr
 from typing import List, Optional
+
+logger = logging.getLogger("api-gateway")
 
 class LoginCredentials(BaseModel):
     email: Optional[str] = Field(default=None, example="admin@fultang.local")
@@ -554,7 +559,27 @@ def _decode_bearer_token(request: Request) -> Optional[dict]:
 _GATEWAY_INJECTED_HEADERS = {
     "x-user-id", "x-user-roles", "x-user-email", "x-user-nom", "x-user-prenom", "x-tenant-id",
     "x-user-service-id", "x-user-service-nom",
+    "x-user-nom-enc", "x-user-prenom-enc", "x-user-service-nom-enc", "x-user-email-enc",
 }
+
+# En-têtes dont la valeur peut contenir des accents (« Hélène », « Maternité »).
+# httpx n'accepte que l'ASCII dans une valeur texte : un accent faisait
+# échouer la requête en erreur 500. Chaque valeur est donc transmise deux fois :
+# - « X-...-Enc » : UTF-8 encodé en pourcent, sans perte (à lire en priorité) ;
+# - l'en-tête d'origine en octets latin-1, que Django relit tel quel dans
+#   request.META, pour les services qui ne lisent pas encore « -Enc »
+#   (un caractère hors latin-1, comme « œ », y devient « ? »).
+_ENTETES_TEXTE = ("X-User-Nom", "X-User-Prenom", "X-User-Service-Nom", "X-User-Email")
+
+
+def _encoder_entetes_texte(headers: dict) -> dict:
+    for cle in _ENTETES_TEXTE:
+        valeur = headers.get(cle)
+        if not isinstance(valeur, str):
+            continue
+        headers[f"{cle}-Enc"] = quote(valeur, safe="")
+        headers[cle] = valeur.encode("latin-1", errors="replace")
+    return headers
 
 
 def _strip_client_identity_headers(headers: dict) -> dict:
@@ -583,6 +608,7 @@ def _build_user_headers(headers: dict, payload: Optional[dict]) -> dict:
             headers["X-User-Service-Id"] = str(payload["service_id"])
         if payload.get("service_nom"):
             headers["X-User-Service-Nom"] = str(payload["service_nom"])
+        _encoder_entetes_texte(headers)
     return headers
 
 
@@ -615,6 +641,11 @@ async def _forward(request: Request, target_url: str, user_payload: Optional[dic
         )
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail=f"Erreur de communication avec le service : {exc}")
+    except (UnicodeError, ValueError, TypeError) as exc:
+        # Une valeur d'en-tête impossible à transmettre ne doit plus finir en
+        # erreur 500 muette : on la signale clairement.
+        logger.error("Relais impossible vers %s : %s", target_url, exc)
+        raise HTTPException(status_code=502, detail="La passerelle n'a pas pu transmettre la requête au service.")
 
 
 # ---------------------------------------------------------------------------

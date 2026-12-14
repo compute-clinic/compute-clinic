@@ -18,6 +18,19 @@ from rest_framework import authentication
 
 from .tenant_routing.context import set_tenant_context
 
+
+def _entete(request, cle):
+    """Valeur d'un en-tête de la passerelle ; la version « -Enc » (UTF-8 encodé
+    en pourcent) est lue en priorité pour garder les accents intacts."""
+    from urllib.parse import unquote
+    encode = request.META.get(cle + '_ENC')
+    if encode:
+        try:
+            return unquote(encode, errors='strict')
+        except UnicodeDecodeError:
+            pass
+    return request.META.get(cle, '')
+
 logger = logging.getLogger(__name__)
 
 
@@ -62,9 +75,9 @@ class GatewayHeaderAuthentication(authentication.BaseAuthentication):
                 user_id=user_id,
                 roles=roles,
                 tenant_id=tenant_id,
-                email=request.META.get('HTTP_X_USER_EMAIL', ''),
-                nom=request.META.get('HTTP_X_USER_NOM', ''),
-                prenom=request.META.get('HTTP_X_USER_PRENOM', ''),
+                email=_entete(request, 'HTTP_X_USER_EMAIL'),
+                nom=_entete(request, 'HTTP_X_USER_NOM'),
+                prenom=_entete(request, 'HTTP_X_USER_PRENOM'),
             ), None)
 
         auth_header = request.META.get('HTTP_AUTHORIZATION', '')

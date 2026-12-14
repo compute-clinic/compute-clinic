@@ -174,16 +174,9 @@ class ExamenSerializer(serializers.ModelSerializer):
             return stored
         from .personnel_names import nom_personnel
         request = self.context.get('request') if hasattr(self, 'context') else None
-        label = nom_personnel(self._prescripteur_id(obj), request)
-        if label:
-            if not obj.medecin_prescripteur_nom:
-                try:
-                    obj.medecin_prescripteur_nom = label
-                    obj.save(update_fields=['medecin_prescripteur_nom'])
-                except Exception:
-                    pass
-            return label
-        return ''
+        # Lecture seule : le nom n'est enregistré qu'à la prescription (vue
+        # prescrire_examen), jamais pendant un affichage.
+        return nom_personnel(self._prescripteur_id(obj), request)
 
     def get_date_prescription(self, obj):
         try:
@@ -262,89 +255,38 @@ class HospitalisationSerializer(serializers.ModelSerializer):
         except Exception:
             return None
 
-    def get_medecin_details(self, obj):
+    def _fiche_medecin(self, obj):
+        """Fiche du médecin (cache par sérialisation), ou None si le personnel ne répond pas."""
         if not obj.doctor_id:
             return None
         if not hasattr(self, '_medecin_cache'):
             self._medecin_cache = {}
-        
-        doc_id_str = str(obj.doctor_id)
-        if doc_id_str in self._medecin_cache:
-            return self._medecin_cache[doc_id_str]
+        cle = str(obj.doctor_id)
+        if cle not in self._medecin_cache:
+            from .personnel_names import agent
+            request_obj = self.context.get('request') if hasattr(self, 'context') else None
+            self._medecin_cache[cle] = agent(cle, request_obj)
+        return self._medecin_cache[cle]
 
-        import urllib.request
-        import json
-        headers = {}
-        request_obj = self.context.get('request') if hasattr(self, 'context') else None
-        if request_obj:
-            user_id = request_obj.META.get('HTTP_X_USER_ID') or request_obj.headers.get('X-User-Id')
-            user_roles = request_obj.META.get('HTTP_X_USER_ROLES') or request_obj.headers.get('X-User-Roles')
-            if user_id:
-                headers['X-User-Id'] = user_id
-            if user_roles:
-                headers['X-User-Roles'] = user_roles
-
-        try:
-            req = urllib.request.Request(
-                f"http://fultang-personnel:8000/api/personnel/{doc_id_str}/",
-                headers=headers
-            )
-            with urllib.request.urlopen(req, timeout=2) as response:
-                if response.status == 200:
-                    data = json.loads(response.read().decode('utf-8'))
-                    details = {
-                        "nom": data.get("nom", ""),
-                        "prenom": data.get("prenom", "")
-                    }
-                    self._medecin_cache[doc_id_str] = details
-                    return details
-        except Exception as e:
-            pass
-            
-        return {"nom": "Médecin", "prenom": doc_id_str[:8]}
+    def get_medecin_details(self, obj):
+        # Plus de nom inventé (« Médecin 3fa2b1c0 ») : si le personnel ne
+        # répond pas, on renvoie None et l'interface affiche « — ».
+        fiche = self._fiche_medecin(obj)
+        if not fiche:
+            return None
+        return {"nom": fiche["nom"], "prenom": fiche["prenom"]}
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
         if not ret.get('service') and instance.doctor_id:
-            doc_id_str = str(instance.doctor_id)
-            import urllib.request
-            import json
-            headers = {}
-            request_obj = self.context.get('request') if hasattr(self, 'context') else None
-            if request_obj:
-                user_id = request_obj.META.get('HTTP_X_USER_ID') or request_obj.headers.get('X-User-Id')
-                user_roles = request_obj.META.get('HTTP_X_USER_ROLES') or request_obj.headers.get('X-User-Roles')
-                if user_id:
-                    headers['X-User-Id'] = user_id
-                if user_roles:
-                    headers['X-User-Roles'] = user_roles
-            try:
-                req = urllib.request.Request(
-                    f"http://fultang-personnel:8000/api/personnel/{doc_id_str}/",
-                    headers=headers
-                )
-                with urllib.request.urlopen(req, timeout=2) as response:
-                    if response.status == 200:
-                        data = json.loads(response.read().decode('utf-8'))
-                        service_id = data.get("service")
-                        if service_id:
-                            services_map = {
-                                1: "Chirurgie",
-                                2: "Radiologie",
-                                3: "Pharmacie",
-                                4: "Neurologie",
-                                5: "Laboratoire",
-                                6: "Maternité",
-                                7: "Pédiatrie",
-                                8: "Urgences",
-                                9: "Consultation générale",
-                                10: "Administration",
-                            }
-                            ret['service'] = services_map.get(service_id)
-            except Exception:
-                pass
-        if not ret.get('service'):
-            ret['service'] = "Chirurgie"
+            # Le nom du service vient du personnel (plus de table de services
+            # écrite en dur, ni de « Chirurgie » par défaut).
+            fiche = self._fiche_medecin(instance)
+            if fiche and fiche.get('service_nom'):
+                ret['service'] = fiche['service_nom']
+        ret['medecin_resolution'] = (
+            'ok' if not instance.doctor_id or self._fiche_medecin(instance) else 'indisponible'
+        )
         return ret
 
 class SoinAdministreSerializer(serializers.ModelSerializer):

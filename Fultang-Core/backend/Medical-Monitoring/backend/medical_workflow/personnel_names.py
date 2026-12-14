@@ -1,76 +1,70 @@
-"""Résolution du nom d'un agent (médecin, etc.) depuis le service personnel."""
-import json
-import os
-import urllib.error
-import urllib.request
+"""Identité d'un agent (nom, prénom, service), lue au service du personnel.
 
+Passe par le client interne unique (core.interne) : l'établissement et
+l'utilisateur accompagnent l'appel, et un échec est signalé (None) au lieu
+d'être remplacé par une valeur inventée.
+"""
+import time
+
+from core.interne import routes
+from core.interne.client import appeler, entetes_internes
+from core.interne.entetes import entete
+
+# Cache court, propre à chaque établissement : (établissement, id) -> (expiration, fiche)
 _CACHE = {}
-PERSONNEL_BASE = os.getenv('SERVICE_PERSONNEL_URL', 'http://fultang-personnel:8000').rstrip('/')
+DUREE_CACHE = 300
 
 
-def _headers_from_request(request):
-    headers = {'Accept': 'application/json'}
-    try:
-        from django.conf import settings
-        token = getattr(settings, 'TENANT_SERVICE_INTERNAL_TOKEN', '') or ''
-        if token:
-            headers['X-Internal-Service-Token'] = token
-    except Exception:
-        pass
-    if not request:
-        return headers
-    mapping = {
-        'HTTP_X_USER_ID': 'X-User-ID',
-        'HTTP_X_USER_ROLES': 'X-User-Roles',
-        'HTTP_X_TENANT_ID': 'X-Tenant-ID',
-        'HTTP_AUTHORIZATION': 'Authorization',
-        'HTTP_X_USER_NOM': 'X-User-Nom',
-        'HTTP_X_USER_PRENOM': 'X-User-Prenom',
+def _cle(personnel_id, request):
+    tenant = entetes_internes(request).get("X-Tenant-ID", "")
+    return (tenant, str(personnel_id))
+
+
+def agent(personnel_id, request=None):
+    """Fiche de l'agent {id, nom, prenom, service, service_nom} ou None si introuvable ou injoignable."""
+    if not personnel_id:
+        return None
+    cle = _cle(personnel_id, request)
+    trouve = _CACHE.get(cle)
+    if trouve and trouve[0] > time.monotonic():
+        return trouve[1]
+    rep = appeler(routes.PERSONNEL, routes.ROUTES_PERSONNEL["agent"].format(id=personnel_id), request=request)
+    if not rep.ok or not isinstance(rep.donnees, dict):
+        return None
+    d = rep.donnees
+    fiche = {
+        "id": str(personnel_id),
+        "nom": d.get("nom") or "",
+        "prenom": d.get("prenom") or "",
+        "service": d.get("service") or d.get("service_id"),
+        "service_nom": d.get("service_nom") or "",
     }
-    for meta_key, header_name in mapping.items():
-        value = request.META.get(meta_key)
-        if value:
-            headers[header_name] = value
-    return headers
+    _CACHE[cle] = (time.monotonic() + DUREE_CACHE, fiche)
+    return fiche
 
 
 def nom_depuis_requete(request):
-    """Nom du soignant connecté (headers Gateway)."""
+    """Nom du soignant connecté (en-têtes de la passerelle)."""
     if not request:
-        return ''
-    nom = (request.META.get('HTTP_X_USER_NOM') or '').strip()
-    prenom = (request.META.get('HTTP_X_USER_PRENOM') or '').strip()
+        return ""
+    nom = entete(request, "X-User-Nom").strip()
+    prenom = entete(request, "X-User-Prenom").strip()
     if nom or prenom:
         return f"Dr. {nom} {prenom}".strip()
-    return ''
+    return ""
 
 
 def nom_personnel(personnel_id, request=None):
-    """Dr. Nom Prénom pour un UUID personnel — cache court, jamais 'Inconnu' si le nom JWT suffit."""
+    """« Dr. Nom Prénom » pour un agent, ou "" si on ne peut pas le savoir."""
     if not personnel_id:
-        return ''
-    key = str(personnel_id)
-    if key in _CACHE:
-        return _CACHE[key]
-
-    from_jwt = nom_depuis_requete(request)
-    user_id = request.META.get('HTTP_X_USER_ID') if request else None
-    if from_jwt and user_id and str(user_id) == key:
-        _CACHE[key] = from_jwt
-        return from_jwt
-
-    try:
-        req = urllib.request.Request(
-            f"{PERSONNEL_BASE}/api/personnel/{key}/",
-            headers=_headers_from_request(request),
-        )
-        with urllib.request.urlopen(req, timeout=3) as response:
-            if response.status == 200:
-                data = json.loads(response.read().decode('utf-8'))
-                label = f"Dr. {data.get('nom') or ''} {data.get('prenom') or ''}".strip()
-                if label and label != 'Dr.':
-                    _CACHE[key] = label
-                    return label
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, json.JSONDecodeError):
-        pass
-    return from_jwt or ''
+        return ""
+    user_id = request.META.get("HTTP_X_USER_ID") if request is not None else None
+    if user_id and str(user_id) == str(personnel_id):
+        depuis_jeton = nom_depuis_requete(request)
+        if depuis_jeton:
+            return depuis_jeton
+    fiche = agent(personnel_id, request)
+    if not fiche:
+        return ""
+    label = f"Dr. {fiche['nom']} {fiche['prenom']}".strip()
+    return "" if label == "Dr." else label

@@ -460,6 +460,11 @@ def export_cas_cliniques(
         None,
         alias="X-API-Key"
     ),
+    x_tenant_id: Optional[str] = Header(
+        None,
+        alias="X-Tenant-ID",
+        description="Limite l'export aux cas de cet établissement (transmis par le suivi médical).",
+    ),
 ):
     """
     Exporte les cas cliniques anonymisés depuis la BD tampon.
@@ -494,6 +499,11 @@ def export_cas_cliniques(
 
     with TamponSession() as db:
         query = db.query(CasClinique)
+
+        # Un export demandé depuis un établissement ne contient que ses cas
+        # (sans cet en-tête, comportement inchangé pour les clients externes).
+        if x_tenant_id:
+            query = query.filter(CasClinique.tenant_id == str(x_tenant_id))
 
         # Synchronisation incrémentale :
         # uniquement les cas créés ou modifiés après

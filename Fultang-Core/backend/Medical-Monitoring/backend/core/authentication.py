@@ -70,7 +70,8 @@ class GatewayHeaderAuthentication(BaseAuthentication):
         user_roles_raw = request.META.get("HTTP_X_USER_ROLES", "")
         tenant_id = request.META.get("HTTP_X_TENANT_ID") or None
         service_id = request.META.get("HTTP_X_USER_SERVICE_ID") or None
-        service_nom = request.META.get("HTTP_X_USER_SERVICE_NOM") or None
+        from core.interne.entetes import entete
+        service_nom = entete(request, "X-User-Service-Nom") or None
 
         if not user_id:
             # Pas de header → on laisse DRF gérer (renverra 401 si IsAuthenticated)

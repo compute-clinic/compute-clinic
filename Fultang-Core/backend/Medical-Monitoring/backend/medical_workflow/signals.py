@@ -58,23 +58,18 @@ def _notify_agent(visite_id: str, tenant_id: str):
     dans le thread de requête) — ce thread ne lit jamais le Tenant
     Context lui-même, il ne l'aurait de toute façon pas hérité.
     """
-    try:
-        import urllib.request
-        import urllib.error
-        url = f"{CLINICAL_AGENT_URL}/sync/visite/{visite_id}"
-        headers = {
-            "X-Tenant-ID": tenant_id,
-            "X-Internal-Service-Token": settings.TENANT_SERVICE_INTERNAL_TOKEN,
-        }
-        req = urllib.request.Request(url, method="POST", headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            logger.info(
-                f"[Signal] Agent notifié pour visite {visite_id} — "
-                f"réponse HTTP {resp.status}"
-            )
-    except Exception as e:
+    from core.interne import routes
+    from core.interne.client import appeler
+    rep = appeler(
+        routes.AGENT_CLINIQUE,
+        routes.ROUTES_AGENT_CLINIQUE["synchroniser_visite"].format(id=visite_id),
+        tenant_id=tenant_id, methode="POST", delai=10,
+    )
+    if rep.ok:
+        logger.info(f"[Signal] Agent notifié pour visite {visite_id} — réponse HTTP {rep.statut}")
+    else:
         logger.warning(
-            f"[Signal] Impossible de notifier l'agent pour visite {visite_id} : {e}. "
+            f"[Signal] Impossible de notifier l'agent pour visite {visite_id} : {rep.erreur} "
             "Le planificateur de rattrapage prendra le relais."
         )
 

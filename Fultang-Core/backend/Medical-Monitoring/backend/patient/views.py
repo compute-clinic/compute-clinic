@@ -215,37 +215,32 @@ class PatientViewSet(viewsets.ModelViewSet):
           ?skip=0&limit=100&sexe=M&groupe_sanguin=A&age_min=18&age_max=65
         """
         import os
-        import urllib.request
-        import urllib.parse
-        import urllib.error
-        import json
+        from core.interne import routes
+        from core.interne.client import appeler
 
-        agent_url = os.getenv("CLINICAL_AGENT_URL", "http://fultang-clinical-agent:9000")
-        params = request.query_params.dict()
-        query_string = urllib.parse.urlencode(params) if params else ""
-        target = f"{agent_url}/export"
-        if query_string:
-            target = f"{target}?{query_string}"
-
-        try:
-            req = urllib.request.Request(target, method="GET")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-
-            response = Response(data)
+        # L'export exige la clé API de l'agent clinique et ne doit porter que
+        # sur l'établissement de l'utilisateur (X-Tenant-ID transmis).
+        cle_api = os.getenv("CLINICAL_AGENT_API_KEY", "")
+        rep = appeler(
+            routes.AGENT_CLINIQUE, routes.ROUTES_AGENT_CLINIQUE["export"], request=request,
+            params=request.query_params.dict() or None, delai=routes.DELAI_LONG,
+            entetes={"X-API-Key": cle_api} if cle_api else None,
+        )
+        if rep.ok:
+            response = Response(rep.donnees)
             response["Content-Disposition"] = 'attachment; filename="export_medical_tampon.json"'
             return response
-
-        except urllib.error.URLError as e:
+        if rep.statut in (401, 403):
             return Response(
-                {
-                    "error": "Clinical Agent indisponible. Veuillez réessayer dans quelques instants.",
-                    "detail": str(e),
-                    "hint": "Vérifiez que le service fultang-clinical-agent est démarré.",
-                },
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                {"error": "L'agent clinique a refusé l'export (clé API absente ou export non autorisé "
+                          "pour cet établissement).", "detail": rep.erreur},
+                status=status.HTTP_502_BAD_GATEWAY,
             )
-
+        return Response(
+            {"error": "Agent clinique indisponible. Veuillez réessayer dans quelques instants.",
+             "detail": rep.erreur},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
     @action(detail=True, methods=['post'], url_path='rendez-vous')
     def fixer_rendez_vous(self, request, pk=None):

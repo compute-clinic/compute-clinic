@@ -12,9 +12,8 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MEDICAL_URL = 'http://fultang-medical-backend:8000'
-DEFAULT_GATEWAY_MEDICAL = 'http://api-gateway:8080/medical'
-API_PREFIX = '/api/medical-monitoring'
+from apps.integration import routes
+from apps.integration.routes import ROUTES_MEDICAL
 
 # Grille indicative (FCFA) — à terme : service Infrastructure / tarification
 TARIFS_ACTES = {
@@ -27,14 +26,6 @@ TARIFS_ACTES = {
     'CONSULTATION': 15_000,
     'HOSPITALISATION': 50_000,
 }
-
-
-def _base_url() -> str:
-    return os.getenv('SERVICE_MEDICAL_URL', DEFAULT_MEDICAL_URL).rstrip('/')
-
-
-def _gateway_medical_url() -> str:
-    return os.getenv('MEDICAL_GATEWAY_URL', DEFAULT_GATEWAY_MEDICAL).rstrip('/')
 
 
 _TARIF_CACHE: dict[str, int] | None = None
@@ -100,7 +91,7 @@ def _extract_bearer_token(auth_header: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def _get(path: str, token: str | None = None, timeout: int = 8) -> dict | list | None:
+def _get(path: str, token: str | None = None, timeout: float | None = None) -> dict | list | None:
     """GET Medical API — essaie le service interne puis la Gateway (JWT requis).
 
     Transmet X-Tenant-ID (Tenant Context courant — voir
@@ -121,7 +112,7 @@ def _get(path: str, token: str | None = None, timeout: int = 8) -> dict | list |
         headers['X-Tenant-ID'] = tenant_context.tenant_id
 
     # Gateway en premier : le JWT auth/personnel est accepté ; l'appel direct Medical renvoie souvent 401.
-    bases = [_gateway_medical_url(), f'{_base_url()}{API_PREFIX}']
+    bases = routes.bases_medical()
     seen = set()
     for base in bases:
         if base in seen:
@@ -130,7 +121,7 @@ def _get(path: str, token: str | None = None, timeout: int = 8) -> dict | list |
         url = f'{base}{path}'
         try:
             req = Request(url, headers=headers)
-            with urlopen(req, timeout=timeout) as resp:
+            with urlopen(req, timeout=timeout or routes.DELAI) as resp:
                 return json.loads(resp.read().decode('utf-8'))
         except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
             logger.warning('[MedicalClient] GET %s failed: %s', url, exc)
@@ -270,11 +261,11 @@ def _fetch_medical_snapshot(token: str | None) -> dict | None:
     """Charge les listes Medical (lecture seule)."""
     if not token:
         return None
-    patients_raw = _get('/patients/', token=token)
-    consultations_raw = _get('/consultations/', token=token)
-    examens_raw = _get('/examens/', token=token)
-    visites_raw = _get('/visites/', token=token)
-    hospitalisations_raw = _get('/hospitalisations/', token=token)
+    patients_raw = _get(ROUTES_MEDICAL['patients'], token=token)
+    consultations_raw = _get(ROUTES_MEDICAL['consultations'], token=token)
+    examens_raw = _get(ROUTES_MEDICAL['examens'], token=token)
+    visites_raw = _get(ROUTES_MEDICAL['visites'], token=token)
+    hospitalisations_raw = _get(ROUTES_MEDICAL['hospitalisations'], token=token)
     if not any([patients_raw, consultations_raw, examens_raw, visites_raw]):
         return None
 
@@ -642,7 +633,7 @@ def search_patients(query: str, auth_header: str | None = None) -> list[dict]:
     token = _extract_bearer_token(auth_header)
     medical_results = None
     if token:
-        raw = _get(f'/patients/?search={quote(q)}', token=token)
+        raw = _get(f"{ROUTES_MEDICAL['patients']}?search={quote(q)}", token=token)
         if raw is not None:  # None = Medical injoignable
             medical_results = _as_list(raw)
 
