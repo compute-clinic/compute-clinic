@@ -287,3 +287,17 @@ J'ai corrigé les écrans de l'infirmier, du médecin et du spécialiste (fin de
 J'ai corrigé « Inconnu » à la place du nom du patient dans les rendez-vous du médecin : sans visite ouverte dans son service, le médecin n'a pas encore accès au dossier complet ; l'écran affiche maintenant l'identité fournie avec le rendez-vous.
 
 - **Modifié** : `Frontend/src/services/doctorApi.js`
+
+## 16. Données de démonstration sur une base neuve
+
+J'ai corrigé le chargement des données de démonstration, qui échouait sur une machine neuve faute d'établissement : la compta matière, la compta financière et les infrastructures chargent maintenant leurs données dans la base de l'hôpital principal.
+
+J'ai corrigé une migration de la compta matière, qui écrivait dans la base par défaut au lieu de la base en cours de migration.
+
+J'ai corrigé le stock de départ des produits de démonstration : il était saisi directement et le recalcul du stock l'effaçait ; il passe maintenant par une livraison d'ouverture, et le recalcul ne trouve plus rien à corriger.
+
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/management/commands/` : `seed_demo_matiere.py`, `recompute_stock.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0004_rapport_materiel_code_materiel_lignelivraison.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/management/commands/seed_demo.py`
+  - `backend/Gestion-Infrastructures/seed_infrastructure.py`

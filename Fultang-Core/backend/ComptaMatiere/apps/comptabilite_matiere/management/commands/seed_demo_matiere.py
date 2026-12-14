@@ -92,8 +92,9 @@ class Command(BaseCommand):
             ('MED-010', 'Vitamine C 1000mg', 'MEDICAMENT', 'TUBE', 600, 950, 8),
         ]
         created = []
+        ouverture = []
         for code, nom, cat, unite, pa, pv, stock in items:
-            obj, _ = MaterielMedical.objects.get_or_create(
+            obj, cree = MaterielMedical.objects.get_or_create(
                 code_materiel=code,
                 defaults={
                     'nom_Materiel': nom,
@@ -101,11 +102,41 @@ class Command(BaseCommand):
                     'unite_mesure': unite,
                     'prix_achat_unitaire': Decimal(str(pa)),
                     'prix_vente_unitaire': Decimal(str(pv or pa * 1.3)),
-                    'quantite_stock': stock,
+                    # Le stock part de zéro : la livraison d'ouverture l'apporte.
+                    'quantite_stock': 0,
                 },
             )
             created.append(obj)
+            if cree:
+                ouverture.append((obj, stock))
+        self._seed_stock_ouverture(ouverture)
         return created
+
+    def _seed_stock_ouverture(self, ouverture):
+        # Le stock se recalcule par « livré conforme − sorties » (recompute_stock) :
+        # un stock saisi directement serait effacé au premier recalcul. Le stock de
+        # départ passe donc par une livraison d'ouverture, comme tout autre stock.
+        if not ouverture:
+            return
+        livraison = Livraison.objects.create(
+            bon_livraison_numero='BL-2026-000',
+            nom_fournisseur="Stock d'ouverture",
+            contact_fournisseur='-',
+            date_reception=timezone.now() - timedelta(days=60),
+            montant_total=Decimal('0'),
+            id_personnel_receptionnaire='5',
+        )
+        for med, qte in ouverture:
+            LigneLivraison.objects.create(
+                id_livraison=livraison,
+                type_materiel='MEDICAL',
+                materiel=med,
+                code_materiel=med.code_materiel,
+                nom_materiel=med.nom_Materiel,
+                quantite_conforme=qte,
+                quantite_non_conforme=0,
+                prix_unitaire_achat=med.prix_achat_unitaire,
+            )
 
     def _seed_materiels_durables(self):
         items = [
