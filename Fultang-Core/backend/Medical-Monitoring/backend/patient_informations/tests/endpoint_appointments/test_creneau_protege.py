@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from medical_workflow.tests.contexte import SansEtablissementMixin
+from medical_workflow.tests.contexte import DansUnEtablissementMixin, ETABLISSEMENT_TEST
 from patient.models.patient import Patient
 from patient_informations.models import RendezVous
 
@@ -13,7 +13,7 @@ MEDECIN = "4b0c6d1e-1111-2222-3333-444455556666"
 AUTRE_MEDECIN = "4b0c6d1e-1111-2222-3333-777788889999"
 
 
-class CreneauProtegeTests(SansEtablissementMixin, APITestCase):
+class CreneauProtegeTests(DansUnEtablissementMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.patient = Patient.objects.create(
@@ -27,7 +27,7 @@ class CreneauProtegeTests(SansEtablissementMixin, APITestCase):
         return self.client.post(self.url, {
             "patient": str(self.patient.id), "motif": "Contrôle", "personnel_concerne": medecin,
             "date_heure": (self.heure + timedelta(minutes=decalage_min)).isoformat(),
-        }, format="json", HTTP_X_USER_ID="r1", HTTP_X_USER_ROLES="Receptionniste")
+        }, format="json", HTTP_X_TENANT_ID=ETABLISSEMENT_TEST, HTTP_X_USER_ID="r1", HTTP_X_USER_ROLES="Receptionniste")
 
     def test_identifiant_du_medecin_enregistre(self):
         r = self.prendre()

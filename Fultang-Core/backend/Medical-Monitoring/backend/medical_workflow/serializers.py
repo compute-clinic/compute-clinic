@@ -118,6 +118,26 @@ class VisiteSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement',
                             'reglages', 'reglages_version')
 
+    def validate(self, attrs):
+        """Un patient n'a qu'une seule visite ouverte à la fois (RG-PP-02, VIS-3).
+
+        Une seconde visite ouverte faisait compter le patient deux fois chez
+        l'infirmière, facturer deux consultations et porter le paiement sur la
+        mauvaise visite. Reprise de notre correction du 28/11.
+        """
+        from .models.choices import StatutVisite
+        if self.instance is None and attrs.get('patient') is not None:
+            ouverte = Visite.objects.filter(
+                patient=attrs['patient'], statut=StatutVisite.EN_COURS,
+            ).order_by('-date_heure').first()
+            if ouverte:
+                raise serializers.ValidationError({'detail': (
+                    f"Ce patient a déjà une visite ouverte depuis le {ouverte.date_heure:%d/%m/%Y} "
+                    f"(motif : {ouverte.motif_visite}). "
+                    "Poursuivez cette visite, ou clôturez-la avant d'en ouvrir une autre."
+                ), 'code': 'VISITE_DEJA_OUVERTE', 'visite_id': str(ouverte.id)})
+        return attrs
+
     def get_paiement_actif(self, obj):
         return obj.paiement_est_actif()
 

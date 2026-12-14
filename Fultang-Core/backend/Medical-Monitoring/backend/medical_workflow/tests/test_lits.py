@@ -5,10 +5,10 @@ from medical_workflow.models import Hospitalisation, Visite
 from medical_workflow.models.choices import StatutHospitalisation
 from patient.models.patient import Patient
 
-from .contexte import SansEtablissementMixin
+from .contexte import DansUnEtablissementMixin, ETABLISSEMENT_TEST
 
 
-class LitsTests(SansEtablissementMixin, APITestCase):
+class LitsTests(DansUnEtablissementMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.hosps = []
@@ -22,7 +22,7 @@ class LitsTests(SansEtablissementMixin, APITestCase):
     def assigner(self, hosp, salle="101", lit="A"):
         return self.client.post(f'/api/medical-monitoring/hospitalisations/{hosp.id}/assigner-chambre/',
                                 {'room_id': salle, 'numero_lit': lit}, format='json',
-                                HTTP_X_USER_ID='00000000-0000-0000-0000-0000000000aa',
+                                HTTP_X_TENANT_ID=ETABLISSEMENT_TEST, HTTP_X_USER_ID='00000000-0000-0000-0000-0000000000aa',
                                 HTTP_X_USER_ROLES='Infirmiere')
 
     def test_salle_des_infrastructures_acceptee(self):

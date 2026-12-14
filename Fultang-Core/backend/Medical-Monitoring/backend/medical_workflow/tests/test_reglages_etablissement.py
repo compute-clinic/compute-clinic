@@ -10,7 +10,7 @@ from medical_workflow.models import Visite
 from medical_workflow.scope import filtre_acces_soins
 from patient.models.patient import Patient
 
-from .contexte import SansEtablissementMixin
+from .contexte import DansUnEtablissementMixin, ETABLISSEMENT_TEST
 
 
 def reglages(**changes):
@@ -20,7 +20,7 @@ def reglages(**changes):
     return r
 
 
-class ReglagesVisiteTests(SansEtablissementMixin, TestCase):
+class ReglagesVisiteTests(DansUnEtablissementMixin, TestCase):
     def setUp(self):
         super().setUp()
         self.patient = Patient.objects.create(
@@ -92,7 +92,7 @@ class ReglagesVisiteTests(SansEtablissementMixin, TestCase):
         self.assertEqual(v.etape_parcours, "PAIEMENT_EXPIRE")
 
 
-class CopieDesReglagesALOuvertureTests(SansEtablissementMixin, TestCase):
+class CopieDesReglagesALOuvertureTests(DansUnEtablissementMixin, TestCase):
     def setUp(self):
         super().setUp()
         self.patient = Patient.objects.create(
@@ -108,7 +108,7 @@ class CopieDesReglagesALOuvertureTests(SansEtablissementMixin, TestCase):
             r = client.post("/api/medical-monitoring/visites/",
                             {"patient": str(self.patient.pk), "motif_visite": "Contrôle",
                              "reglages": {"parcours.ordre": "pirate"}},
-                            format="json", HTTP_X_USER_ID="u1", HTTP_X_USER_ROLES="Receptionniste")
+                            format="json", HTTP_X_TENANT_ID=ETABLISSEMENT_TEST, HTTP_X_USER_ID="u1", HTTP_X_USER_ROLES="Receptionniste")
         self.assertEqual(r.status_code, 201, r.content)
         v = Visite.objects.get(pk=r.data["id"])
         self.assertEqual(v.reglages_version, 3)

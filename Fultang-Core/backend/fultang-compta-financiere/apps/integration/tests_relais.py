@@ -9,6 +9,9 @@ from apps.integration import relais
 from config.tenant_routing.context import reset_tenant_context, set_tenant_context
 
 VISITE = '7b1d2f4e-0000-0000-0000-000000000001'
+# Tout agent est rattaché à un établissement : les tests tournent dans un
+# établissement de test (seule la base est simulée par le routeur).
+ETABLISSEMENT_TEST = '5e7a1c00-0000-4000-8000-00000000e7ab'
 
 
 def quittance(**kw):
@@ -21,11 +24,14 @@ def quittance(**kw):
 @patch.dict('os.environ', {'CONFIRMATION_PAIEMENT_SERVEUR': '1'})
 class TableDEnvoiTests(TestCase):
     def setUp(self):
-        # Contexte « aucun établissement » : base par défaut, sans registre.
-        self._jeton = set_tenant_context(None)
+        self._routeur = patch('config.tenant_routing.router.ensure_connection_alias',
+                              side_effect=lambda t: 'default' if str(t) == ETABLISSEMENT_TEST else 1 / 0)
+        self._routeur.start()
+        self._jeton = set_tenant_context(ETABLISSEMENT_TEST)
 
     def tearDown(self):
         reset_tenant_context(self._jeton)
+        self._routeur.stop()
 
     def test_un_seul_message_par_quittance(self):
         q = quittance()
@@ -43,8 +49,9 @@ class TableDEnvoiTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 relais.enfiler_paiement_visite(q)
         self.assertEqual(MessageSortant.objects.get().statut, MessageSortant.ENVOYE)
-        url, corps, _ = poster.call_args.args
+        url, corps, etablissement = poster.call_args.args
         self.assertIn(f'/internal/visites/{VISITE}/paiement-confirme/', url)
+        self.assertEqual(etablissement, ETABLISSEMENT_TEST)
         self.assertEqual(corps, {'quittance_id': str(q.id)})
 
     def test_coupure_puis_rattrapage(self):

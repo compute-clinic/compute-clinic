@@ -7,6 +7,7 @@ import axiosInstance from "../../Utils/axiosInstance.js";
 import { getToken } from "../../Utils/authToken.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
+import { formatApiError } from '../../Utils/formatApiError';
 export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, setCanOpenSuccessModal }) {
     CreateVisitModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -116,11 +117,7 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                 onClose();
             }
         } catch (err) {
-            const detail = err.response?.data;
-            const msg = typeof detail === 'object'
-                ? Object.entries(detail).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' — ')
-                : null;
-            setError(msg || "Impossible de créer la visite. Vérifiez que le service medical est démarré.");
+            setError(formatApiError(err, "Impossible de créer la visite. Vérifiez que le service médical est démarré."));
         } finally {
             setIsSubmitting(false);
         }

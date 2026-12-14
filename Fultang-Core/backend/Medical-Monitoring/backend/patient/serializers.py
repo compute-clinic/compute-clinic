@@ -131,7 +131,35 @@ class PatientSerializer(serializers.ModelSerializer):
         if not attrs.get('numero_securite_sociale'):
             import uuid
             attrs['numero_securite_sociale'] = f"TMP-{uuid.uuid4().hex[:12].upper()}"
+        if self.instance is None and not est_anonyme:
+            self._refuser_doublon(attrs)
         return attrs
+
+    @staticmethod
+    def _refuser_doublon(attrs):
+        """Un patient n'a qu'un seul dossier (rapport du parcours patient, § 4.4.2).
+
+        Même nom, même prénom et même date de naissance = même personne : l'accueil
+        doit rouvrir le dossier existant au lieu d'en créer un second.
+        Reprise de notre correction du 28/11.
+        """
+        from django.db.models import Q
+        nom = (attrs.get('nom') or '').strip()
+        prenom = (attrs.get('prenom') or '').strip()
+        naissance = attrs.get('date_naissance')
+        if not nom or not naissance:
+            return
+        meme_prenom = Q(prenom__iexact=prenom) if prenom else (Q(prenom__isnull=True) | Q(prenom=''))
+        existant = Patient.objects.filter(
+            meme_prenom, nom__iexact=nom, date_naissance=naissance, est_anonyme=False,
+        ).first()
+        if existant:
+            identite = f"{existant.nom} {existant.prenom or ''}".strip()
+            raise serializers.ValidationError({'detail': (
+                f"Ce patient a déjà un dossier : {identite}, né(e) le "
+                f"{existant.date_naissance:%d/%m/%Y}, matricule {existant.matricule}. "
+                "Recherchez-le dans la liste des patients au lieu de créer un second dossier."
+            ), 'code': 'DOSSIER_EXISTANT'})
 
     def to_representation(self, instance):
         """Surcharge pour retourner les objets complets en lecture."""

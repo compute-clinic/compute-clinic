@@ -21,10 +21,14 @@ const FIELD_LABELS = {
     non_field_errors: 'Erreur',
 };
 
+const CHAMPS_TECHNIQUES = new Set(['code', 'visite_id']);
+
 const formatFieldErrors = (data) => {
     if (!data || typeof data !== 'object') return null;
     const parts = [];
     Object.entries(data).forEach(([key, val]) => {
+        // Champs techniques (code d'erreur, identifiants) : utiles au programme, pas à l'utilisateur.
+        if (CHAMPS_TECHNIQUES.has(key)) return;
         const label = FIELD_LABELS[key] || key.replace(/_/g, ' ');
         const msg = Array.isArray(val) ? val.join(', ') : String(val);
         if (key === 'detail') parts.unshift(msg);
