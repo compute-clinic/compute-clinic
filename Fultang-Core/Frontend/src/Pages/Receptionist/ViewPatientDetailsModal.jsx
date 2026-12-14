@@ -4,8 +4,8 @@ import userIcon from "../../assets/userIcon.png";
 import { Mail, Phone, MapPin, Calendar, User, XIcon, Heart, Users, Briefcase, Hash, Loader2 } from 'lucide-react';
 import { getPatientDossier } from "../../services/medicalDossierApi.js";
 import { mapDossierToForm, mapListPatientToForm } from "../../services/patientRegistrationApi.js";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls";
 
+import { urlPasserelle } from '../../constants/apiRoutes';
 /** Construit l'URL complète d'une photo patient (chemin relatif ou absolu). */
 const resolvePhotoUrl = (photo) => {
     if (!photo) return null;
@@ -14,7 +14,7 @@ const resolvePhotoUrl = (photo) => {
     // getGatewayBaseUrl() cible le hostname courant (résolution de tenant
     // par sous-domaine) — un env var statique enverrait cette requête vers
     // un hostname fixe au lieu du tenant réellement ouvert dans le navigateur.
-    return `${getGatewayBaseUrl()}/medical${photo}`;
+    return urlPasserelle('medical', photo);
 };
 
 export function ViewPatientDetailsModal({ isOpen, patient, onClose }) {

@@ -8,7 +8,7 @@ import { nurseApi } from "../../services/nurseApi.js";
 import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 import { Calendar, Clock, User, MessageSquare, ChevronRight, Plus, CalendarDays, X, Search, CheckCircle2 } from 'lucide-react';
 import axiosInstance from "../../Utils/axiosInstance.js";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls.js";
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export const NurseAppointments = () => {
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -130,7 +130,7 @@ export const NurseAppointments = () => {
     useEffect(() => {
         const fetchDoctors = async () => {
             try {
-                const response = await axiosInstance.get(`${getGatewayBaseUrl()}/personnel/medecins/`);
+                const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecins));
                 const list = Array.isArray(response.data) ? response.data : (response.data?.results || []);
                 setAllDoctors(list);
             } catch (err) {
@@ -171,7 +171,7 @@ export const NurseAppointments = () => {
         const timer = setTimeout(async () => {
             setIsSearchingPatients(true);
             try {
-                const response = await axiosInstance.get("/patients/", {
+                const response = await axiosInstance.get(ROUTES.medical.patients, {
                     params: { page_size: 10, search: patientQuery.trim() }
                 });
                 const list = Array.isArray(response.data) ? response.data : (response.data?.results || []);

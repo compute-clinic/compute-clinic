@@ -9,6 +9,7 @@ import axiosInstance from "../../Utils/axiosInstance.js";
 
 
 
+import { ROUTES } from '../../constants/apiRoutes';
 export function AddHospitalRoomModal({isOpen, onClose, setSuccessMessage, setCanOpenSuccessModal}) {
 
     AddHospitalRoomModal.propTypes = {
@@ -55,7 +56,7 @@ export function AddHospitalRoomModal({isOpen, onClose, setSuccessMessage, setCan
         e.preventDefault();
         try
         {
-            const response = await axiosInstance.post("/room/", roomData);
+            const response = await axiosInstance.post(ROUTES.medical.room, roomData);
             if (response.status === 201)
             {
                 setSuccessMessage("room added successfully !");

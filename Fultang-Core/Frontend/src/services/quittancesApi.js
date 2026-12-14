@@ -6,7 +6,7 @@
  */
 import axiosInstanceCompta from '../Utils/axiosInstanceCompta';
 
-const BASE_URL = '/quittances';
+import { ROUTES } from '../constants/apiRoutes';
 
 /**
  * Get all quittances for a specific patient
@@ -14,7 +14,7 @@ const BASE_URL = '/quittances';
  * @returns {Promise} - List of quittances
  */
 export const getPatientQuittances = async (patientId) => {
-    const response = await axiosInstanceCompta.get(`/caissier/${patientId}/quittances`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierQuittances(patientId));
     return response.data;
 };
 
@@ -24,7 +24,7 @@ export const getPatientQuittances = async (patientId) => {
  * @returns {Promise} - Created quittance
  */
 export const createQuittance = async (quittanceData) => {
-    const response = await axiosInstanceCompta.post(`${BASE_URL}/`, quittanceData);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.quittances, quittanceData);
     return response.data;
 };
 
@@ -34,7 +34,7 @@ export const createQuittance = async (quittanceData) => {
  * @returns {Promise} - Quittance validée
  */
 export const validerQuittance = async (id) => {
-    const response = await axiosInstanceCompta.post(`${BASE_URL}/${id}/valider/`, {});
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.quittancesValider(id), {});
     return response.data;
 };
 /**
@@ -46,16 +46,16 @@ export const getFilteredQuittances = async (filter) => {
     let endpoint = '';
     switch (filter) {
         case 'day':
-            endpoint = '/quittances/du_jour/';
+            endpoint = ROUTES.comptaFinanciere.quittancesDuJour;
             break;
         case 'week':
-            endpoint = '/quittances/de_la_semaine/';
+            endpoint = ROUTES.comptaFinanciere.quittancesDeLaSemaine;
             break;
         case 'month':
-            endpoint = '/quittances/du_mois/';
+            endpoint = ROUTES.comptaFinanciere.quittancesDuMois;
             break;
         default:
-            endpoint = '/quittances/';
+            endpoint = ROUTES.comptaFinanciere.quittances;
     }
     const response = await axiosInstanceCompta.get(endpoint);
     return response.data;
@@ -66,6 +66,6 @@ export const getFilteredQuittances = async (filter) => {
  * @returns {Promise} - Global stats
  */
 export const getFinancialStats = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/statistiques/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesStatistiques);
     return response.data;
 };

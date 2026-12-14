@@ -4,9 +4,9 @@
  */
 import axios from 'axios';
 import { getToken, getRefreshToken } from './authToken';
-import { getGatewayBaseUrl } from './gatewayUrls';
 import { dispatchFultangErrorEvent } from './fultangErrorEvents';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 let isRefreshing = false;
 let refreshQueue = [];
 
@@ -78,7 +78,7 @@ export const setupAuthRefresh = (axiosInstance) => {
                 isRefreshing = true;
 
                 try {
-                    const { data } = await axios.post(`${getGatewayBaseUrl()}/auth/refresh`, {
+                    const { data } = await axios.post(urlPasserelle('auth', ROUTES.auth.refresh), {
                         refresh_token: refreshToken,
                     });
                     const newToken = data.access_token;

@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
-import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Service API pour la gestion du personnel hospitalier.
  * Centralise tous les appels API lies au personnel.
@@ -8,8 +8,6 @@ import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
 // getGatewayBaseUrl() cible le hostname courant (Phase 2.1 : résolution de
 // tenant par sous-domaine) — voir Utils/gatewayUrls.js pour le détail.
-const gatewayUrl = getGatewayBaseUrl();
-const BASE_URL = `${gatewayUrl}/personnel/personnel`;
 
 /**
  * Recupere tous les personnels avec filtres optionnels.
@@ -21,7 +19,7 @@ export const getAllPersonnel = async (filters = {}) => {
     try {
         // Ajouter page_size pour recuperer tous les personnels (bypass pagination)
         const params = { page_size: 1000, ...filters };
-        const response = await axiosInstance.get(`${BASE_URL}/`, { params });
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnel), { params });
         return response.data;
     } catch (error) {
         console.error('Error fetching personnel:', error);
@@ -37,7 +35,7 @@ export const getAllPersonnel = async (filters = {}) => {
  */
 export const getPersonnelById = async (id) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/${id}/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnelParId(id)));
         return response.data;
     } catch (error) {
         console.error(`Error fetching personnel ${id}:`, error);
@@ -54,7 +52,7 @@ export const getPersonnelById = async (id) => {
  */
 export const createPersonnel = async (personnelData) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/`, personnelData);
+        const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.personnel), personnelData);
         return response.data;
     } catch (error) {
         console.error('Error creating personnel:', error);
@@ -71,7 +69,7 @@ export const createPersonnel = async (personnelData) => {
  */
 export const updatePersonnel = async (id, personnelData) => {
     try {
-        const response = await axiosInstance.patch(`${BASE_URL}/${id}/`, personnelData);
+        const response = await axiosInstance.patch(urlPasserelle('personnel', ROUTES.personnel.personnelParId(id)), personnelData);
         return response.data;
     } catch (error) {
         console.error(`Error updating personnel ${id}:`, error);
@@ -88,7 +86,7 @@ export const updatePersonnel = async (id, personnelData) => {
  */
 export const deletePersonnel = async (id) => {
     try {
-        const response = await axiosInstance.delete(`${BASE_URL}/${id}/`);
+        const response = await axiosInstance.delete(urlPasserelle('personnel', ROUTES.personnel.personnelParId(id)));
         return response.data;
     } catch (error) {
         console.error(`Error deleting personnel ${id}:`, error);
@@ -122,7 +120,7 @@ export const deletePersonnel = async (id) => {
  */
 export const resetPersonnelPassword = async (email) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/reset-password/`, { email });
+        const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.personnelResetPassword), { email });
         return response.data;
     } catch (error) {
         console.error('Error resetting password:', error);
@@ -138,7 +136,7 @@ export const resetPersonnelPassword = async (email) => {
  */
 export const changePassword = async (data) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/change-password/`, data);
+        const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.personnelChangePassword), data);
         return response.data;
     } catch (error) {
         console.error('Error changing password:', error);
@@ -165,7 +163,7 @@ export const TYPES_PAPIERS_RH = [
 ];
 
 export const getPersonnelPapiers = async (personnelId) => {
-    const response = await axiosInstance.get(`${BASE_URL}/${personnelId}/papiers/`);
+    const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnelPapiers(personnelId)));
     return response.data;
 };
 
@@ -174,12 +172,12 @@ export const uploadPersonnelPapier = async (personnelId, { fichier, type_documen
     form.append('fichier', fichier);
     form.append('type_document', type_document || 'AUTRE');
     if (libelle) form.append('libelle', libelle);
-    const response = await axiosInstance.post(`${BASE_URL}/${personnelId}/papiers/`, form);
+    const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.personnelPapiers(personnelId)), form);
     return response.data;
 };
 
 export const downloadPersonnelPapier = async (personnelId, docId, nomFichier) => {
-    const response = await axiosInstance.get(`${BASE_URL}/${personnelId}/papiers/${docId}/`, {
+    const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnelPapiersParId(personnelId, docId)), {
         responseType: 'blob',
     });
     const url = window.URL.createObjectURL(response.data);
@@ -193,12 +191,12 @@ export const downloadPersonnelPapier = async (personnelId, docId, nomFichier) =>
 };
 
 export const deletePersonnelPapier = async (personnelId, docId) => {
-    await axiosInstance.delete(`${BASE_URL}/${personnelId}/papiers/${docId}/`);
+    await axiosInstance.delete(urlPasserelle('personnel', ROUTES.personnel.personnelPapiersParId(personnelId, docId)));
 };
 
 export const getPersonnelDependencies = async (id) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/${id}/dependencies/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnelDependencies(id)));
         return response.data;
     } catch (error) {
         console.error(`Error fetching dependencies for personnel ${id}:`, error);

@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
-import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Service API pour le back-office Platform Admin.
  * Centralise les appels vers le Tenant Registry (tenant-service), via la
@@ -8,14 +8,13 @@ import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
  * backend (voir tenant-service/tenants/permissions.py::IsPlatformAdmin).
  */
 
-const BASE_URL = () => `${getGatewayBaseUrl()}/tenants`;
 
 /**
  * Liste tous les tenants du registre.
  * @returns {Promise<Array>} Liste des tenants {id, name, identifier, status, created_at}
  */
 export const getAllTenants = async () => {
-    const response = await axiosInstance.get(`${BASE_URL()}/tenants/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenants));
     return response.data;
 };
 
@@ -24,7 +23,7 @@ export const getAllTenants = async () => {
  * @returns {Promise<Array>} Liste des services {code, name, status, created_at}
  */
 export const getAllPlatformServices = async () => {
-    const response = await axiosInstance.get(`${BASE_URL()}/platform-services/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.platformServices));
     return response.data;
 };
 
@@ -34,7 +33,7 @@ export const getAllPlatformServices = async () => {
  * @returns {Promise<Object>} Le tenant créé
  */
 export const createTenant = async (payload) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/`, payload);
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenants), payload);
     return response.data;
 };
 
@@ -44,7 +43,7 @@ export const createTenant = async (payload) => {
  * @returns {Promise<Object>} Le tenant
  */
 export const getTenant = async (id) => {
-    const response = await axiosInstance.get(`${BASE_URL()}/tenants/${id}/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsParId(id)));
     return response.data;
 };
 
@@ -55,7 +54,7 @@ export const getTenant = async (id) => {
  * @returns {Promise<Object>} Le tenant mis à jour
  */
 export const updateTenant = async (id, payload) => {
-    const response = await axiosInstance.patch(`${BASE_URL()}/tenants/${id}/`, payload);
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.tenantsParId(id)), payload);
     return response.data;
 };
 
@@ -72,7 +71,7 @@ export const updateTenant = async (id, payload) => {
  * @returns {Promise<Object>} Le tenant mis à jour
  */
 export const updateTenantStatus = async (id, newStatus, confirmation) => {
-    const response = await axiosInstance.patch(`${BASE_URL()}/tenants/${id}/status/`, {
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.tenantsStatus(id)), {
         status: newStatus,
         ...(confirmation ? { confirmation } : {}),
     });
@@ -86,7 +85,7 @@ export const updateTenantStatus = async (id, newStatus, confirmation) => {
  * @returns {Promise<Object>} {tenant, results: [{service, status, database_name, detail}, ...]}
  */
 export const provisionTenant = async (id, serviceCodes) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/provision/`, { services: serviceCodes });
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsProvision(id)), { services: serviceCodes });
     return response.data;
 };
 
@@ -95,7 +94,7 @@ export const provisionTenant = async (id, serviceCodes) => {
  * @returns {Promise<Array>} [{code, name, status, display_order, created_at}, ...]
  */
 export const getFunctionalServiceCatalog = async () => {
-    const response = await axiosInstance.get(`${BASE_URL()}/functional-services/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.functionalServices));
     return response.data;
 };
 
@@ -106,7 +105,7 @@ export const getFunctionalServiceCatalog = async () => {
  * @returns {Promise<Array>} [{code, name, display_order, enabled}, ...]
  */
 export const getTenantFunctionalServices = async (id) => {
-    const response = await axiosInstance.get(`${BASE_URL()}/tenants/${id}/functional-services/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsFunctionalServices(id)));
     return response.data;
 };
 
@@ -118,7 +117,7 @@ export const getTenantFunctionalServices = async (id) => {
  * @returns {Promise<Array>} Liste complète mise à jour (même forme que getTenantFunctionalServices)
  */
 export const bulkSetTenantFunctionalServices = async (id, services) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/functional-services/bulk/`, { services });
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsFunctionalServicesBulk(id)), { services });
     return response.data;
 };
 
@@ -136,7 +135,7 @@ export const bulkSetTenantFunctionalServices = async (id, services) => {
  * @returns {Promise<Array>}
  */
 export const bulkSetTenantFunctionalServicesConfirmed = async (id, services, confirmation) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/functional-services/bulk-confirmed/`, {
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsFunctionalServicesBulkConfirmed(id)), {
         services,
         ...(confirmation ? { confirmation } : {}),
     });
@@ -151,7 +150,7 @@ export const bulkSetTenantFunctionalServicesConfirmed = async (id, services, con
  * @returns {Promise<Array>} Liste complète mise à jour (même forme que getTenantFunctionalServices)
  */
 export const toggleTenantFunctionalService = async (id, code, enabled) => {
-    const response = await axiosInstance.patch(`${BASE_URL()}/tenants/${id}/functional-services/${code}/`, { enabled });
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.tenantsFunctionalServicesParId(id, code)), { enabled });
     return response.data;
 };
 
@@ -163,22 +162,22 @@ export const toggleTenantFunctionalService = async (id, code, enabled) => {
  * @returns {Promise<Object>} {tenant, admin_created, admin_detail, email_sent, email_detail}
  */
 export const provisionTenantAdmin = async (id, payload) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/provision-admin/`, payload);
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsProvisionAdmin(id)), payload);
     return response.data;
 };
 
 export const getPrimaryTenantAdmin = async (id) => {
-    const response = await axiosInstance.get(`${BASE_URL()}/tenants/${id}/primary-admin/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsPrimaryAdmin(id)));
     return response.data.admin;
 };
 
 export const updatePrimaryTenantAdmin = async (id, payload) => {
-    const response = await axiosInstance.patch(`${BASE_URL()}/tenants/${id}/primary-admin/`, payload);
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.tenantsPrimaryAdmin(id)), payload);
     return response.data.admin;
 };
 
 export const resendTenantAdminActivation = async (id, email) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/resend-admin-activation/`, email ? { email } : {});
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsResendAdminActivation(id)), email ? { email } : {});
     return response.data;
 };
 
@@ -191,7 +190,7 @@ export const resendTenantAdminActivation = async (id, email) => {
 export const uploadTenantLogo = async (id, file) => {
     const formData = new FormData();
     formData.append("file", file);
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/logo/`, formData, {
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsLogo(id)), formData, {
         headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
@@ -203,7 +202,7 @@ export const uploadTenantLogo = async (id, file) => {
  * @returns {Promise<Object>} Le tenant mis à jour
  */
 export const deleteTenantLogo = async (id) => {
-    const response = await axiosInstance.delete(`${BASE_URL()}/tenants/${id}/logo/`);
+    const response = await axiosInstance.delete(urlPasserelle('tenants', ROUTES.tenants.tenantsLogo(id)));
     return response.data;
 };
 
@@ -213,7 +212,7 @@ export const deleteTenantLogo = async (id) => {
  * @returns {Promise<Array>} [{id, tenant, service, database_name, host, port, status, secret_reference, created_at, updated_at}, ...]
  */
 export const getTenantDatabases = async (id) => {
-    const response = await axiosInstance.get(`${BASE_URL()}/tenant-databases/`, { params: { tenant: id } });
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantDatabases), { params: { tenant: id } });
     return response.data;
 };
 
@@ -230,7 +229,7 @@ export const getTenantDatabases = async (id) => {
  * @returns {Promise<Object>} {deletion_record_id, tenant_id, tenant_identifier, status, archive_reference, completed_at}
  */
 export const deleteTenantPermanently = async (id, confirmation) => {
-    const response = await axiosInstance.post(`${BASE_URL()}/tenants/${id}/delete/`, { confirmation });
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsDelete(id)), { confirmation });
     return response.data;
 };
 
@@ -240,6 +239,6 @@ export const deleteTenantPermanently = async (id, confirmation) => {
  * @returns {Promise<Array>} [{id, actor_id, actor_email, action, target_tenant_id, target_tenant_identifier, description, metadata, created_at}, ...]
  */
 export const getAdminLogs = async (params = {}) => {
-    const response = await axiosInstance.get(`${BASE_URL()}/admin-logs/`, { params });
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.adminLogs), { params });
     return response.data;
 };

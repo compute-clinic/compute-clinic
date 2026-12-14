@@ -12,6 +12,7 @@ import {
 } from './comptabiliteMatiereApi.js';
 import { getPersonnelUuid, getPersonnelPosteLabel } from '../Utils/personnelUtils.js';
 
+import { ROUTES } from '../constants/apiRoutes';
 function normalizeList(data) {
     if (Array.isArray(data)) return data;
     return data?.results || [];
@@ -170,8 +171,8 @@ export async function fetchDirectorOverviewData(financeYears = []) {
         besoinApi.getAll(),
         rapportApi.getAll(),
         sortieApi.getAll(),
-        axiosInstance.get('/patients/', { params: { page: 1, page_size: 1 } }),
-        axiosInstance.get('/visites/', { params: { statut: 'EN_COURS', page_size: 1 } }),
+        axiosInstance.get(ROUTES.medical.patients, { params: { page: 1, page_size: 1 } }),
+        axiosInstance.get(ROUTES.medical.visites, { params: { statut: 'EN_COURS', page_size: 1 } }),
         getAllChambres(),
     ]);
 

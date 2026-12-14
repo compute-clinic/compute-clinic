@@ -12,9 +12,9 @@ import {
     ArrowRight
 } from "lucide-react";
 import axiosInstance from "../../Utils/axiosInstance";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls.js";
 import dayjs from "dayjs";
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export const FinalizeHospitalizationModal = ({ isOpen, onClose, hospitalization, onFinalized }) => {
     const [rooms, setRooms] = useState([]);
     const [selectedRoom, setSelectedRoom] = useState(null);
@@ -35,8 +35,7 @@ export const FinalizeHospitalizationModal = ({ isOpen, onClose, hospitalization,
     const fetchRooms = async () => {
         setIsLoadingRooms(true);
         try {
-            const gatewayUrl = getGatewayBaseUrl();
-            const response = await axiosInstance.get(`${gatewayUrl}/infrastructure/salles/`);
+            const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles));
             const raw = response.data;
             const allRooms = Array.isArray(raw) ? raw : (raw?.results || []);
 
@@ -65,7 +64,7 @@ export const FinalizeHospitalizationModal = ({ isOpen, onClose, hospitalization,
         setIsSubmitting(true);
         setError(null);
         try {
-            await axiosInstance.post(`/hospitalisations/${hospitalization.id}/assigner-chambre/`, {
+            await axiosInstance.post(ROUTES.medical.hospitalisationsAssignerChambre(hospitalization.id), {
                 room_id: selectedRoom,
             });
             

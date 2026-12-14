@@ -5,11 +5,11 @@ import { receptionistNavLink } from './receptionistNavLink';
 import { Calendar, Search, Clock, User, LayoutGrid, List as ListIcon, UserCheck } from 'lucide-react';
 import { Alert } from 'antd';
 import axiosInstance from "../../Utils/axiosInstance.js";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls.js";
 import dayjs from 'dayjs';
 import { ConvertRdvToVisitModal } from './ConvertRdvToVisitModal.jsx';
 import { SuccessModal } from '../Modals/SuccessModal.jsx';
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export const Appointments = () => {
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -28,7 +28,7 @@ export const Appointments = () => {
         const doctorNameCache = {};
 
         try {
-            const response = await axiosInstance.get("/patient/rendez-vous/");
+            const response = await axiosInstance.get(ROUTES.medical.patientRendezVous);
             const data = response.data;
             const rawList = Array.isArray(data) ? data : (data.results || []);
             // RDV médecin / infirmier programmés — accueil à la réception le jour J.
@@ -47,7 +47,7 @@ export const Appointments = () => {
                     const key = String(apt.patient);
                     if (!patientNameCache[key]) {
                         try {
-                            const r = await axiosInstance.get(`/patients/${key}/`);
+                            const r = await axiosInstance.get(ROUTES.medical.patientsParId(key));
                             patientNameCache[key] = `${r.data.nom} ${r.data.prenom || ''}`.trim();
                         } catch { patientNameCache[key] = `Patient #${key}`; }
                     }
@@ -64,7 +64,7 @@ export const Appointments = () => {
                         const key = String(rawMedecin);
                         if (!doctorNameCache[key]) {
                             try {
-                                const r = await axiosInstance.get(`${getGatewayBaseUrl()}/personnel/medecins/${key}/`);
+                                const r = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecinsParId(key)));
                                 doctorNameCache[key] = `${r.data.nom} ${r.data.prenom || ''}`.trim();
                             } catch { doctorNameCache[key] = `Dr. #${key.slice(0, 8)}`; }
                         }

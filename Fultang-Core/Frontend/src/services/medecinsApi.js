@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
-import { getGatewayBaseUrl } from '../Utils/gatewayUrls.js';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Service API pour les fonctionnalités médecin
  */
@@ -10,7 +10,7 @@ import { getGatewayBaseUrl } from '../Utils/gatewayUrls.js';
  * @param {string} serviceName - Nom du service
  */
 export const getPatientsEnAttente = async (serviceName) => {
-    const response = await axiosInstance.get('/medecin/patients-en-attente/', {
+    const response = await axiosInstance.get(ROUTES.medical.medecinPatientsEnAttente, {
         params: { service: serviceName }
     });
     return response.data;
@@ -19,13 +19,12 @@ export const getPatientsEnAttente = async (serviceName) => {
 // getGatewayBaseUrl() cible le hostname courant (résolution de tenant par
 // sous-domaine) — un env var statique enverrait ces deux appels vers un
 // hostname fixe au lieu du tenant réellement ouvert dans le navigateur.
-const PERSONNEL_BASE_URL = () => `${getGatewayBaseUrl()}/personnel/personnel`;
 
 /**
  * Récupère la liste de tous les médecins
  */
 export const getAllMedecins = async () => {
-    const response = await axiosInstance.get(`${PERSONNEL_BASE_URL()}/`, {
+    const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.personnel), {
         params: { poste: 'medecin' }
     });
     return response.data;
@@ -36,7 +35,7 @@ export const getAllMedecins = async () => {
  * @param {Object} data - Données du médecin (nom, prenom, email, specialite, etc.)
  */
 export const createMedecin = async (data) => {
-    const response = await axiosInstance.post(`${PERSONNEL_BASE_URL()}/`, data);
+    const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.personnel), data);
     return response.data;
 };
 
@@ -45,7 +44,7 @@ export const createMedecin = async (data) => {
  * @param {number} sessionId - ID de la session
  */
 export const selectionnerPatient = async (sessionId) => {
-    const response = await axiosInstance.post('/medecin/selectionner-patient/', {
+    const response = await axiosInstance.post(ROUTES.medical.medecinSelectionnerPatient, {
         id_session: sessionId
     });
     return response.data;
@@ -56,7 +55,7 @@ export const selectionnerPatient = async (sessionId) => {
  * @param {number} patientId - ID du patient
  */
 export const consulterDossierPatient = async (patientId) => {
-    const response = await axiosInstance.get(`/medecin/consulter-dossier/${patientId}/`);
+    const response = await axiosInstance.get(ROUTES.medical.medecinConsulterDossierParId(patientId));
     return response.data;
 };
 
@@ -65,7 +64,7 @@ export const consulterDossierPatient = async (patientId) => {
  * @param {Object} data - {id_personnel, observation, id_session}
  */
 export const enregistrerObservation = async (data) => {
-    const response = await axiosInstance.post('/medecin/observations/', data);
+    const response = await axiosInstance.post(ROUTES.medical.medecinObservations, data);
     return response.data;
 };
 
@@ -74,7 +73,7 @@ export const enregistrerObservation = async (data) => {
  * @param {number} sessionId - ID de la session
  */
 export const getObservationsSession = async (sessionId) => {
-    const response = await axiosInstance.get('/observations-medicales/', {
+    const response = await axiosInstance.get(ROUTES.medical.observationsMedicales, {
         params: { id_session: sessionId }
     });
     return response.data;
@@ -85,7 +84,7 @@ export const getObservationsSession = async (sessionId) => {
  * @param {Object} data - {id_medecin, liste_medicaments, id_session}
  */
 export const prescriptionMedicaments = async (data) => {
-    const response = await axiosInstance.post('/prescriptions-medicaments/', data);
+    const response = await axiosInstance.post(ROUTES.medical.prescriptionsMedicaments, data);
     return response.data;
 };
 
@@ -94,7 +93,7 @@ export const prescriptionMedicaments = async (data) => {
  * @param {Object} data - {id_medecin, nom_examen, id_session}
  */
 export const prescriptionExamen = async (data) => {
-    const response = await axiosInstance.post('/prescriptions-examens/', data);
+    const response = await axiosInstance.post(ROUTES.medical.prescriptionsExamens, data);
     return response.data;
 };
 
@@ -103,7 +102,7 @@ export const prescriptionExamen = async (data) => {
  * @param {Object} data - {id_medecin, resultat, id_prescription}
  */
 export const enregistrerResultatExamen = async (data) => {
-    const response = await axiosInstance.post('/resultats-examens/', data);
+    const response = await axiosInstance.post(ROUTES.medical.resultatsExamens, data);
     return response.data;
 };
 
@@ -112,7 +111,7 @@ export const enregistrerResultatExamen = async (data) => {
  * @param {Object} data - {id_session, id_chambre, id_medecin}
  */
 export const hospitaliserPatient = async (data) => {
-    const response = await axiosInstance.post('/hospitalisations/', data);
+    const response = await axiosInstance.post(ROUTES.medical.hospitalisations, data);
     return response.data;
 };
 
@@ -125,6 +124,6 @@ export const getChambresDisponibles = async (serviceId = null) => {
     if (serviceId) {
         params.service = serviceId;
     }
-    const response = await axiosInstance.get(`${getGatewayBaseUrl()}/infrastructure/salles/`, { params });
+    const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles), { params });
     return response.data;
 };

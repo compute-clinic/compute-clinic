@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
-import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Service API pour la gestion des services hospitaliers.
  * Centralise tous les appels API lies aux services.
@@ -8,8 +8,6 @@ import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
 // getGatewayBaseUrl() cible le hostname courant (Phase 2.1 : résolution de
 // tenant par sous-domaine) — voir Utils/gatewayUrls.js pour le détail.
-const gatewayUrl = getGatewayBaseUrl();
-const BASE_URL = `${gatewayUrl}/personnel/services`;
 
 /**
  * Recupere tous les services de l'hopital.
@@ -18,7 +16,7 @@ const BASE_URL = `${gatewayUrl}/personnel/services`;
  */
 export const getAllServices = async () => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.services));
         return response.data;
     } catch (error) {
         console.error('Error fetching services:', error);
@@ -34,7 +32,7 @@ export const getAllServices = async () => {
  */
 export const getServiceById = async (id) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/${id}/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.servicesParId(id)));
         return response.data;
     } catch (error) {
         console.error(`Error fetching service ${id}:`, error);
@@ -59,7 +57,7 @@ export const getServiceById = async (id) => {
  */
 export const createService = async (serviceData) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/`, serviceData);
+        const response = await axiosInstance.post(urlPasserelle('personnel', ROUTES.personnel.services), serviceData);
         return response.data;
     } catch (error) {
         console.error('Error creating service:', error);
@@ -79,7 +77,7 @@ export const createService = async (serviceData) => {
  */
 export const updateService = async (id, serviceData) => {
     try {
-        const response = await axiosInstance.patch(`${BASE_URL}/${id}/`, serviceData);
+        const response = await axiosInstance.patch(urlPasserelle('personnel', ROUTES.personnel.servicesParId(id)), serviceData);
         return response.data;
     } catch (error) {
         console.error(`Error updating service ${id}:`, error);
@@ -95,7 +93,7 @@ export const updateService = async (id, serviceData) => {
  */
 export const deleteService = async (id) => {
     try {
-        const response = await axiosInstance.delete(`${BASE_URL}/${id}/`);
+        const response = await axiosInstance.delete(urlPasserelle('personnel', ROUTES.personnel.servicesParId(id)));
         return response.data;
     } catch (error) {
         console.error(`Error deleting service ${id}:`, error);
@@ -111,7 +109,7 @@ export const deleteService = async (id) => {
  */
 export const getServicePersonnel = async (id) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/${id}/personnel/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.servicesPersonnel(id)));
         return response.data;
     } catch (error) {
         console.error(`Error fetching personnel for service ${id}:`, error);
@@ -127,7 +125,7 @@ export const getServicePersonnel = async (id) => {
  */
 export const getServiceMedecins = async (id) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/${id}/medecins/`);
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.servicesMedecins(id)));
         return response.data;
     } catch (error) {
         console.error(`Error fetching medecins for service ${id}:`, error);
@@ -143,7 +141,7 @@ export const getServiceMedecins = async (id) => {
  */
 export const searchServiceByName = async (nom) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/recherche/`, {
+        const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.servicesRecherche), {
             params: { nom }
         });
         return response.data;

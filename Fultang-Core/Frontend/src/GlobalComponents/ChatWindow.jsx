@@ -1,6 +1,7 @@
 import { useState } from "react";
 import axiosInstance from "../Utils/axiosInstance.js";
 
+import { ROUTES } from '../constants/apiRoutes';
 // Icône de message (vous pouvez utiliser une bibliothèque comme react-icons ou une image SVG)
 const MessageIcon = () => (
   <svg
@@ -54,7 +55,7 @@ const ChatWindow = () => {
     setInput("");
 
     try {
-      const response = await axiosInstance.post("/chatbot/", {
+      const response = await axiosInstance.post(ROUTES.medical.chatbot, {
         question: input,
       });
       console.log(response);

@@ -5,8 +5,8 @@ import { Alert, Select, DatePicker, TimePicker, ConfigProvider } from "antd";
 import frFR from "antd/locale/fr_FR";
 import dayjs from "dayjs";
 import axiosInstance from "../../Utils/axiosInstance.js";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls.js";
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointmentToEdit, onAppointmentScheduled }) {
     ScheduleAppointmentModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -35,7 +35,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
     useEffect(() => {
         const fetchDoctors = async () => {
             try {
-                const response = await axiosInstance.get(`${getGatewayBaseUrl()}/personnel/medecins/`);
+                const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecins));
                 const mappedDoctors = Array.isArray(response.data)
                     ? response.data
                     : (response.data?.results || []);
@@ -72,7 +72,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
             const fetchInitialPatients = async () => {
                 setIsSearchingPatients(true);
                 try {
-                    const response = await axiosInstance.get("/patients/", { params: { page_size: 20 } });
+                    const response = await axiosInstance.get(ROUTES.medical.patients, { params: { page_size: 20 } });
                     // DRF ModelViewSet avec pagination = response.data.results
                     const patientsList = Array.isArray(response.data) ? response.data : (response.data?.results || []);
                     setPatients(patientsList);
@@ -89,7 +89,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
     const handleSearchPatients = async (value) => {
         setIsSearchingPatients(true);
         try {
-            const response = await axiosInstance.get("/patients/", { params: { search: value } });
+            const response = await axiosInstance.get(ROUTES.medical.patients, { params: { search: value } });
             const patientsList = Array.isArray(response.data) ? response.data : (response.data?.results || []);
             setPatients(patientsList);
         } catch (err) {
@@ -126,9 +126,9 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
 
         try {
             if (appointmentToEdit) {
-                await axiosInstance.patch(`/patient/rendez-vous/${appointmentToEdit.id}/`, payload);
+                await axiosInstance.patch(ROUTES.medical.patientRendezVousParId(appointmentToEdit.id), payload);
             } else {
-                await axiosInstance.post("/patient/rendez-vous/", payload);
+                await axiosInstance.post(ROUTES.medical.patientRendezVous, payload);
             }
             
             setShowLocalSuccess(true);

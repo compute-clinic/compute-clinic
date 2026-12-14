@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import axiosInstance from '../../Utils/axiosInstance.js';
-import { getGatewayBaseUrl } from '../../Utils/gatewayUrls.js';
 import { BedDouble, X, Home, MapPin, CheckCircle2 } from 'lucide-react';
 import { Loading } from '../../GlobalComponents/Loading.jsx';
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization, onAssigned }) {
     NurseAssignRoomModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -33,7 +33,7 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
     const fetchRooms = async () => {
         setIsLoadingRooms(true);
         try {
-            const response = await axiosInstance.get(`${getGatewayBaseUrl()}/infrastructure/salles/`);
+            const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles));
             const raw = response.data;
             const allRooms = Array.isArray(raw) ? raw : (raw?.results || []);
             const service = hospitalization?.service;
@@ -79,7 +79,7 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
         setIsSubmitting(true);
         setError('');
         try {
-            await axiosInstance.post(`/hospitalisations/${hospitalization.id}/assigner-chambre/`, {
+            await axiosInstance.post(ROUTES.medical.hospitalisationsAssignerChambre(hospitalization.id), {
                 room_id: selectedRoomId,
                 numero_lit: selectedLit,
             });

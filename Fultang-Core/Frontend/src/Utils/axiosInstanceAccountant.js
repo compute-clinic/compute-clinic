@@ -2,10 +2,11 @@ import axios from "axios";
 import { getToken } from './authToken';
 import { getGatewayBaseUrl } from './gatewayUrls';
 
+import { PREFIXES } from '../constants/apiRoutes';
 // getGatewayBaseUrl() cible le hostname courant (résolution de tenant par
 // sous-domaine) — voir axiosInstance.js / Utils/gatewayUrls.js pour le détail.
 const axiosInstanceAccountant = axios.create({
-    baseURL: `${getGatewayBaseUrl()}/compta-financiere`,
+    baseURL: `${getGatewayBaseUrl()}${PREFIXES.comptaFinanciere}`,
     headers: {
         'Content-Type': 'application/json'
     }

@@ -11,6 +11,7 @@ import {
   FaChevronUp,
 } from "react-icons/fa";
 
+import { ROUTES } from '../../../constants/apiRoutes';
 export default function BalanceSheet({ year }) {
   const [balanceSheetData, setBalanceSheetData] = useState({ data: [] });
   const [expandedCategories, setExpandedCategories] = useState({});
@@ -19,7 +20,7 @@ export default function BalanceSheet({ year }) {
     async function fetchData() {
       try {
         const response = await axiosInstanceAccountant.get(
-          `/budget-exercise/get_balance_sheet/`
+          ROUTES.comptaFinanciere.budgetExerciseGetBalanceSheet
         );
         console.log(response.data);
         setBalanceSheetData(response.data);

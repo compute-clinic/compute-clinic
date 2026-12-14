@@ -1,10 +1,10 @@
 import axiosInstance from '../Utils/axiosInstance';
 
-const BASE_URL = '/infirmier';
+import { ROUTES } from '../constants/apiRoutes';
 
 export const createObservation = async (data) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/observations/`, data);
+        const response = await axiosInstance.post(ROUTES.medical.infirmierObservations, data);
         return response.data;
     } catch (error) {
         console.error('Error creating observation:', error);
@@ -14,7 +14,7 @@ export const createObservation = async (data) => {
 
 export const getObservationsBySession = async (sessionId) => {
     try {
-        const response = await axiosInstance.get(`/observations-medicales/`, {
+        const response = await axiosInstance.get(ROUTES.medical.observationsMedicales, {
             params: { id_session: sessionId }
         });
         return response.data;

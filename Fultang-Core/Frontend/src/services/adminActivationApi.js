@@ -1,6 +1,6 @@
 import axios from "axios";
-import { getGatewayBaseUrl } from "../Utils/gatewayUrls.js";
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Onboarding admin sécurisé (Cycle de vie du tenant) — appels PUBLICS,
  * avant toute authentification. `axios` brut (pas `axiosInstance`) :
@@ -13,14 +13,14 @@ import { getGatewayBaseUrl } from "../Utils/gatewayUrls.js";
  */
 
 export const verifyAdminActivationToken = async (tenantId, token) => {
-    const response = await axios.get(`${getGatewayBaseUrl()}/personnel/activate-admin/verify/`, {
+    const response = await axios.get(urlPasserelle('personnel', ROUTES.personnel.activateAdminVerify), {
         params: { tenant_id: tenantId, token },
     });
     return response.data;
 };
 
 export const completeAdminActivation = async (tenantId, token, username, password, passwordConfirm) => {
-    const response = await axios.post(`${getGatewayBaseUrl()}/personnel/activate-admin/activate/`, {
+    const response = await axios.post(urlPasserelle('personnel', ROUTES.personnel.activateAdminActivate), {
         tenant_id: tenantId,
         token,
         username,

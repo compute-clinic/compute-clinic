@@ -1,11 +1,12 @@
 import axiosInstance from '../Utils/axiosInstance.js';
 
+import { ROUTES } from '../constants/apiRoutes';
 /**
  * Visite patient (Medical-Monitoring) — paiement RG-CF-001 / RG-WP-005.
  */
 
 export const getVisitesPatient = async (patientId, filters = {}) => {
-    const response = await axiosInstance.get('/visites/', {
+    const response = await axiosInstance.get(ROUTES.medical.visites, {
         params: { patient: patientId, ...filters },
     });
     const raw = response.data;
@@ -21,22 +22,22 @@ export const getVisiteEnCoursNonPayee = async (patientId) => {
 };
 
 export const confirmVisitePaiement = async (visiteId) => {
-    const response = await axiosInstance.post(`/visites/${visiteId}/confirmer-paiement/`);
+    const response = await axiosInstance.post(ROUTES.medical.visitesConfirmerPaiement(visiteId));
     return response.data;
 };
 
 export const prendreVisiteEnCharge = async (visiteId) => {
-    const response = await axiosInstance.post(`/visites/${visiteId}/prendre-en-charge/`);
+    const response = await axiosInstance.post(ROUTES.medical.visitesPrendreEnCharge(visiteId));
     return response.data;
 };
 
 export const confirmerParametresVisite = async (visiteId) => {
-    const response = await axiosInstance.post(`/visites/${visiteId}/confirmer-parametres/`);
+    const response = await axiosInstance.post(ROUTES.medical.visitesConfirmerParametres(visiteId));
     return response.data;
 };
 
 export const getVisiteById = async (visiteId) => {
-    const response = await axiosInstance.get(`/visites/${visiteId}/`);
+    const response = await axiosInstance.get(ROUTES.medical.visitesParId(visiteId));
     return response.data;
 };
 
@@ -64,10 +65,10 @@ export const convertRdvToVisite = async ({
     }
     if (serviceId) payload.service_id = serviceId;
     if (serviceNom) payload.service_nom = serviceNom;
-    const visiteResponse = await axiosInstance.post('/visites/', payload);
+    const visiteResponse = await axiosInstance.post(ROUTES.medical.visites, payload);
     if (rdvId) {
         try {
-            await axiosInstance.patch(`/patient/rendez-vous/${rdvId}/`, { statut: 'TERMINE' });
+            await axiosInstance.patch(ROUTES.medical.patientRendezVousParId(rdvId), { statut: 'TERMINE' });
         } catch (e) {
             console.warn('RDV non clôturé après conversion:', e);
         }

@@ -12,6 +12,7 @@ import {
 } from "react-icons/fa";
 import axiosInstance from "../../../Utils/axiosInstanceAccountant.js";
 
+import { ROUTES } from '../../../constants/apiRoutes';
 export function AddAccountModal({
   isOpen,
   onClose,
@@ -62,7 +63,7 @@ export function AddAccountModal({
     }
 
     try {
-      const response = await axiosInstance.post("/account/", accountData);
+      const response = await axiosInstance.post(ROUTES.comptaFinanciere.account, accountData);
 
       if (response.status === 201) {
         setSuccessMessage("Account added successfully!");

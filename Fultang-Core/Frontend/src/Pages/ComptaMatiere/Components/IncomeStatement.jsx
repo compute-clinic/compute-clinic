@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import axiosInstanceAccountant from "../../../Utils/axiosInstanceAccountant";
 
+import { ROUTES } from '../../../constants/apiRoutes';
 export default function IncomeStatement({ year }) {
   const expenses = [
     { code: "60", label: "Achats de biens et services", amount: 2500000 },
@@ -20,7 +21,7 @@ export default function IncomeStatement({ year }) {
     async function fetchData() {
       try {
         const response = await axiosInstanceAccountant.get(
-          `/budget-exercise/get_income_statement/`
+          ROUTES.comptaFinanciere.budgetExerciseGetIncomeStatement
         );
 
         console.log(response);

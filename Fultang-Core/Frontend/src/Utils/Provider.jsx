@@ -12,6 +12,7 @@ export const [FultangProvider, useAuthentication] = constate(
 
 import { getValidToken } from "./setupAuthRefresh.js";
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 function loadAuthFromStorage() {
   try {
     const token = getValidToken();
@@ -81,7 +82,7 @@ function useLogin() {
       };
 
       const response = await axios.post(
-        `${gatewayURL}/auth/login`,
+        urlPasserelle('auth', ROUTES.auth.login),
         loginPayload
       );
 
@@ -209,9 +210,8 @@ function useLogin() {
     // uniquement si le backend (tenant-service) le confirme — jamais
     // déduit ou fourni par ce frontend.
     try {
-      const gatewayURL = getGatewayBaseUrl();
       const response = await axios.post(
-        `${gatewayURL}/auth/platform-admin/login`,
+        urlPasserelle('auth', ROUTES.auth.platformAdminLogin),
         { email: data.email, password: data.password }
       );
 
@@ -278,7 +278,7 @@ function useLogin() {
         // rester cohérent avec les autres appels (getGatewayBaseUrl()
         // cible le hostname courant / tenant réellement ouvert).
         const response = await axios.get(
-          `${getGatewayBaseUrl()}/medical/me/`,
+          urlPasserelle('medical', ROUTES.medical.me),
           { headers: { Authorization: `Bearer ${token}` } }
         );
         if (response.status === 200) {

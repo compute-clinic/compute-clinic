@@ -10,6 +10,7 @@ import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 import { Bed, User, Home, Plus, Activity, ChevronRight, Search, X, CheckCircle2, AlertCircle, BedDouble, MapPin } from 'lucide-react';
 import NurseAssignRoomModal from './NurseAssignRoomModal.jsx';
 
+import { ROUTES } from '../../constants/apiRoutes';
 export const NurseHospitalizations = () => {
     const [hospitals, setHospitals] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -53,7 +54,7 @@ export const NurseHospitalizations = () => {
     const handleConfirmerHospitalise = async (hosp) => {
         if (!window.confirm(`${hosp.patient.nom} ${hosp.patient.prenom} a-t-il effectivement été hospitalisé ?`)) return;
         try {
-            await axiosInstance.post(`/hospitalisations/${hosp.id}/confirmer/`);
+            await axiosInstance.post(ROUTES.medical.hospitalisationsConfirmer(hosp.id));
             await loadHospitalizations();
             setAssignTarget({ ...hosp, statut: 'EN_COURS', needsRoomAssignment: !hosp.room_id });
         } catch (err) {
@@ -85,7 +86,7 @@ export const NurseHospitalizations = () => {
         const motif = detail ? `${libelle} — ${detail}` : libelle;
         setPasHospiSaving(true);
         try {
-            await axiosInstance.post(`/hospitalisations/${pasHospiTarget.id}/pas-d-hospi/`, {
+            await axiosInstance.post(ROUTES.medical.hospitalisationsPasDHospi(pasHospiTarget.id), {
                 motif_refus: motif,
             });
             setPasHospiTarget(null);
@@ -100,7 +101,7 @@ export const NurseHospitalizations = () => {
     const handleDemanderSortie = async (hospId) => {
         if (!window.confirm('Confirmer la demande de sortie pour ce patient ?')) return;
         try {
-            await axiosInstance.post(`/hospitalisations/${hospId}/demander-sortie/`);
+            await axiosInstance.post(ROUTES.medical.hospitalisationsDemanderSortie(hospId));
             await loadHospitalizations();
         } catch {
             alert('Impossible de lancer la sortie.');
@@ -116,7 +117,7 @@ export const NurseHospitalizations = () => {
             return;
         }
         try {
-            await axiosInstance.post(`/hospitalisations/${hosp.id}/valider-sortie-medicale/`, {
+            await axiosInstance.post(ROUTES.medical.hospitalisationsValiderSortieMedicale(hosp.id), {
                 type_sortie: type.toUpperCase(),
                 notes_sortie: notes || '',
             });

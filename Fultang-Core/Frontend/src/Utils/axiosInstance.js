@@ -3,6 +3,7 @@ import { getGatewayBaseUrl } from "./gatewayUrls";
 import { getToken } from "./authToken";
 import { setupAuthRefresh } from "./setupAuthRefresh.js";
 
+import { PREFIXES } from '../constants/apiRoutes';
 // getGatewayBaseUrl() cible le hostname courant (résolution de tenant par
 // sous-domaine) — sans cela, tous les appels médicaux (Doctor/Nurse/
 // Patient/Pharmacist/Laboratory...) partiraient vers un hostname fixe
@@ -11,7 +12,7 @@ import { setupAuthRefresh } from "./setupAuthRefresh.js";
 const GATEWAY_URL = getGatewayBaseUrl();
 
 const axiosInstance = axios.create({
-    baseURL: `${GATEWAY_URL}/medical`,
+    baseURL: `${GATEWAY_URL}${PREFIXES.medical}`,
     headers: {
         'Content-Type': 'application/json'
     }

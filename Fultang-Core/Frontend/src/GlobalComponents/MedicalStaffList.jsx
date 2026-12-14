@@ -7,6 +7,7 @@ import ServerErrorPage from "./ServerError.jsx";
 import {calculateNumberOfSlides} from "../Utils/paginationFunctions.js";
 
 
+import { ROUTES } from '../constants/apiRoutes';
 export function MedicalStaffList()
 {
 
@@ -26,7 +27,7 @@ export function MedicalStaffList()
 
 
 
-    async function fetchMedicalStaffData(url = "/medical-staff/") {
+    async function fetchMedicalStaffData(url = ROUTES.medical.medicalStaff) {
         setIsLoading(true);
         try {
             const response = await axiosInstance.get(url);

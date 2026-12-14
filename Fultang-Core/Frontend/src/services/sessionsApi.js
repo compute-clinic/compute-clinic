@@ -1,11 +1,11 @@
 import axiosInstance from '../Utils/axiosInstance';
 
+import { ROUTES } from '../constants/apiRoutes';
 /**
  * Service API pour la gestion des sessions patient.
  * Centralise tous les appels API lies aux sessions.
  */
 
-const BASE_URL = '/sessions';
 
 /**
  * Recupere toutes les sessions avec filtres optionnels.
@@ -15,7 +15,7 @@ const BASE_URL = '/sessions';
  */
 export const getAllSessions = async (filters = {}) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/`, { params: filters });
+        const response = await axiosInstance.get(ROUTES.medical.sessions, { params: filters });
         return response.data;
     } catch (error) {
         console.error('Error fetching sessions:', error);
@@ -30,7 +30,7 @@ export const getAllSessions = async (filters = {}) => {
  */
 export const getSessionsEnCours = async () => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/en-cours/`);
+        const response = await axiosInstance.get(ROUTES.medical.sessionsEnCours);
         return response.data;
     } catch (error) {
         console.error('Error fetching sessions en cours:', error);
@@ -46,7 +46,7 @@ export const getSessionsEnCours = async () => {
  */
 export const createSession = async (data) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/`, data);
+        const response = await axiosInstance.post(ROUTES.medical.sessions, data);
         return response.data;
     } catch (error) {
         console.error('Error creating session:', error);
@@ -62,7 +62,7 @@ export const createSession = async (data) => {
  */
 export const terminerSession = async (sessionId) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/${sessionId}/terminer/`);
+        const response = await axiosInstance.post(ROUTES.medical.sessionsTerminer(sessionId));
         return response.data;
     } catch (error) {
         console.error('Error terminating session:', error);
@@ -78,7 +78,7 @@ export const terminerSession = async (sessionId) => {
  */
 export const selectionnerPatient = async (sessionId) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/${sessionId}/selectionner/`);
+        const response = await axiosInstance.post(ROUTES.medical.sessionsSelectionner(sessionId));
         return response.data;
     } catch (error) {
         console.error('Error selecting patient:', error);
@@ -95,7 +95,7 @@ export const selectionnerPatient = async (sessionId) => {
  */
 export const rediriggerPatient = async (sessionId, data) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/${sessionId}/rediriger/`, data);
+        const response = await axiosInstance.post(ROUTES.medical.sessionsRediriger(sessionId), data);
         return response.data;
     } catch (error) {
         console.error('Error redirecting patient:', error);
@@ -112,7 +112,7 @@ export const rediriggerPatient = async (sessionId, data) => {
  */
 export const getPatientsEnAttente = async (service, poste) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/patients-attente/`, {
+        const response = await axiosInstance.get(ROUTES.medical.sessionsPatientsAttente, {
             params: { service, poste }
         });
         return response.data;
@@ -131,7 +131,7 @@ export const getPatientsEnAttente = async (service, poste) => {
  */
 export const updateSessionStatus = async (sessionId, statut) => {
     try {
-        const response = await axiosInstance.patch(`${BASE_URL}/${sessionId}/`, { statut });
+        const response = await axiosInstance.patch(ROUTES.medical.sessionsParId(sessionId), { statut });
         return response.data;
     } catch (error) {
         console.error('Error updating session status:', error);
@@ -146,7 +146,7 @@ export const updateSessionStatus = async (sessionId, statut) => {
  */
 export const putSessionEnAttente = async (sessionId) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/${sessionId}/mettre-en-attente/`);
+        const response = await axiosInstance.post(ROUTES.medical.sessionsMettreEnAttente(sessionId));
         return response.data;
     } catch (error) {
         console.error('Error putting session en attente:', error);

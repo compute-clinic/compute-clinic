@@ -2,6 +2,7 @@ import {useEffect, useState} from "react";
 import PropTypes from "prop-types";
 import axiosInstance from "../../Utils/axiosInstance.js";
 
+import { ROUTES } from '../../constants/apiRoutes';
 export function EditMedicalStaffInfosModal({ isOpen, onClose, setCanOpenSuccessModal, setSuccessMessage, setIsLoading, medicalStaffData }) {
 
     EditMedicalStaffInfosModal.propTypes = {
@@ -78,7 +79,7 @@ export function EditMedicalStaffInfosModal({ isOpen, onClose, setCanOpenSuccessM
             }, {});
 
             try {
-                const response = await axiosInstance.patch(`/medical-staff/${medicalStaffData.id}/`, updatedData);
+                const response = await axiosInstance.patch(ROUTES.medical.medicalStaffParId(medicalStaffData.id), updatedData);
                 if (response.status === 200) {
                     setIsLoading(false);
                     setSuccessMessage(`${medicalStaffData.role + " " + medicalStaffData.username} 's information has been updated successfully!`);

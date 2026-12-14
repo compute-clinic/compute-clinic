@@ -4,9 +4,9 @@ import PropTypes from "prop-types";
 import { Alert, Select } from "antd";
 import axios from "axios";
 import axiosInstance from "../../Utils/axiosInstance.js";
-import { PERSONNEL_MEDECINS_URL, PERSONNEL_MEDECINS_GENERALISTES_URL } from "../../Utils/gatewayUrls.js";
 import { getToken } from "../../Utils/authToken.js";
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, setCanOpenSuccessModal }) {
     CreateVisitModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -39,8 +39,8 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                 const token = getToken();
                 const headers = token ? { Authorization: `Bearer ${token}` } : {};
                 const [r1, r2] = await Promise.allSettled([
-                    axios.get(PERSONNEL_MEDECINS_URL(), { headers }),
-                    axios.get(PERSONNEL_MEDECINS_GENERALISTES_URL(), { headers }),
+                    axios.get(urlPasserelle('personnel', ROUTES.personnel.medecins), { headers }),
+                    axios.get(urlPasserelle('personnel', ROUTES.personnel.medecinsGeneralistes), { headers }),
                 ]);
                 const listOf = (res) => {
                     if (res.status !== 'fulfilled') return [];
@@ -98,7 +98,7 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
             if (serviceId) payload.service_id = serviceId;
             if (serviceNom) payload.service_nom = serviceNom;
 
-            const response = await axiosInstance.post("/visites/", payload);
+            const response = await axiosInstance.post(ROUTES.medical.visites, payload);
 
             if (response.status === 201 || response.status === 200) {
                 const medecinNote = selectedDoctor

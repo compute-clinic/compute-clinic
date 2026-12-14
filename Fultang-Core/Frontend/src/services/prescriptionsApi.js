@@ -3,7 +3,7 @@
  */
 import axiosInstance from '../Utils/axiosInstance';
 
-const BASE_URL = '/prescriptions-medicaments';
+import { ROUTES } from '../constants/apiRoutes';
 
 /**
  * Récupère toutes les prescriptions en attente avec les informations patient
@@ -11,7 +11,7 @@ const BASE_URL = '/prescriptions-medicaments';
  */
 export const getPendingPrescriptions = async () => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/pending/`);
+        const response = await axiosInstance.get(ROUTES.medical.prescriptionsMedicamentsPending);
         return response.data;
     } catch (error) {
         console.error('Error fetching pending prescriptions:', error);
@@ -27,7 +27,7 @@ export const getPendingPrescriptions = async () => {
 export const getAllPrescriptions = async (filters = {}) => {
     try {
         const params = new URLSearchParams(filters).toString();
-        const url = params ? `${BASE_URL}/?${params}` : `${BASE_URL}/`;
+        const url = params ? `${ROUTES.medical.prescriptionsMedicaments}?${params}` : ROUTES.medical.prescriptionsMedicaments;
         const response = await axiosInstance.get(url);
         return response.data;
     } catch (error) {
@@ -44,7 +44,7 @@ export const getAllPrescriptions = async (filters = {}) => {
  */
 export const updatePrescriptionState = async (prescriptionId, state) => {
     try {
-        const response = await axiosInstance.patch(`${BASE_URL}/${prescriptionId}/`, { state });
+        const response = await axiosInstance.patch(ROUTES.medical.prescriptionsMedicamentsParId(prescriptionId), { state });
         return response.data;
     } catch (error) {
         console.error('Error updating prescription state:', error);

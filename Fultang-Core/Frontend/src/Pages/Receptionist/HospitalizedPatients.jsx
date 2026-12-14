@@ -7,6 +7,7 @@ import axiosInstance from "../../Utils/axiosInstance";
 import { Spin } from 'antd';
 import PropTypes from 'prop-types';
 
+import { ROUTES } from '../../constants/apiRoutes';
 export const HospitalizedPatients = () => {
     const [hospitalizations, setHospitalizations] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -16,7 +17,7 @@ export const HospitalizedPatients = () => {
     const fetchHospitalizations = async () => {
         setIsLoading(true);
         try {
-            const response = await axiosInstance.get("/hospitalisations/");
+            const response = await axiosInstance.get(ROUTES.medical.hospitalisations);
             const data = response.data;
             const list = Array.isArray(data) ? data : (data.results || []);
             setHospitalizations(list);

@@ -1,17 +1,17 @@
 import axiosInstance from '../Utils/axiosInstance';
 
+import { ROUTES } from '../constants/apiRoutes';
 /**
  * Service API pour les patients.
  */
 
-const BASE_URL = '/patients';
 
 /**
  * Recupere tous les patients.
  */
 export const getAllPatients = async () => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/`);
+        const response = await axiosInstance.get(ROUTES.medical.patients);
         return response.data;
     } catch (error) {
         console.error('Error fetching patients:', error);
@@ -24,7 +24,7 @@ export const getAllPatients = async () => {
  */
 export const searchPatients = async (query) => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/`, { params: { search: query } });
+        const response = await axiosInstance.get(ROUTES.medical.patients, { params: { search: query } });
         return response.data;
     } catch (error) {
         console.error('Error searching patients:', error);
@@ -37,7 +37,7 @@ export const searchPatients = async (query) => {
  */
 export const getHospitalizedPatients = async () => {
     try {
-        const response = await axiosInstance.get(`${BASE_URL}/hospitalises/`);
+        const response = await axiosInstance.get(ROUTES.medical.patientsHospitalises);
         return response.data;
     } catch (error) {
         console.error('Error fetching hospitalized patients:', error);
@@ -50,7 +50,7 @@ export const getHospitalizedPatients = async () => {
  */
 export const createPatient = async (patientData) => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/`, patientData);
+        const response = await axiosInstance.post(ROUTES.medical.patients, patientData);
         return response.data;
     } catch (error) {
         console.error('Error creating patient:', error);
@@ -63,7 +63,7 @@ export const createPatient = async (patientData) => {
  */
 export const updatePatient = async (id, patientData) => {
     try {
-        const response = await axiosInstance.patch(`${BASE_URL}/${id}/`, patientData);
+        const response = await axiosInstance.patch(ROUTES.medical.patientsParId(id), patientData);
         return response.data;
     } catch (error) {
         console.error('Error updating patient:', error);

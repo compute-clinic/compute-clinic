@@ -1,5 +1,6 @@
 import axiosInstance from "../Utils/axiosInstance.js";
 
+import { ROUTES } from '../constants/apiRoutes';
 // ============================================================
 // Fonctions utilitaires internes
 // ============================================================
@@ -21,7 +22,7 @@ const calculateAge = (dateNaissance) => {
  * Récupère les détails d'un patient par son UUID.
  */
 const fetchPatientById = async (patientId) => {
-    const response = await axiosInstance.get(`/patients/${patientId}/`);
+    const response = await axiosInstance.get(ROUTES.medical.patientsParId(patientId));
     const patient = response.data;
     return {
         ...patient,
@@ -69,7 +70,7 @@ const patientFromAppointment = (rdv) => {
  */
 const fetchRendezVousWaiting = async (roles) => {
     try {
-        const response = await axiosInstance.get('/patient/rendez-vous/');
+        const response = await axiosInstance.get(ROUTES.medical.patientRendezVous);
         const allRdv = response.data.results || response.data || [];
         const actifs = allRdv.filter(
             r => r.statut === 'PROGRAMME' && roles.includes(r.cree_par_role || 'RECEPTIONNISTE')
@@ -124,7 +125,7 @@ export const doctorApi = {
     getWaitingPatients: async () => {
         try {
             clearPatientCache();
-            const response = await axiosInstance.get('/visites/', {
+            const response = await axiosInstance.get(ROUTES.medical.visites, {
                 params: { statut: 'EN_COURS', parametres_complets: true },
             });
             const payload = response.data?.results ?? response.data;
@@ -148,7 +149,7 @@ export const doctorApi = {
                         // Récupérer les données cliniques du patient (paramètres vitaux)
                         let donneesCliniques = null;
                         try {
-                            const cliniqueResponse = await axiosInstance.get('/patient/clinique/');
+                            const cliniqueResponse = await axiosInstance.get(ROUTES.medical.patientClinique);
                             const allCliniques = cliniqueResponse.data.results || cliniqueResponse.data;
                             donneesCliniques = allCliniques.find(c => c.patient === visite.patient) || null;
                         } catch (e) {
@@ -214,7 +215,7 @@ export const doctorApi = {
         try {
             const params = {};
             if (search) params.search = search;
-            const response = await axiosInstance.get('/patients/', { params });
+            const response = await axiosInstance.get(ROUTES.medical.patients, { params });
             const patients = response.data.results || response.data;
             return patients.map(p => ({
                 ...p,
@@ -235,7 +236,7 @@ export const doctorApi = {
      */
     getPatientDossier: async (patientId) => {
         try {
-            const response = await axiosInstance.get(`/patients/${patientId}/dossier/`);
+            const response = await axiosInstance.get(ROUTES.medical.patientsDossier(patientId));
             const dossier = response.data;
             return {
                 ...dossier,
@@ -257,7 +258,7 @@ export const doctorApi = {
     getConsultationByVisite: async (visiteId) => {
         if (!visiteId) return null;
         try {
-            const response = await axiosInstance.get('/consultations/', {
+            const response = await axiosInstance.get(ROUTES.medical.consultations, {
                 params: { visite: visiteId },
             });
             const consultations = response.data.results || response.data;
@@ -277,7 +278,7 @@ export const doctorApi = {
     getConsultations: async (params = {}) => {
         try {
             clearPatientCache();
-            const response = await axiosInstance.get('/consultations/', { params });
+            const response = await axiosInstance.get(ROUTES.medical.consultations, { params });
             const consultations = response.data.results || response.data;
 
             // Enrichir avec les données patient et la date
@@ -299,7 +300,7 @@ export const doctorApi = {
                         } else if (consultation.visite) {
                             // Récupérer la visite pour obtenir le patient ET la date
                             try {
-                                const visiteResp = await axiosInstance.get(`/visites/${consultation.visite}/`);
+                                const visiteResp = await axiosInstance.get(ROUTES.medical.visitesParId(consultation.visite));
                                 const visiteData = visiteResp.data;
                                 if (!dateHeure) dateHeure = visiteData.date_heure;
                                 const visitePatientId = visiteData.patient;
@@ -339,7 +340,7 @@ export const doctorApi = {
      */
     getConsultationDetail: async (consultationId) => {
         try {
-            const response = await axiosInstance.get(`/consultations/${consultationId}/`);
+            const response = await axiosInstance.get(ROUTES.medical.consultationsParId(consultationId));
             return response.data;
         } catch (error) {
             console.error("Erreur détail consultation:", error);
@@ -352,7 +353,7 @@ export const doctorApi = {
      * RDV en visite concrète au moment où le médecin démarre la consultation.
      */
     createVisite: async (patientId, motif = "Consultation") => {
-        const response = await axiosInstance.post('/visites/', {
+        const response = await axiosInstance.post(ROUTES.medical.visites, {
             patient: patientId,
             motif_visite: motif,
         });
@@ -365,7 +366,7 @@ export const doctorApi = {
      */
     terminerRendezVous: async (rdvId) => {
         try {
-            await axiosInstance.patch(`/patient/rendez-vous/${rdvId}/`, { statut: 'TERMINE' });
+            await axiosInstance.patch(ROUTES.medical.patientRendezVousParId(rdvId), { statut: 'TERMINE' });
         } catch (error) {
             console.warn("Impossible de clôturer le RDV:", error);
         }
@@ -376,7 +377,7 @@ export const doctorApi = {
      */
     createConsultation: async (visiteId, data) => {
         try {
-            const response = await axiosInstance.post(`/visites/${visiteId}/consultations/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.visitesConsultations(visiteId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur création consultation:", error);
@@ -390,7 +391,7 @@ export const doctorApi = {
 
     addSymptome: async (consultationId, data) => {
         try {
-            const response = await axiosInstance.post(`/consultations/${consultationId}/symptomes/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.consultationsSymptomes(consultationId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur ajout symptôme:", error);
@@ -399,13 +400,13 @@ export const doctorApi = {
     },
 
     updateConsultation: async (consultationId, data) => {
-        const response = await axiosInstance.patch(`/consultations/${consultationId}/`, data);
+        const response = await axiosInstance.patch(ROUTES.medical.consultationsParId(consultationId), data);
         return response.data;
     },
 
     addDiagnostic: async (consultationId, data) => {
         try {
-            const response = await axiosInstance.post(`/consultations/${consultationId}/diagnostics/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.consultationsDiagnostics(consultationId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur ajout diagnostic:", error);
@@ -415,7 +416,7 @@ export const doctorApi = {
 
     addPrescription: async (consultationId, data) => {
         try {
-            const response = await axiosInstance.post(`/consultations/${consultationId}/prescriptions/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.consultationsPrescriptions(consultationId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur ajout prescription:", error);
@@ -425,7 +426,7 @@ export const doctorApi = {
 
     prescribeExam: async (consultationId, data) => {
         try {
-            const response = await axiosInstance.post(`/consultations/${consultationId}/examens/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.consultationsExamens(consultationId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur prescription examen:", error);
@@ -434,12 +435,12 @@ export const doctorApi = {
     },
 
     addOrientation: async (consultationId, data) => {
-        const response = await axiosInstance.post(`/consultations/${consultationId}/orientations/`, data);
+        const response = await axiosInstance.post(ROUTES.medical.consultationsOrientations(consultationId), data);
         return response.data;
     },
 
     saveExamResult: async (examenId, { resultats, observations = '', interpretation = '', doctor_id }) => {
-        const response = await axiosInstance.post(`/examens/${examenId}/resultat/`, {
+        const response = await axiosInstance.post(ROUTES.medical.examensResultat(examenId), {
             resultats,
             observations,
             interpretation,
@@ -455,7 +456,7 @@ export const doctorApi = {
     getExamens: async (params = {}) => {
         try {
             clearPatientCache();
-            const response = await axiosInstance.get('/examens/', { params });
+            const response = await axiosInstance.get(ROUTES.medical.examens, { params });
             const payload = response.data?.results ?? response.data;
             const examens = Array.isArray(payload) ? payload : [];
 
@@ -472,7 +473,7 @@ export const doctorApi = {
 
                     if (!patientData.nom && examen.consultation) {
                         try {
-                            const consResponse = await axiosInstance.get(`/consultations/${examen.consultation}/`);
+                            const consResponse = await axiosInstance.get(ROUTES.medical.consultationsParId(examen.consultation));
                             const consultation = consResponse.data;
                             datePrescription = datePrescription || consultation.date_heure;
 
@@ -510,7 +511,7 @@ export const doctorApi = {
     getHospitalisations: async (params = {}) => {
         try {
             clearPatientCache();
-            const response = await axiosInstance.get('/hospitalisations/', { params });
+            const response = await axiosInstance.get(ROUTES.medical.hospitalisations, { params });
             const hosps = response.data.results || response.data;
 
             const enriched = await Promise.all(
@@ -550,7 +551,7 @@ export const doctorApi = {
 
     createHospitalisation: async (visiteId, data) => {
         try {
-            const response = await axiosInstance.post(`/visites/${visiteId}/hospitalisations/`, data);
+            const response = await axiosInstance.post(ROUTES.medical.visitesHospitalisations(visiteId), data);
             return response.data;
         } catch (error) {
             console.error("Erreur création hospitalisation:", error);
@@ -565,7 +566,7 @@ export const doctorApi = {
     getAppointments: async () => {
         try {
             clearPatientCache();
-            const response = await axiosInstance.get('/patient/rendez-vous/');
+            const response = await axiosInstance.get(ROUTES.medical.patientRendezVous);
             const rdvs = response.data.results || response.data;
 
             const enriched = await Promise.all(
@@ -608,7 +609,7 @@ export const doctorApi = {
      */
     getPatientVisites: async (patientId) => {
         try {
-            const response = await axiosInstance.get('/visites/');
+            const response = await axiosInstance.get(ROUTES.medical.visites);
             const allVisites = response.data.results || response.data;
             const patientVisites = allVisites.filter(v => v.patient === patientId);
 
@@ -616,7 +617,7 @@ export const doctorApi = {
                 patientVisites.map(async (visite) => {
                     let consultations = [];
                     try {
-                        const consResponse = await axiosInstance.get('/consultations/', {
+                        const consResponse = await axiosInstance.get(ROUTES.medical.consultations, {
                             params: { visite: visite.id }
                         });
                         consultations = consResponse.data.results || consResponse.data;
@@ -647,7 +648,7 @@ export const doctorApi = {
      */
     updateVisiteStatus: async (visiteId, statut) => {
         try {
-            const response = await axiosInstance.patch(`/visites/${visiteId}/`, { statut });
+            const response = await axiosInstance.patch(ROUTES.medical.visitesParId(visiteId), { statut });
             return response.data;
         } catch (error) {
             console.error("Erreur mise à jour statut visite:", error);

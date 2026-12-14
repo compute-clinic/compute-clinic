@@ -3,16 +3,16 @@
  */
 import axiosInstanceCompta from '../Utils/axiosInstanceCompta';
 
-const BASE_URL = '/caissier';
+import { ROUTES } from '../constants/apiRoutes';
 
 export const getPatientsEnAttente = async () => {
-    const response = await axiosInstanceCompta.get(`${BASE_URL}/patients-en-attente/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierPatientsEnAttente);
     return response.data;
 };
 
 export const searchPatientsForHistory = async (query) => {
     const response = await axiosInstanceCompta.get(
-        `${BASE_URL}/rechercher-patients/`,
+        ROUTES.comptaFinanciere.caissierRechercherPatients,
         { params: { q: query } },
     );
     return response.data;
@@ -21,23 +21,23 @@ export const searchPatientsForHistory = async (query) => {
 export const getFicheEncaissement = async (patientId, date) => {
     const params = date ? { date } : {};
     const response = await axiosInstanceCompta.get(
-        `${BASE_URL}/${patientId}/fiche-encaissement/`,
+        ROUTES.comptaFinanciere.caissierFicheEncaissement(patientId),
         { params },
     );
     return response.data;
 };
 
 export const getCaisseOuverte = async () => {
-    const response = await axiosInstanceCompta.get('/caisse-journaliere/ouverte/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caisseJournaliereOuverte);
     return response.data;
 };
 
 export const getHistoriqueFlux = async (filters = {}) => {
-    const response = await axiosInstanceCompta.get(`${BASE_URL}/historique-flux/`, { params: filters });
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierHistoriqueFlux, { params: filters });
     return response.data;
 };
 
 export const getRapportCaisse = async (filters = {}) => {
-    const response = await axiosInstanceCompta.get(`${BASE_URL}/rapport-caisse/`, { params: filters });
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierRapportCaisse, { params: filters });
     return response.data;
 };

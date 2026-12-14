@@ -3,9 +3,9 @@ import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Alert } from 'antd';
 import axiosInstance from '../../Utils/axiosInstance.js';
-import { getGatewayBaseUrl } from '../../Utils/gatewayUrls.js';
 import { convertRdvToVisite } from '../../services/visiteApi.js';
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function ConvertRdvToVisitModal({
     isOpen,
     onClose,
@@ -38,7 +38,7 @@ export function ConvertRdvToVisitModal({
 
         const loadPatient = async () => {
             try {
-                const response = await axiosInstance.get(`/patients/${rdv.patient}/`);
+                const response = await axiosInstance.get(ROUTES.medical.patientsParId(rdv.patient));
                 setPatient(response.data);
             } catch {
                 setPatient({ id: rdv.patient, nom: patientLabel || 'Patient', prenom: '' });
@@ -67,15 +67,13 @@ export function ConvertRdvToVisitModal({
             let serviceNom = '';
             if (medecinId) {
                 try {
-                    const gw = getGatewayBaseUrl();
-                    const docRes = await axiosInstance.get(`${gw}/personnel/medecins/${medecinId}/`);
+                    const docRes = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecinsParId(medecinId)));
                     const doc = docRes.data;
                     serviceId = doc?.service ?? doc?.service_id ?? null;
                     serviceNom = doc?.service_nom || '';
                 } catch {
                     try {
-                        const gw = getGatewayBaseUrl();
-                        const docRes = await axiosInstance.get(`${gw}/personnel/medecins-generalistes/${medecinId}/`);
+                        const docRes = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecinsGeneralistesParId(medecinId)));
                         const doc = docRes.data;
                         serviceId = doc?.service ?? doc?.service_id ?? null;
                         serviceNom = doc?.service_nom || '';

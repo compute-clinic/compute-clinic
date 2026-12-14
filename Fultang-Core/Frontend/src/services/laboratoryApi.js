@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
 
-const BASE_URL = '/examens';
+import { ROUTES } from '../constants/apiRoutes';
 
 // UUID fallback pour le laborantin (remplacé par l'ID réel si dispo depuis le JWT)
 const LABORANTIN_FALLBACK = '00000000-0000-0000-0000-000000000000';
@@ -27,7 +27,7 @@ export const getAllExams = async (filters = {}) => {
     try {
         const params = {};
         Object.entries(filters).forEach(([k, v]) => { if (v) params[k] = v; });
-        const response = await axiosInstance.get(`${BASE_URL}/`, { params });
+        const response = await axiosInstance.get(ROUTES.medical.examens, { params });
         return response.data;
     } catch (error) {
         console.error('Error fetching exams:', error);
@@ -47,7 +47,7 @@ export const enregistrerPrelevement = async (examId, data = {}) => {
             type_prelevement: data.type_prelevement || data.type_echantillon || 'Sang veineux',
             ...(data.code_barre ? { code_barre: data.code_barre } : {}),
         };
-        const response = await axiosInstance.post(`${BASE_URL}/${examId}/prelevement/`, payload);
+        const response = await axiosInstance.post(ROUTES.medical.examensPrelevement(examId), payload);
         return response.data;
     } catch (error) {
         console.error(`Error registering prelevement for exam ${examId}:`, error.response?.data || error);
@@ -68,7 +68,7 @@ export const enregistrerResultat = async (examId, data = {}) => {
             observations: data.observations || '',
             interpretation: data.interpretation || '',
         };
-        const response = await axiosInstance.post(`${BASE_URL}/${examId}/resultat/`, payload);
+        const response = await axiosInstance.post(ROUTES.medical.examensResultat(examId), payload);
         return response.data;
     } catch (error) {
         console.error(`Error submitting result for exam ${examId}:`, error.response?.data || error);
@@ -81,7 +81,7 @@ export const enregistrerResultat = async (examId, data = {}) => {
  */
 export const validerResultat = async (examId, validateur = '') => {
     try {
-        const response = await axiosInstance.post(`${BASE_URL}/${examId}/valider/`, {});
+        const response = await axiosInstance.post(ROUTES.medical.examensValider(examId), {});
         return response.data;
     } catch (error) {
         console.error(`Error validating result for exam ${examId}:`, error.response?.data || error);
@@ -102,7 +102,7 @@ export const signalerValeurCritique = async (examId, commentaire = '', data = {}
             seuil_alerte: data.seuil_alerte || 'Seuil dépassé',
             commentaire: commentaire || data.commentaire || '',
         };
-        const response = await axiosInstance.post(`${BASE_URL}/${examId}/signaler-critique/`, payload);
+        const response = await axiosInstance.post(ROUTES.medical.examensSignalerCritique(examId), payload);
         return response.data;
     } catch (error) {
         console.error(`Error signaling critical value for exam ${examId}:`, error.response?.data || error);

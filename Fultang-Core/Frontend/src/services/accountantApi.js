@@ -4,6 +4,7 @@
  */
 import axiosInstanceCompta from '../Utils/axiosInstanceCompta';
 
+import { ROUTES } from '../constants/apiRoutes';
 // ==================== QUITTANCES ====================
 
 /**
@@ -11,7 +12,7 @@ import axiosInstanceCompta from '../Utils/axiosInstanceCompta';
  * @returns {Promise} Statistics data
  */
 export const getQuittancesStatistiques = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/statistiques/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesStatistiques);
     return response.data;
 };
 
@@ -21,7 +22,7 @@ export const getQuittancesStatistiques = async () => {
  * @returns {Promise} Advanced statistics with period comparison
  */
 export const getStatistiquesAvancees = async (periode = 'mois') => {
-    const response = await axiosInstanceCompta.get(`/quittances/statistiques_avancees/?periode=${periode}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.quittancesStatistiquesAvancees}?periode=${periode}`);
     return response.data;
 };
 
@@ -30,7 +31,7 @@ export const getStatistiquesAvancees = async (periode = 'mois') => {
  * @returns {Promise} List of quittances to validate
  */
 export const getQuittancesAValider = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/a_valider/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesAValider);
     return response.data;
 };
 
@@ -45,7 +46,7 @@ export const getQuittancesValidees = async (filters = {}) => {
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     if (filters.mode_paiement) params.append('mode_paiement', filters.mode_paiement);
 
-    const response = await axiosInstanceCompta.get(`/quittances/validees/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.quittancesValidees}?${params.toString()}`);
     const data = response.data;
     if (Array.isArray(data)) return data;
     if (data?.quittances) return data.quittances;
@@ -61,7 +62,7 @@ export const getQuittancesValidees = async (filters = {}) => {
  */
 export const validerQuittance = async (id, compteComptableId = null) => {
     const data = compteComptableId ? { compte_comptable_id: compteComptableId } : {};
-    const response = await axiosInstanceCompta.post(`/quittances/${id}/valider/`, data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.quittancesValider(id), data);
     return response.data;
 };
 
@@ -76,7 +77,7 @@ export const getJournalVentilation = async (filters = {}) => {
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     if (filters.compte_comptable_id) params.append('compte_comptable_id', filters.compte_comptable_id);
 
-    const response = await axiosInstanceCompta.get(`/quittances/journal_ventilation/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.quittancesJournalVentilation}?${params.toString()}`);
     return response.data;
 };
 
@@ -85,7 +86,7 @@ export const getJournalVentilation = async (filters = {}) => {
  * @returns {Promise} Today's quittances
  */
 export const getQuittancesDuJour = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/du_jour/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesDuJour);
     return response.data;
 };
 
@@ -94,7 +95,7 @@ export const getQuittancesDuJour = async () => {
  * @returns {Promise} This month's quittances
  */
 export const getQuittancesDuMois = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/du_mois/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesDuMois);
     return response.data;
 };
 
@@ -105,7 +106,7 @@ export const getQuittancesDuMois = async () => {
  * @returns {Promise} List of accounts
  */
 export const getComptesComptables = async () => {
-    const response = await axiosInstanceCompta.get('/comptes-comptables/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptables);
     return response.data;
 };
 
@@ -114,7 +115,7 @@ export const getComptesComptables = async () => {
  * @returns {Promise} List of product accounts
  */
 export const getComptesProduits = async () => {
-    const response = await axiosInstanceCompta.get('/comptes-comptables/produits/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptablesProduits);
     const data = response.data;
     if (Array.isArray(data)) {
         return data;
@@ -134,7 +135,7 @@ export const getComptesProduits = async () => {
  * @returns {Promise} Account statistics
  */
 export const getComptesStatistiques = async () => {
-    const response = await axiosInstanceCompta.get('/comptes-comptables/statistiques/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptablesStatistiques);
     return response.data;
 };
 
@@ -144,7 +145,7 @@ export const getComptesStatistiques = async () => {
  * @returns {Promise} Accounts in that class
  */
 export const getComptesParClasse = async (classe) => {
-    const response = await axiosInstanceCompta.get(`/comptes-comptables/par-classe/${classe}/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptablesParClasseParId(classe));
     return response.data;
 };
 
@@ -153,7 +154,7 @@ export const getComptesParClasse = async (classe) => {
  * @returns {Promise} Account tree
  */
 export const getComptesArborescence = async () => {
-    const response = await axiosInstanceCompta.get('/comptes-comptables/arborescence/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptablesArborescence);
     return response.data;
 };
 
@@ -163,7 +164,7 @@ export const getComptesArborescence = async () => {
  * @returns {Promise} Created account
  */
 export const createCompteComptable = async (data) => {
-    const response = await axiosInstanceCompta.post('/comptes-comptables/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.comptesComptables, data);
     return response.data;
 };
 
@@ -174,7 +175,7 @@ export const createCompteComptable = async (data) => {
  * @returns {Promise} Updated account
  */
 export const updateCompteComptable = async (id, data) => {
-    const response = await axiosInstanceCompta.patch(`/comptes-comptables/${id}/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.comptesComptablesParId(id), data);
     return response.data;
 };
 
@@ -184,7 +185,7 @@ export const updateCompteComptable = async (id, data) => {
  * @returns {Promise} Deletion result
  */
 export const deleteCompteComptable = async (id) => {
-    const response = await axiosInstanceCompta.delete(`/comptes-comptables/${id}/`);
+    const response = await axiosInstanceCompta.delete(ROUTES.comptaFinanciere.comptesComptablesParId(id));
     return response.data;
 };
 
@@ -195,7 +196,7 @@ export const deleteCompteComptable = async (id) => {
  * @returns {Promise} List of entries
  */
 export const getEcritures = async () => {
-    const response = await axiosInstanceCompta.get('/ecritures/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecritures);
     return response.data;
 };
 
@@ -205,7 +206,7 @@ export const getEcritures = async () => {
  * @returns {Promise} Created entry
  */
 export const createEcriture = async (data) => {
-    const response = await axiosInstanceCompta.post('/ecritures/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.ecritures, data);
     return response.data;
 };
 
@@ -215,7 +216,7 @@ export const createEcriture = async (data) => {
  * @returns {Promise} Validated entry
  */
 export const validerEcriture = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/ecritures/${id}/valider/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ecrituresValider(id));
     return response.data;
 };
 
@@ -225,7 +226,7 @@ export const validerEcriture = async (id) => {
  * @returns {Promise} Statistics
  */
 export const getEcrituresStatistiques = async () => {
-    const response = await axiosInstanceCompta.get('/ecritures/statistiques/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecrituresStatistiques);
     return response.data;
 };
 
@@ -241,7 +242,7 @@ export const getBalance = async (filters = {}) => {
     if (filters.classe) params.append('classe', filters.classe);
     if (filters.exercice) params.append('exercice', filters.exercice);
 
-    const response = await axiosInstanceCompta.get(`/ecritures/balance/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.ecrituresBalance}?${params.toString()}`);
     return response.data;
 };
 
@@ -257,7 +258,7 @@ export const getGrandLivre = async (compteId, filters = {}) => {
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     if (filters.exercice) params.append('exercice', filters.exercice);
 
-    const response = await axiosInstanceCompta.get(`/ecritures/grand-livre/${compteId}/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.ecrituresGrandLivreParId(compteId)}?${params.toString()}`);
     return response.data;
 };
 
@@ -271,7 +272,7 @@ export const getGrandLivreGlobal = async (filters = {}) => {
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
 
-    const response = await axiosInstanceCompta.get(`/ecritures/grand-livre-global/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.ecrituresGrandLivreGlobal}?${params.toString()}`);
     return response.data;
 };
 
@@ -285,7 +286,7 @@ export const getComptesUtilises = async (filters = {}) => {
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
 
-    const response = await axiosInstanceCompta.get(`/ecritures/comptes-utilises/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.ecrituresComptesUtilises}?${params.toString()}`);
     return response.data;
 };
 
@@ -294,7 +295,7 @@ export const getComptesUtilises = async (filters = {}) => {
  * @returns {Promise} List of journals
  */
 export const getJournaux = async () => {
-    const response = await axiosInstanceCompta.get('/journaux/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.journaux);
     return response.data;
 };
 
@@ -309,7 +310,7 @@ export const getJournalEcritures = async (code, filters = {}) => {
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
 
-    const response = await axiosInstanceCompta.get(`/journaux/${code}/ecritures/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.journauxEcritures(code)}?${params.toString()}`);
     return response.data;
 };
 
@@ -324,7 +325,7 @@ export const getTableauDeBordData = async (filters = {}) => {
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     const query = params.toString();
-    const url = query ? `/tableau-de-bord/dashboard/?${query}` : '/tableau-de-bord/dashboard/';
+    const url = query ? `${ROUTES.comptaFinanciere.tableauDeBordDashboard}?${query}` : ROUTES.comptaFinanciere.tableauDeBordDashboard;
     const response = await axiosInstanceCompta.get(url);
     return response.data;
 };
@@ -341,7 +342,7 @@ export const getEvolutionMensuelle = async (annee, exerciceId = null) => {
     const query = Object.keys(params).length
         ? `?${new URLSearchParams(params).toString()}`
         : '';
-    const response = await axiosInstanceCompta.get(`/tableau-de-bord/evolution-mensuelle/${query}`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.tableauDeBordEvolutionMensuelleParId(query));
     return response.data;
 };
 
@@ -354,7 +355,7 @@ export const getEvolutionMensuelle = async (annee, exerciceId = null) => {
  * @returns {Promise} Quittance data for PDF
  */
 export const getQuittanceExportPdf = async (id) => {
-    const response = await axiosInstanceCompta.get(`/quittances/${id}/export_pdf/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesExportPdf(id));
     return response.data;
 };
 
@@ -368,7 +369,7 @@ export const downloadQuittancesCsv = async (filters = {}) => {
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
 
-    const response = await axiosInstanceCompta.get(`/quittances/export_csv/?${params.toString()}`, {
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.quittancesExportCsv}?${params.toString()}`, {
         responseType: 'blob'
     });
 
@@ -494,7 +495,7 @@ export const getBilan = async (filters = {}) => {
     if (filters.date) params.append('date', filters.date);
     if (filters.exercice) params.append('exercice', filters.exercice);
 
-    const response = await axiosInstanceCompta.get(`/etats-financiers/bilan/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.etatsFinanciersBilan}?${params.toString()}`);
     return response.data;
 };
 
@@ -509,7 +510,7 @@ export const getCompteResultat = async (filters = {}) => {
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     if (filters.exercice) params.append('exercice', filters.exercice);
 
-    const response = await axiosInstanceCompta.get(`/etats-financiers/compte-resultat/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.etatsFinanciersCompteResultat}?${params.toString()}`);
     return response.data;
 };
 
@@ -524,44 +525,44 @@ export const getFluxTresorerie = async (filters = {}) => {
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
     if (filters.exercice) params.append('exercice', filters.exercice);
 
-    const response = await axiosInstanceCompta.get(`/etats-financiers/flux-tresorerie/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.etatsFinanciersFluxTresorerie}?${params.toString()}`);
     return response.data;
 };
 
 // ==================== EXERCICES COMPTABLES ====================
 
 export const getExercices = async () => {
-    const response = await axiosInstanceCompta.get('/exercices/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercices);
     return response.data;
 };
 
 export const getExerciceCourant = async () => {
-    const response = await axiosInstanceCompta.get('/exercices/courant/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercicesCourant);
     return response.data;
 };
 
 export const getExerciceComparatif = async () => {
-    const response = await axiosInstanceCompta.get('/exercices/comparatif/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercicesComparatif);
     return response.data;
 };
 
 export const getExerciceSyntheseHistorique = async (exerciceId) => {
-    const response = await axiosInstanceCompta.get(`/exercices/${exerciceId}/synthese-historique/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercicesSyntheseHistorique(exerciceId));
     return response.data;
 };
 
 export const createExercice = async (data) => {
-    const response = await axiosInstanceCompta.post('/exercices/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercices, data);
     return response.data;
 };
 
 export const cloturerExercice = async (id) => {
-    const response = await axiosInstanceCompta.post(`/exercices/${id}/cloturer/`);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercicesCloturer(id));
     return response.data;
 };
 
 export const genererReportNouveau = async (id) => {
-    const response = await axiosInstanceCompta.post(`/exercices/${id}/report-nouveau/`);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercicesReportNouveau(id));
     return response.data;
 };
 
@@ -571,31 +572,31 @@ export const getBudgets = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.exercice) params.append('exercice', filters.exercice);
     if (filters.service_hospitalier) params.append('service_hospitalier', filters.service_hospitalier);
-    const response = await axiosInstanceCompta.get(`/budgets/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.budgets}?${params.toString()}`);
     return response.data;
 };
 
 export const createBudget = async (data) => {
-    const response = await axiosInstanceCompta.post('/budgets/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.budgets, data);
     return response.data;
 };
 
 export const getEvaluationBudget = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.exercice) params.append('exercice', filters.exercice);
-    const response = await axiosInstanceCompta.get(`/budgets/evaluation/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.budgetsEvaluation}?${params.toString()}`);
     return response.data;
 };
 
 // ==================== COMPTABILISATION DE LA CAISSE ====================
 
 export const getQuittancesAComptabiliser = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/a_comptabiliser/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesAComptabiliser);
     return response.data;
 };
 
 export const comptabiliserQuittance = async (id, compteProduitId) => {
-    const response = await axiosInstanceCompta.post(`/quittances/${id}/generer_ecriture/`, {
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.quittancesGenererEcriture(id), {
         compte_produit_id: compteProduitId
     });
     return response.data;
@@ -606,19 +607,19 @@ export const comptabiliserQuittance = async (id, compteProduitId) => {
 export const getCheques = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.est_encaisse !== undefined) params.append('est_encaisse', filters.est_encaisse);
-    const response = await axiosInstanceCompta.get(`/cheques/?${params.toString()}`);
+    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.cheques}?${params.toString()}`);
     return response.data;
 };
 
 export const encaisserCheque = async (id) => {
-    const response = await axiosInstanceCompta.post(`/cheques/${id}/encaisser/`);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.chequesEncaisser(id));
     return response.data;
 };
 
 // ==================== CAISSE JOURNALIERE ====================
 
 export const getCaissesJournalieres = async () => {
-    const response = await axiosInstanceCompta.get('/caisse-journaliere/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caisseJournaliere);
     return response.data;
 };
 
@@ -627,142 +628,142 @@ export const getCaissesJournalieres = async () => {
  * Renvoie { solde_ouverture, source, has_report, ... }.
  */
 export const getDernierSoldeCaisse = async () => {
-    const response = await axiosInstanceCompta.get('/caisse-journaliere/dernier-solde/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caisseJournaliereDernierSolde);
     return response.data;
 };
 
 export const ouvrirCaisse = async (data) => {
-    const response = await axiosInstanceCompta.post('/caisse-journaliere/ouvrir/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.caisseJournaliereOuvrir, data);
     return response.data;
 };
 
 export const fermerCaisse = async (id, data) => {
-    const response = await axiosInstanceCompta.patch(`/caisse-journaliere/${id}/fermer/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.caisseJournaliereFermer(id), data);
     return response.data;
 };
 
 // ==================== DEPENSES MENUES ====================
 
 export const getDepensesMenues = async () => {
-    const response = await axiosInstanceCompta.get('/depenses-menues/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.depensesMenues);
     return response.data;
 };
 
 export const createDepenseMenue = async (data) => {
-    const response = await axiosInstanceCompta.post('/depenses-menues/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.depensesMenues, data);
     return response.data;
 };
 
 // ==================== INVENTAIRE CAISSE ====================
 
 export const getInventairesCaisse = async () => {
-    const response = await axiosInstanceCompta.get('/inventaires-caisse/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.inventairesCaisse);
     return response.data;
 };
 
 export const createInventaireCaisse = async (data) => {
-    const response = await axiosInstanceCompta.post('/inventaires-caisse/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.inventairesCaisse, data);
     return response.data;
 };
 
 export const cloreInventaire = async (id, data) => {
-    const response = await axiosInstanceCompta.patch(`/inventaires-caisse/${id}/clore/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.inventairesCaisseClore(id), data);
     return response.data;
 };
 
 // ==================== SORTIES / ACHATS ====================
 
 export const getDemandesAchat = async () => {
-    const response = await axiosInstanceCompta.get('/demandes-achat/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.demandesAchat);
     return response.data;
 };
 
 export const evaluerDemandeAchat = async (id, data) => {
-    const response = await axiosInstanceCompta.patch(`/demandes-achat/${id}/evaluer/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.demandesAchatEvaluer(id), data);
     return response.data;
 };
 
 export const getArbitrageDemandes = async (reserveRatio) => {
     const params = reserveRatio != null ? `?reserve_ratio=${reserveRatio}` : '';
-    const response = await axiosInstanceCompta.get(`/demandes-achat/arbitrage/${params}`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.demandesAchatArbitrageParId(params));
     return response.data;
 };
 
 export const getBonsCommande = async () => {
-    const response = await axiosInstanceCompta.get('/bons-commande/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.bonsCommande);
     return response.data;
 };
 
 export const createBonCommande = async (data) => {
-    const response = await axiosInstanceCompta.post('/bons-commande/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.bonsCommande, data);
     return response.data;
 };
 
 export const validerBonCommande = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/bons-commande/${id}/valider/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.bonsCommandeValider(id));
     return response.data;
 };
 
 export const approuverBonCommande = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/bons-commande/${id}/approuver/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.bonsCommandeApprouver(id));
     return response.data;
 };
 
 export const getFactures = async () => {
-    const response = await axiosInstanceCompta.get('/factures-fournisseur/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.facturesFournisseur);
     return response.data;
 };
 
 export const getFacturesImpayees = async () => {
-    const response = await axiosInstanceCompta.get('/factures-fournisseur/impayees/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.facturesFournisseurImpayees);
     return response.data;
 };
 
 export const createFacture = async (data) => {
-    const response = await axiosInstanceCompta.post('/factures-fournisseur/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.facturesFournisseur, data);
     return response.data;
 };
 
 export const comptabiliserFacture = async (id, compteChargeId) => {
     const body = compteChargeId ? { compte_charge_id: compteChargeId } : {};
-    const response = await axiosInstanceCompta.patch(`/factures-fournisseur/${id}/comptabiliser/`, body);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.facturesFournisseurComptabiliser(id), body);
     return response.data;
 };
 
 export const getOrdresPaiement = async () => {
-    const response = await axiosInstanceCompta.get('/ordres-paiement/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ordresPaiement);
     return response.data;
 };
 
 export const createOrdrePaiement = async (data) => {
-    const response = await axiosInstanceCompta.post('/ordres-paiement/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.ordresPaiement, data);
     return response.data;
 };
 
 export const validerOrdrePaiement = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/ordres-paiement/${id}/valider/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementValider(id));
     return response.data;
 };
 
 export const approuverOrdrePaiement = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/ordres-paiement/${id}/approuver/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementApprouver(id));
     return response.data;
 };
 
 export const executerOrdrePaiement = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/ordres-paiement/${id}/executer/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementExecuter(id));
     return response.data;
 };
 
 export const comptabiliserOrdrePaiement = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/ordres-paiement/${id}/comptabiliser/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementComptabiliser(id));
     return response.data;
 };
 
 // ==================== PISTE D'AUDIT ====================
 
 export const getAuditLogs = async () => {
-    const response = await axiosInstanceCompta.get('/audit-log/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.auditLog);
     const data = response.data;
     return Array.isArray(data) ? data : (data.results || []);
 };
@@ -773,7 +774,7 @@ export const getAuditLogs = async () => {
  * Obtenir les statistiques par journal comptable
  */
 export const getJournalStatistiques = async () => {
-    const response = await axiosInstanceCompta.get('/journaux/statistiques/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.journauxStatistiques);
     return response.data;
 };
 
@@ -781,7 +782,7 @@ export const getJournalStatistiques = async () => {
  * Obtenir toutes les prestations de service enregistrées
  */
 export const getPrestationsDeService = async () => {
-    const response = await axiosInstanceCompta.get('/prestations-de-service/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.prestationsDeService);
     return response.data;
 };
 
@@ -789,7 +790,7 @@ export const getPrestationsDeService = async () => {
  * Obtenir les prestations de service spécifiques à un service hospitalier
  */
 export const getPrestationsDeServiceByService = async (serviceId) => {
-    const response = await axiosInstanceCompta.get(`/prestations-de-service/by-service/${serviceId}/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.prestationsDeServiceByServiceParId(serviceId));
     return response.data;
 };
 
@@ -797,7 +798,7 @@ export const getPrestationsDeServiceByService = async (serviceId) => {
  * Obtenir les catégories de sorties (dépenses)
  */
 export const getCategoriesSortie = async () => {
-    const response = await axiosInstanceCompta.get('/categories-sortie/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.categoriesSortie);
     return response.data;
 };
 
@@ -805,7 +806,7 @@ export const getCategoriesSortie = async () => {
  * Obtenir le résultat financier ventilé par service hospitalier
  */
 export const getResultatParService = async () => {
-    const response = await axiosInstanceCompta.get('/etats-financiers/resultat-par-service/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.etatsFinanciersResultatParService);
     return response.data;
 };
 
@@ -815,7 +816,7 @@ export const getResultatParService = async () => {
  * Obtenir la liste de tous les fournisseurs
  */
 export const getFournisseurs = async () => {
-    const response = await axiosInstanceCompta.get('/fournisseurs/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.fournisseurs);
     return response.data;
 };
 
@@ -824,7 +825,7 @@ export const getFournisseurs = async () => {
  * @param {Object} data - { raison_sociale, niu, adresse, telephone, email, actif }
  */
 export const createFournisseur = async (data) => {
-    const response = await axiosInstanceCompta.post('/fournisseurs/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.fournisseurs, data);
     return response.data;
 };
 
@@ -832,7 +833,7 @@ export const createFournisseur = async (data) => {
  * Mettre à jour un fournisseur
  */
 export const updateFournisseur = async (id, data) => {
-    const response = await axiosInstanceCompta.patch(`/fournisseurs/${id}/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.fournisseursParId(id), data);
     return response.data;
 };
 
@@ -840,7 +841,7 @@ export const updateFournisseur = async (id, data) => {
  * Supprimer un fournisseur
  */
 export const deleteFournisseur = async (id) => {
-    const response = await axiosInstanceCompta.delete(`/fournisseurs/${id}/`);
+    const response = await axiosInstanceCompta.delete(ROUTES.comptaFinanciere.fournisseursParId(id));
     return response.data;
 };
 
@@ -848,7 +849,7 @@ export const deleteFournisseur = async (id) => {
  * Obtenir l'historique des commandes d'un fournisseur
  */
 export const getFournisseurHistorique = async (id) => {
-    const response = await axiosInstanceCompta.get(`/fournisseurs/${id}/historique/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.fournisseursHistorique(id));
     return response.data;
 };
 
@@ -858,7 +859,7 @@ export const getFournisseurHistorique = async (id) => {
  * Créer une nouvelle demande d'achat
  */
 export const createDemandeAchat = async (data) => {
-    const response = await axiosInstanceCompta.post('/demandes-achat/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.demandesAchat, data);
     return response.data;
 };
 
@@ -866,12 +867,12 @@ export const createDemandeAchat = async (data) => {
  * Approuver une demande d'achat (Directeur)
  */
 export const approuverDemandeAchat = async (id) => {
-    const response = await axiosInstanceCompta.patch(`/demandes-achat/${id}/approuver/`);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.demandesAchatApprouver(id));
     return response.data;
 };
 
 export const rejeterDemandeAchat = async (id, data = {}) => {
-    const response = await axiosInstanceCompta.patch(`/demandes-achat/${id}/rejeter/`, data);
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.demandesAchatRejeter(id), data);
     return response.data;
 };
 
@@ -881,7 +882,7 @@ export const rejeterDemandeAchat = async (id, data = {}) => {
  * Obtenir les chèques non encaissés
  */
 export const getChequesNonEncaisses = async () => {
-    const response = await axiosInstanceCompta.get('/cheques/non-encaisses/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.chequesNonEncaisses);
     return response.data;
 };
 
@@ -889,7 +890,7 @@ export const getChequesNonEncaisses = async () => {
  * Obtenir les chèques encaissés
  */
 export const getChequesEncaisses = async () => {
-    const response = await axiosInstanceCompta.get('/cheques/encaisses/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.chequesEncaisses);
     return response.data;
 };
 
@@ -897,7 +898,7 @@ export const getChequesEncaisses = async () => {
  * Créer un chèque (lié à une quittance)
  */
 export const createCheque = async (data) => {
-    const response = await axiosInstanceCompta.post('/cheques/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.cheques, data);
     return response.data;
 };
 
@@ -907,7 +908,7 @@ export const createCheque = async (data) => {
  * Obtenir les logs d'audit d'un utilisateur spécifique
  */
 export const getAuditLogParUtilisateur = async (userId) => {
-    const response = await axiosInstanceCompta.get(`/audit-log/par-utilisateur/${userId}/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.auditLogParUtilisateurParId(userId));
     return response.data;
 };
 
@@ -915,7 +916,7 @@ export const getAuditLogParUtilisateur = async (userId) => {
  * Obtenir les budgets d'un service hospitalier spécifique
  */
 export const getBudgetParService = async (serviceId) => {
-    const response = await axiosInstanceCompta.get(`/budgets/par-service/${serviceId}/`);
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.budgetsParServiceParId(serviceId));
     return response.data;
 };
 
@@ -923,7 +924,7 @@ export const getBudgetParService = async (serviceId) => {
  * Obtenir les quittances de la semaine
  */
 export const getQuittancesDeLaSemaine = async () => {
-    const response = await axiosInstanceCompta.get('/quittances/de_la_semaine/');
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesDeLaSemaine);
     return response.data;
 };
 
@@ -931,6 +932,6 @@ export const getQuittancesDeLaSemaine = async () => {
  * Créer une catégorie de sortie
  */
 export const createCategorieSortie = async (data) => {
-    const response = await axiosInstanceCompta.post('/categories-sortie/', data);
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.categoriesSortie, data);
     return response.data;
 };

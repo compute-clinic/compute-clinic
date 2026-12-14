@@ -20,6 +20,7 @@ import {
     getPatientPublicId,
 } from "../../Utils/patientDisplay.js";
 
+import { ROUTES } from '../../constants/apiRoutes';
 export const Receptionist = () => {
     const [isRegModalOpen, setIsRegModalOpen] = useState(false);
     const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
@@ -65,7 +66,7 @@ export const Receptionist = () => {
             if (filterMonth) params[`${prefix}_month`] = filterMonth;
             if (filterDay) params[`${prefix}_day`] = filterDay;
 
-            const response = await axiosInstance.get("/patients/", { params });
+            const response = await axiosInstance.get(ROUTES.medical.patients, { params });
             const data = response.data;
 
             // DRF retourne { count, results } en mode paginé
@@ -111,7 +112,7 @@ export const Receptionist = () => {
         setError(null);
         try {
             const params = { page: 1, page_size: pageSize, ordering: 'nom,prenom' };
-            const response = await axiosInstance.get('/patients/', { params });
+            const response = await axiosInstance.get(ROUTES.medical.patients, { params });
             const data = response.data;
             let list = Array.isArray(data?.results) ? data.results : (Array.isArray(data) ? data : []);
             const count = data?.count ?? list.length;

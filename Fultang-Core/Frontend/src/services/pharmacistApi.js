@@ -1,5 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
 
+import { ROUTES } from '../constants/apiRoutes';
 /**
  * API service pour le Pharmacien (Consultations, Prescriptions, Hospitalisations)
  */
@@ -8,7 +9,7 @@ import axiosInstance from '../Utils/axiosInstance';
 export const getPrescriptions = async (filters = {}) => {
     try {
         const params = new URLSearchParams(filters).toString();
-        const url = params ? `/prescriptions/?${params}` : `/prescriptions/`;
+        const url = params ? `${ROUTES.medical.prescriptions}?${params}` : ROUTES.medical.prescriptions;
         const response = await axiosInstance.get(url);
         return response.data;
     } catch (error) {
@@ -19,7 +20,7 @@ export const getPrescriptions = async (filters = {}) => {
 
 export const updatePrescriptionState = async (prescriptionId, statut) => {
     try {
-        const response = await axiosInstance.patch(`/prescriptions/${prescriptionId}/`, { statut });
+        const response = await axiosInstance.patch(ROUTES.medical.prescriptionsParId(prescriptionId), { statut });
         return response.data;
     } catch (error) {
         console.error('Error updating prescription state:', error);
@@ -33,7 +34,7 @@ export const updatePrescriptionState = async (prescriptionId, statut) => {
  */
 export const validerPrescription = async (prescriptionId) => {
     try {
-        const response = await axiosInstance.patch(`/prescriptions/${prescriptionId}/`, { statut: 'VALIDEE' });
+        const response = await axiosInstance.patch(ROUTES.medical.prescriptionsParId(prescriptionId), { statut: 'VALIDEE' });
         return response.data;
     } catch (error) {
         console.error('Error validating prescription:', error);
@@ -48,7 +49,7 @@ export const validerPrescription = async (prescriptionId) => {
 export const delivrerMedicament = async (prescriptionId, quantite_delivree) => {
     try {
         const payload = { quantite_delivree: quantite_delivree ?? 1 };
-        const response = await axiosInstance.post(`/prescriptions/${prescriptionId}/delivrer/`, payload);
+        const response = await axiosInstance.post(ROUTES.medical.prescriptionsDelivrer(prescriptionId), payload);
         return response.data;
     } catch (error) {
         console.error('Error delivering medicament:', error);
@@ -61,7 +62,7 @@ export const delivrerMedicament = async (prescriptionId, quantite_delivree) => {
  */
 export const getPatientAllergies = async (patientId) => {
     try {
-        const response = await axiosInstance.get(`/patients/${patientId}/allergies/`);
+        const response = await axiosInstance.get(ROUTES.medical.patientsAllergies(patientId));
         return response.data;
     } catch (error) {
         // Les allergies peuvent ne pas être disponibles — retourner tableau vide
@@ -76,7 +77,7 @@ export const getPatientAllergies = async (patientId) => {
  */
 export const checkMedicamentEnStock = async (nomMedicament) => {
     try {
-        const response = await axiosInstance.get(`/medicaments/?search=${encodeURIComponent(nomMedicament)}`);
+        const response = await axiosInstance.get(`${ROUTES.medical.medicaments}?search=${encodeURIComponent(nomMedicament)}`);
         const results = response.data?.results ?? response.data ?? [];
         return Array.isArray(results) && results.length > 0;
     } catch (error) {
@@ -88,7 +89,7 @@ export const checkMedicamentEnStock = async (nomMedicament) => {
 // Hospitalisations (Sorties)
 export const getHospitalisations = async (statut = '') => {
     try {
-        const url = statut ? `/hospitalisations/?statut=${statut}` : `/hospitalisations/`;
+        const url = statut ? `${ROUTES.medical.hospitalisations}?statut=${statut}` : ROUTES.medical.hospitalisations;
         const response = await axiosInstance.get(url);
         return response.data;
     } catch (error) {
@@ -100,7 +101,7 @@ export const getHospitalisations = async (statut = '') => {
 // Consultations / Patient Dossier
 export const getPatientConsultations = async (patientId) => {
     try {
-        const response = await axiosInstance.get(`/consultations/?patient=${patientId}`);
+        const response = await axiosInstance.get(`${ROUTES.medical.consultations}?patient=${patientId}`);
         return response.data;
     } catch (error) {
         console.error('Error fetching patient consultations:', error);
@@ -111,7 +112,7 @@ export const getPatientConsultations = async (patientId) => {
 // Dossier Clinique Patient
 export const getPatientData = async (patientId) => {
     try {
-        const patientRes = await axiosInstance.get(`/patients/${patientId}/`);
+        const patientRes = await axiosInstance.get(ROUTES.medical.patientsParId(patientId));
         return patientRes.data;
     } catch (error) {
         console.error('Error fetching patient data:', error);
@@ -121,7 +122,7 @@ export const getPatientData = async (patientId) => {
 
 export const getAllPatients = async () => {
     try {
-        const response = await axiosInstance.get('/patients/');
+        const response = await axiosInstance.get(ROUTES.medical.patients);
         return response.data;
     } catch (error) {
         console.error('Error fetching patients:', error);

@@ -50,7 +50,6 @@ export function getCurrentTenantIdentifier() {
     return identifier && !identifier.includes('.') ? identifier : null;
 }
 
-export const PERSONNEL_MEDECINS_URL = () => `${getGatewayBaseUrl()}/personnel/medecins/`;
 
 /**
  * Résout `logo_display_url` (tel que renvoyé par tenant-service,
@@ -65,4 +64,3 @@ export function resolveTenantLogoUrl(logoDisplayUrl) {
     if (!logoDisplayUrl) return '';
     return logoDisplayUrl.startsWith('http') ? logoDisplayUrl : `${getGatewayBaseUrl()}${logoDisplayUrl}`;
 }
-export const PERSONNEL_MEDECINS_GENERALISTES_URL = () => `${getGatewayBaseUrl()}/personnel/medecins-generalistes/`;

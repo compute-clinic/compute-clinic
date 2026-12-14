@@ -12,12 +12,14 @@ import { getToken, getRefreshToken } from './authToken';
 import { getGatewayBaseUrl } from './gatewayUrls';
 import { dispatchFultangErrorEvent } from './fultangErrorEvents';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
+import { PREFIXES } from '../constants/apiRoutes';
 // getGatewayBaseUrl() cible le hostname courant (résolution de tenant par
 // sous-domaine) — voir axiosInstance.js / Utils/gatewayUrls.js pour le détail.
 const GATEWAY_URL = getGatewayBaseUrl();
 
 const axiosInstanceCompta = axios.create({
-    baseURL: `${GATEWAY_URL}/compta-financiere`,
+    baseURL: `${GATEWAY_URL}${PREFIXES.comptaFinanciere}`,
     headers: {
         'Content-Type': 'application/json'
     }
@@ -85,7 +87,7 @@ axiosInstanceCompta.interceptors.response.use(
                 isRefreshing = true;
 
                 try {
-                    const { data } = await axios.post(`${GATEWAY_URL}/auth/refresh`, {
+                    const { data } = await axios.post(urlPasserelle('auth', ROUTES.auth.refresh), {
                         refresh_token: refreshToken,
                     });
                     const newToken = data.access_token;

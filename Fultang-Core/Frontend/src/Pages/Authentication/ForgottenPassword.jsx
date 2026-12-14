@@ -5,9 +5,9 @@ import { Link } from 'react-router-dom';
 import axiosInstance from "../../Utils/axiosInstance.js";
 import loginBackground from "../../assets/logIn.png";
 import axios from "axios";
-import { getGatewayBaseUrl } from "../../Utils/gatewayUrls";
 import { APP_NAME } from "../../constants/branding.js";
 
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function ForgottenPassword() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -40,9 +40,8 @@ export function ForgottenPassword() {
             // tenant par sous-domaine) — un env var statique enverrait cet
             // appel vers un hostname fixe au lieu du tenant réellement
             // ouvert dans le navigateur.
-            const gatewayURL = getGatewayBaseUrl();
             const response = await axios.post(
-                `${gatewayURL}/personnel/personnel/reset-password/`,
+                urlPasserelle('personnel', ROUTES.personnel.personnelResetPassword),
                 {
                     email: email,
                     password: password,

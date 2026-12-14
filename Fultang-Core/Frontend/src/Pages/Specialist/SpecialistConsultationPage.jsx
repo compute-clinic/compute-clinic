@@ -13,6 +13,7 @@ import axiosInstance from "../../Utils/axiosInstance.js";
 import { useAuthentication } from "../../Utils/Provider.jsx";
 import { getSpecialtyFields } from "../../constants/specialtyConsultationFields.js";
 
+import { ROUTES } from '../../constants/apiRoutes';
 export const SpecialistConsultationPage = () => {
     const [searchParams] = useSearchParams();
     const patientId = searchParams.get('patient');
@@ -203,7 +204,7 @@ export const SpecialistConsultationPage = () => {
                 await doctorApi.updateVisiteStatus(visiteId, 'TERMINE');
                 // Chercher et mettre à jour le RDV correspondant
                 try {
-                    const rdvResponse = await axiosInstance.get('/patient/rendez-vous/', {
+                    const rdvResponse = await axiosInstance.get(ROUTES.medical.patientRendezVous, {
                         params: { patient: patientId }
                     });
                     const rdvs = rdvResponse.data.results || rdvResponse.data;
@@ -212,7 +213,7 @@ export const SpecialistConsultationPage = () => {
                         r.patient === patientId
                     );
                     if (matchingRdv) {
-                        await axiosInstance.patch(`/patient/rendez-vous/${matchingRdv.id}/`, { statut: 'TERMINE' });
+                        await axiosInstance.patch(ROUTES.medical.patientRendezVousParId(matchingRdv.id), { statut: 'TERMINE' });
                     }
                 } catch (e) {
                     console.warn("RDV non mis à jour:", e);

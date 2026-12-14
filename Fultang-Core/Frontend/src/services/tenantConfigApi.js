@@ -1,6 +1,6 @@
 import axiosInstance from '../Utils/axiosInstance';
-import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
 
+import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 /**
  * Configuration de tenant consultable en libre-service par un utilisateur
  * hospitalier authentifié (pas uniquement le Platform Admin) — Cycle de
@@ -17,7 +17,7 @@ import { getGatewayBaseUrl } from '../Utils/gatewayUrls';
  * @returns {Promise<Array>} [{code, name, display_order, enabled}, ...]
  */
 export const getMyFunctionalServices = async () => {
-    const response = await axiosInstance.get(`${getGatewayBaseUrl()}/tenants/tenants/functional-services/mine/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsFunctionalServicesMine));
     return response.data;
 };
 
@@ -29,7 +29,7 @@ export const getMyFunctionalServices = async () => {
  * @returns {Promise<{name: string, logo_display_url: string, ...}>}
  */
 export const getMyTenant = async () => {
-    const response = await axiosInstance.get(`${getGatewayBaseUrl()}/tenants/tenants/mine/`);
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsMine));
     return response.data;
 };
 
@@ -46,7 +46,7 @@ export const getMyTenant = async () => {
  * @returns {Promise<{name: string, identifier: string, logo_display_url: string}>}
  */
 export const getPublicTenantInfo = async (identifier) => {
-    const response = await axiosInstance.get(`${getGatewayBaseUrl()}/tenants/tenants/public-info/`, {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsPublicInfo), {
         params: { identifier },
     });
     return response.data;

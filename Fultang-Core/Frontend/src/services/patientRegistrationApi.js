@@ -22,6 +22,7 @@ import axiosInstance from '../Utils/axiosInstance';
 import { getPatientDossier } from './medicalDossierApi';
 import { resolveProfessionValue, splitProfessionForForm } from '../constants/patientProfessions.js';
 
+import { ROUTES } from '../constants/apiRoutes';
 export const mapSexeToApi = (sexe) => {
     if (sexe === 'MASCULIN' || sexe === 'M') return 'M';
     if (sexe === 'FEMININ' || sexe === 'F') return 'F';
@@ -163,7 +164,7 @@ const postOptional = async (label, fn) => {
 
 export const createPatientWithDetails = async (formData, mode = 'identite') => {
     const payload = buildPatientCreatePayload(formData, mode);
-    const patientRes = await axiosInstance.post('/patients/', payload);
+    const patientRes = await axiosInstance.post(ROUTES.medical.patients, payload);
     const patientId = patientRes.data.id;
 
     const parallelTasks = [];
@@ -171,8 +172,8 @@ export const createPatientWithDetails = async (formData, mode = 'identite') => {
     if (mode !== 'code' && formData.pays?.trim() && formData.ville?.trim() && formData.quartier?.trim()) {
         parallelTasks.push(
             postOptional('Adresse', async () => {
-                const adresseRes = await axiosInstance.post('/adresses/', buildAdressePayload(formData));
-                await axiosInstance.patch(`/patients/${patientId}/`, { adresse: adresseRes.data.id });
+                const adresseRes = await axiosInstance.post(ROUTES.medical.adresses, buildAdressePayload(formData));
+                await axiosInstance.patch(ROUTES.medical.patientsParId(patientId), { adresse: adresseRes.data.id });
             }),
         );
     }
@@ -180,7 +181,7 @@ export const createPatientWithDetails = async (formData, mode = 'identite') => {
     if (formData.contact?.trim()) {
         parallelTasks.push(
             postOptional('Contact patient', () =>
-                axiosInstance.post('/contacts/', {
+                axiosInstance.post(ROUTES.medical.contacts, {
                     type: 'TELEPHONE',
                     numero: formData.contact.trim(),
                     patient: patientId,
@@ -193,11 +194,11 @@ export const createPatientWithDetails = async (formData, mode = 'identite') => {
 
     if (formData.nom_proche?.trim()) {
         await postOptional('Personne à prévenir', async () => {
-            const papRes = await axiosInstance.post('/personnes-a-prevenir/', {
+            const papRes = await axiosInstance.post(ROUTES.medical.personnesAPrevenir, {
                 nom: formData.nom_proche.trim(),
                 prenom: formData.prenom_proche?.trim() || '',
             });
-            await axiosInstance.post('/liens-parente/', {
+            await axiosInstance.post(ROUTES.medical.liensParente, {
                 patient: patientId,
                 personne_a_prevenir: papRes.data.id,
                 relation: ['PERE', 'MERE', 'FRERE_SOEUR', 'CONJOINT', 'AMI', 'AUTRE'].includes(formData.lien_parente)
@@ -205,7 +206,7 @@ export const createPatientWithDetails = async (formData, mode = 'identite') => {
                     : 'AUTRE',
             });
             if (formData.contact_proche?.trim()) {
-                await axiosInstance.post('/contacts/', {
+                await axiosInstance.post(ROUTES.medical.contacts, {
                     type: 'TELEPHONE',
                     numero: formData.contact_proche.trim(),
                     personne_a_prevenir: papRes.data.id,
@@ -252,7 +253,7 @@ export const updatePatientWithDetails = async (patientId, formData, existingDoss
     if (professionResolved && professionResolved !== 'Non renseigné') {
         payload.dossier_incomplet = false;
     }
-    await axiosInstance.patch(`/patients/${patientId}/`, payload);
+    await axiosInstance.patch(ROUTES.medical.patientsParId(patientId), payload);
 
     const adresseObj = existingDossier.adresse;
     const adresseId = typeof adresseObj === 'object' ? adresseObj?.id : adresseObj;
@@ -260,23 +261,23 @@ export const updatePatientWithDetails = async (patientId, formData, existingDoss
     if (formData.ville || formData.pays) {
         const adressePayload = buildAdressePayload(formData);
         if (adresseId) {
-            await axiosInstance.patch(`/adresses/${adresseId}/`, adressePayload);
+            await axiosInstance.patch(ROUTES.medical.adressesParId(adresseId), adressePayload);
         } else {
-            const adresseRes = await axiosInstance.post('/adresses/', adressePayload);
-            await axiosInstance.patch(`/patients/${patientId}/`, { adresse: adresseRes.data.id });
+            const adresseRes = await axiosInstance.post(ROUTES.medical.adresses, adressePayload);
+            await axiosInstance.patch(ROUTES.medical.patientsParId(patientId), { adresse: adresseRes.data.id });
         }
     }
 
     const mainContact = existingDossier.contacts?.[0];
     if (formData.contact?.trim()) {
         if (mainContact?.id) {
-            await axiosInstance.patch(`/contacts/${mainContact.id}/`, {
+            await axiosInstance.patch(ROUTES.medical.contactsParId(mainContact.id), {
                 type: mainContact.type || 'TELEPHONE',
                 numero: formData.contact.trim(),
                 patient: patientId,
             });
         } else {
-            await axiosInstance.post('/contacts/', {
+            await axiosInstance.post(ROUTES.medical.contacts, {
                 type: 'TELEPHONE',
                 numero: formData.contact.trim(),
                 patient: patientId,
@@ -293,29 +294,29 @@ export const updatePatientWithDetails = async (patientId, formData, existingDoss
         let papId = pap?.id;
         if (papId) {
             // Mettre à jour nom/prénom de la PAP
-            await axiosInstance.patch(`/personnes-a-prevenir/${papId}/`, {
+            await axiosInstance.patch(ROUTES.medical.personnesAPrevenirParId(papId), {
                 nom: emergencyName.trim(),
                 prenom: formData.prenom_proche?.trim() ?? pap?.prenom ?? '',
             });
             // Mettre à jour la relation dans LienParente
-            const lienRes = await axiosInstance.get(`/liens-parente/?patient=${patientId}&personne_a_prevenir=${papId}`);
+            const lienRes = await axiosInstance.get(`${ROUTES.medical.liensParente}?patient=${patientId}&personne_a_prevenir=${papId}`);
             const lienList = lienRes.data?.results || lienRes.data || [];
             if (lienList.length > 0) {
-                await axiosInstance.patch(`/liens-parente/${lienList[0].id}/`, { relation: newRelation });
+                await axiosInstance.patch(ROUTES.medical.liensParenteParId(lienList[0].id), { relation: newRelation });
             } else {
-                await axiosInstance.post('/liens-parente/', {
+                await axiosInstance.post(ROUTES.medical.liensParente, {
                     patient: patientId,
                     personne_a_prevenir: papId,
                     relation: newRelation,
                 });
             }
         } else {
-            const papRes = await axiosInstance.post('/personnes-a-prevenir/', {
+            const papRes = await axiosInstance.post(ROUTES.medical.personnesAPrevenir, {
                 nom: emergencyName.trim(),
                 prenom: formData.prenom_proche?.trim() || '',
             });
             papId = papRes.data.id;
-            await axiosInstance.post('/liens-parente/', {
+            await axiosInstance.post(ROUTES.medical.liensParente, {
                 patient: patientId,
                 personne_a_prevenir: papId,
                 relation: newRelation,
@@ -325,13 +326,13 @@ export const updatePatientWithDetails = async (patientId, formData, existingDoss
         if (formData.contact_proche?.trim()) {
             const papContact = pap?.contacts?.[0];
             if (papContact?.id) {
-                await axiosInstance.patch(`/contacts/${papContact.id}/`, {
+                await axiosInstance.patch(ROUTES.medical.contactsParId(papContact.id), {
                     type: papContact.type || 'TELEPHONE',
                     numero: formData.contact_proche.trim(),
                     personne_a_prevenir: papId,
                 });
             } else {
-                await axiosInstance.post('/contacts/', {
+                await axiosInstance.post(ROUTES.medical.contacts, {
                     type: 'TELEPHONE',
                     numero: formData.contact_proche.trim(),
                     personne_a_prevenir: papId,

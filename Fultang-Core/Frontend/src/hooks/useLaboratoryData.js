@@ -8,6 +8,7 @@ import {
   validerResultat as apiValiderResultat
 } from '../services/laboratoryApi';
 
+import { ROUTES } from '../constants/apiRoutes';
 // ─── Cache patient en mémoire ────────────────────────────────────────────────
 const patientCache = new Map();
 
@@ -15,7 +16,7 @@ const fetchPatientById = async (patientId) => {
   if (!patientId) return null;
   if (patientCache.has(patientId)) return patientCache.get(patientId);
   try {
-    const r = await axiosInstance.get(`/patients/${patientId}/`);
+    const r = await axiosInstance.get(ROUTES.medical.patientsParId(patientId));
     const p = r.data;
     const enriched = {
       id: p.id,
@@ -41,12 +42,12 @@ const resolvePatientId = async (exam) => {
   // Cas 2 : via la consultation
   if (exam.consultation) {
     try {
-      const r = await axiosInstance.get(`/consultations/${exam.consultation}/`);
+      const r = await axiosInstance.get(ROUTES.medical.consultationsParId(exam.consultation));
       const patientId = r.data.patient;
       if (patientId) return patientId;
       // Cas 3 : via la visite
       if (r.data.visite) {
-        const v = await axiosInstance.get(`/visites/${r.data.visite}/`);
+        const v = await axiosInstance.get(ROUTES.medical.visitesParId(r.data.visite));
         return v.data.patient || null;
       }
     } catch { /* ignore */ }

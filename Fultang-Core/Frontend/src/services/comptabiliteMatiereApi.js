@@ -5,6 +5,7 @@
 import axios from "axios";
 import { getGatewayBaseUrl } from "../Utils/gatewayUrls";
 
+import { ROUTES, PREFIXES } from '../constants/apiRoutes';
 // getGatewayBaseUrl() cible le hostname courant (résolution de tenant par
 // sous-domaine) — une URL statique enverrait ces appels vers un hostname
 // fixe au lieu du tenant réellement ouvert dans le navigateur.
@@ -12,7 +13,7 @@ const GATEWAY_URL = getGatewayBaseUrl();
 
 // Instance Axios pour la comptabilité matière
 const apiClient = axios.create({
-    baseURL: `${GATEWAY_URL}/compta-matiere`,
+    baseURL: `${GATEWAY_URL}${PREFIXES.comptaMatiere}`,
     headers: {
         'Content-Type': 'application/json',
     }
@@ -66,26 +67,26 @@ async function fetchAllPages(endpoint) {
 export const materielMedicalApi = {
     getAll: async () => {
         // Charger toutes les pages
-        return await fetchAllPages("/materiels-medicaux/");
+        return await fetchAllPages(ROUTES.comptaMatiere.materielsMedicaux);
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/materiels-medicaux/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.materielsMedicauxParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/materiels-medicaux/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsMedicaux, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/materiels-medicaux/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.materielsMedicauxParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/materiels-medicaux/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.materielsMedicauxParId(id), data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/materiels-medicaux/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.materielsMedicauxParId(id));
         return response.data;
     }
 };
@@ -97,27 +98,27 @@ export const materielMedicalApi = {
 // ============================================
 export const materielDurableApi = {
     getAll: async () => {
-        const response = await apiClient.get("/materiels-durables/");
+        const response = await apiClient.get(ROUTES.comptaMatiere.materielsDurables);
         return response.data;
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/materiels-durables/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.materielsDurablesParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/materiels-durables/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsDurables, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/materiels-durables/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.materielsDurablesParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/materiels-durables/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.materielsDurablesParId(id), data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/materiels-durables/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.materielsDurablesParId(id));
         return response.data;
     }
 };
@@ -129,30 +130,30 @@ export const materielDurableApi = {
 // ============================================
 export const archiveInventaireApi = {
     getAll: async () => {
-        return await fetchAllPages("/archives-inventaire/");
+        return await fetchAllPages(ROUTES.comptaMatiere.archivesInventaire);
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/archives-inventaire/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.archivesInventaireParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/archives-inventaire/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaire, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/archives-inventaire/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.archivesInventaireParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/archives-inventaire/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.archivesInventaireParId(id), data);
         return response.data;
     },
     terminer: async (id) => {
-        const response = await apiClient.post(`/archives-inventaire/${id}/terminer/`);
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireTerminer(id));
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/archives-inventaire/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.archivesInventaireParId(id));
         return response.data;
     }
 };
@@ -164,30 +165,30 @@ export const archiveInventaireApi = {
 // ============================================
 export const ligneArchiveApi = {
     getAll: async () => {
-        return await fetchAllPages("/lignes-archive/");
+        return await fetchAllPages(ROUTES.comptaMatiere.lignesArchive);
     },
     getByArchive: async (archiveId) => {
-        const response = await apiClient.get(`/lignes-archive/?archive=${archiveId}`);
+        const response = await apiClient.get(`${ROUTES.comptaMatiere.lignesArchive}?archive=${archiveId}`);
         return response.data;
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/lignes-archive/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.lignesArchiveParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/lignes-archive/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.lignesArchive, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/lignes-archive/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.lignesArchiveParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/lignes-archive/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.lignesArchiveParId(id), data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/lignes-archive/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.lignesArchiveParId(id));
         return response.data;
     }
 };
@@ -199,22 +200,22 @@ export const ligneArchiveApi = {
 // ============================================
 export const sortieApi = {
     getAll: async () => {
-        return await fetchAllPages("/sorties/");
+        return await fetchAllPages(ROUTES.comptaMatiere.sorties);
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/sorties/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.sortiesParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/sorties/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.sorties, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/sorties/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.sortiesParId(id), data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/sorties/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.sortiesParId(id));
         return response.data;
     }
 };
@@ -226,18 +227,18 @@ export const sortieApi = {
 // ============================================
 export const ligneSortieApi = {
     getAll: async () => {
-        return await fetchAllPages("/lignes-sortie/");
+        return await fetchAllPages(ROUTES.comptaMatiere.lignesSortie);
     },
     getBySortie: async (sortieId) => {
-        const response = await apiClient.get(`/lignes-sortie/?sortie=${sortieId}`);
+        const response = await apiClient.get(`${ROUTES.comptaMatiere.lignesSortie}?sortie=${sortieId}`);
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/lignes-sortie/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.lignesSortie, data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/lignes-sortie/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.lignesSortieParId(id));
         return response.data;
     }
 };
@@ -249,23 +250,23 @@ export const ligneSortieApi = {
 // ============================================
 export const rapportApi = {
     getAll: async () => {
-        return await fetchAllPages("/rapports/");
+        return await fetchAllPages(ROUTES.comptaMatiere.rapports);
     },
     // Récupérer les rapports envoyés par un utilisateur
     getSentBy: async (userId) => {
-        const response = await apiClient.get(`/rapports/sent/`, { params: { user_id: userId } });
+        const response = await apiClient.get(ROUTES.comptaMatiere.rapportsSent, { params: { user_id: userId } });
         return response.data;
     },
     // Récupérer les rapports reçus par un utilisateur
     getReceivedBy: async (userId) => {
-        const response = await apiClient.get(`/rapports/received/`, { params: { user_id: userId } });
+        const response = await apiClient.get(ROUTES.comptaMatiere.rapportsReceived, { params: { user_id: userId } });
         return response.data;
     },
     // Récupérer tous les rapports d'un utilisateur (envoyés + reçus)
     getByUser: async (userId) => {
         const [sentRes, receivedRes] = await Promise.all([
-            apiClient.get(`/rapports/sent/`, { params: { user_id: userId } }),
-            apiClient.get(`/rapports/received/`, { params: { user_id: userId } }),
+            apiClient.get(ROUTES.comptaMatiere.rapportsSent, { params: { user_id: userId } }),
+            apiClient.get(ROUTES.comptaMatiere.rapportsReceived, { params: { user_id: userId } }),
         ]);
         const sent = sentRes.data;
         const received = receivedRes.data;
@@ -275,27 +276,27 @@ export const rapportApi = {
         };
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/rapports/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.rapportsParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/rapports/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.rapports, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/rapports/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.rapportsParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/rapports/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.rapportsParId(id), data);
         return response.data;
     },
     marquerLu: async (id) => {
-        const response = await apiClient.post(`/rapports/${id}/mark-read/`);
+        const response = await apiClient.post(ROUTES.comptaMatiere.rapportsMarkRead(id));
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/rapports/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.rapportsParId(id));
         return response.data;
     }
 };
@@ -306,41 +307,41 @@ export function getPersonnelId() {
 
 export const besoinApi = {
     getAll: async () => {
-        return await fetchAllPages("/besoins/");
+        return await fetchAllPages(ROUTES.comptaMatiere.besoins);
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/besoins/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.besoinsParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/besoins/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.besoins, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/besoins/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.besoinsParId(id), data);
         return response.data;
     },
     patch: async (id, data) => {
-        const response = await apiClient.patch(`/besoins/${id}/`, data);
+        const response = await apiClient.patch(ROUTES.comptaMatiere.besoinsParId(id), data);
         return response.data;
     },
     valider: async (id, data = {}) => {
-        const response = await apiClient.patch(`/besoins/${id}/`, { ...data, statut: "EN_COURS" });
+        const response = await apiClient.patch(ROUTES.comptaMatiere.besoinsParId(id), { ...data, statut: "EN_COURS" });
         return response.data;
     },
     rejeter: async (id, commentaire) => {
-        const response = await apiClient.patch(`/besoins/${id}/`, {
+        const response = await apiClient.patch(ROUTES.comptaMatiere.besoinsParId(id), {
             statut: "REJETE",
             commentaire_directeur: commentaire
         });
         return response.data;
     },
     traiter: async (id, data = {}) => {
-        const response = await apiClient.patch(`/besoins/${id}/`, { ...data, statut: "TRAITE" });
+        const response = await apiClient.patch(ROUTES.comptaMatiere.besoinsParId(id), { ...data, statut: "TRAITE" });
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/besoins/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.besoinsParId(id));
         return response.data;
     }
 };
@@ -350,19 +351,19 @@ export const besoinApi = {
 // ============================================
 export const ligneBesoinApi = {
     getAll: async () => {
-        const response = await apiClient.get("/lignes-besoin/");
+        const response = await apiClient.get(ROUTES.comptaMatiere.lignesBesoin);
         return response.data;
     },
     getByBesoin: async (besoinId) => {
-        const response = await apiClient.get(`/lignes-besoin/?besoin=${besoinId}`);
+        const response = await apiClient.get(`${ROUTES.comptaMatiere.lignesBesoin}?besoin=${besoinId}`);
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/lignes-besoin/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.lignesBesoin, data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/lignes-besoin/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.lignesBesoinParId(id));
         return response.data;
     }
 };
@@ -372,22 +373,22 @@ export const ligneBesoinApi = {
 // ============================================
 export const livraisonApi = {
     getAll: async () => {
-        return await fetchAllPages("/livraisons/");
+        return await fetchAllPages(ROUTES.comptaMatiere.livraisons);
     },
     getById: async (id) => {
-        const response = await apiClient.get(`/livraisons/${id}/`);
+        const response = await apiClient.get(ROUTES.comptaMatiere.livraisonsParId(id));
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/livraisons/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.livraisons, data);
         return response.data;
     },
     update: async (id, data) => {
-        const response = await apiClient.put(`/livraisons/${id}/`, data);
+        const response = await apiClient.put(ROUTES.comptaMatiere.livraisonsParId(id), data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/livraisons/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.livraisonsParId(id));
         return response.data;
     }
 };
@@ -397,18 +398,18 @@ export const livraisonApi = {
 // ============================================
 export const ligneLivraisonApi = {
     getAll: async () => {
-        return await fetchAllPages("/lignes-livraison/");
+        return await fetchAllPages(ROUTES.comptaMatiere.lignesLivraison);
     },
     getByLivraison: async (livraisonId) => {
-        const response = await apiClient.get(`/lignes-livraison/?livraison=${livraisonId}`);
+        const response = await apiClient.get(`${ROUTES.comptaMatiere.lignesLivraison}?livraison=${livraisonId}`);
         return response.data;
     },
     create: async (data) => {
-        const response = await apiClient.post("/lignes-livraison/", data);
+        const response = await apiClient.post(ROUTES.comptaMatiere.lignesLivraison, data);
         return response.data;
     },
     delete: async (id) => {
-        const response = await apiClient.delete(`/lignes-livraison/${id}/`);
+        const response = await apiClient.delete(ROUTES.comptaMatiere.lignesLivraisonParId(id));
         return response.data;
     }
 };
@@ -453,7 +454,7 @@ export async function getPharmacistDashboardStats() {
 
 // Client personnel (service Personnel via gateway, pas compta matière)
 const personnelClient = axios.create({
-    baseURL: `${GATEWAY_URL}/personnel/personnel`,
+    baseURL: `${GATEWAY_URL}${PREFIXES.personnel}`,
     headers: { 'Content-Type': 'application/json' },
 });
 
@@ -473,11 +474,11 @@ personnelClient.interceptors.request.use(
 // ============================================
 export const personnelApi = {
     getAll: async () => {
-        const response = await personnelClient.get("/", { params: { page_size: 1000 } });
+        const response = await personnelClient.get(ROUTES.personnel.personnel, { params: { page_size: 1000 } });
         return response.data.results || response.data;
     },
     getById: async (id) => {
-        const response = await personnelClient.get(`/${id}/`);
+        const response = await personnelClient.get(ROUTES.personnel.personnelParId(id));
         return response.data;
     }
 };

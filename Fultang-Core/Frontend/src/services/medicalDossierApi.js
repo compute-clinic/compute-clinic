@@ -3,13 +3,14 @@
  */
 import axiosInstance from '../Utils/axiosInstance';
 
+import { ROUTES } from '../constants/apiRoutes';
 export const getPatientDossier = async (patientId) => {
-    const response = await axiosInstance.get(`/patients/${patientId}/dossier/`);
+    const response = await axiosInstance.get(ROUTES.medical.patientsDossier(patientId));
     return response.data;
 };
 
 const findCliniqueForPatient = async (patientId) => {
-    const response = await axiosInstance.get('/patient/clinique/');
+    const response = await axiosInstance.get(ROUTES.medical.patientClinique);
     const list = response.data.results || response.data;
     const pid = String(patientId);
     return list.find((c) => String(c.patient) === pid) || null;
@@ -61,16 +62,16 @@ export const upsertDonneesCliniques = async (patientId, raw) => {
 
     if (existing) {
         if (!hasClinicalData) return existing;
-        const response = await axiosInstance.patch(`/patient/clinique/${existing.id}/`, fields);
+        const response = await axiosInstance.patch(ROUTES.medical.patientCliniqueParId(existing.id), fields);
         return response.data;
     }
     if (!hasClinicalData) return null;
-    const response = await axiosInstance.post('/patient/clinique/', payload);
+    const response = await axiosInstance.post(ROUTES.medical.patientClinique, payload);
     return response.data;
 };
 
 const findAllergieForPatient = async (patientId) => {
-    const response = await axiosInstance.get('/patient/allergies/');
+    const response = await axiosInstance.get(ROUTES.medical.patientAllergies);
     const list = response.data.results || response.data;
     const pid = String(patientId);
     return list.find((a) => String(a.patient) === pid) || null;
@@ -80,7 +81,7 @@ export const upsertAllergie = async (patientId, declencheur, manifestation, aDes
     const existing = await findAllergieForPatient(patientId);
     if (!aDesAllergies) {
         if (existing?.id) {
-            await axiosInstance.delete(`/patient/allergies/${existing.id}/`);
+            await axiosInstance.delete(ROUTES.medical.patientAllergiesParId(existing.id));
         }
         return null;
     }
@@ -93,10 +94,10 @@ export const upsertAllergie = async (patientId, declencheur, manifestation, aDes
         manifestation: manifestation.trim(),
     };
     if (existing) {
-        const response = await axiosInstance.put(`/patient/allergies/${existing.id}/`, payload);
+        const response = await axiosInstance.put(ROUTES.medical.patientAllergiesParId(existing.id), payload);
         return response.data;
     }
-    const response = await axiosInstance.post('/patient/allergies/', payload);
+    const response = await axiosInstance.post(ROUTES.medical.patientAllergies, payload);
     return response.data;
 };
 
@@ -113,12 +114,12 @@ export const createAntecedent = async (patientId, { type = 'MEDICAL', nom, date,
     } else if (type !== 'FAMILIAL') {
         payload.date = new Date().toISOString().slice(0, 10);
     }
-    const response = await axiosInstance.post('/patient/antecedents/', payload);
+    const response = await axiosInstance.post(ROUTES.medical.patientAntecedents, payload);
     return response.data;
 };
 
 export const updateAntecedent = async (antecedentId, data) => {
-    const response = await axiosInstance.patch(`/patient/antecedents/${antecedentId}/`, data);
+    const response = await axiosInstance.patch(ROUTES.medical.patientAntecedentsParId(antecedentId), data);
     return response.data;
 };
 

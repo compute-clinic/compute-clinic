@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import axiosInstance from "../../Utils/axiosInstance.js";
 
 
+import { ROUTES } from '../../constants/apiRoutes';
 export function EditDrugInfosModal ({ isOpen, onClose, setCanOpenSuccessModal, setSuccessMessage, setIsLoading, drugData }) {
     EditDrugInfosModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -70,7 +71,7 @@ export function EditDrugInfosModal ({ isOpen, onClose, setCanOpenSuccessModal, s
             }, {});
 
             try {
-                const response = await axiosInstance.patch(`/medicament/${drugData.id}/`, updatedData);
+                const response = await axiosInstance.patch(ROUTES.medical.medicamentParId(drugData.id), updatedData);
                 if (response.status === 200) {
                     setIsLoading(false);
                     setSuccessMessage(`${drugData.name} 's information has been updated successfully!`);
