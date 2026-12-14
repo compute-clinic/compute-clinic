@@ -211,3 +211,13 @@ J'ai corrigé la liste des impayés, qui rechargeait tout le suivi médical pour
 - **Modifiés** :
   - `backend/fultang-compta-financiere/apps/caisse/` : `models/quittance.py`, `models/caisse_journaliere.py`, `serializers/__init__.py`, `views/__init__.py`
   - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `relais.py`, `routes.py`
+
+## 11. Transactions de la comptabilité financière
+
+J'ai corrigé les transactions ouvertes sur la mauvaise base : la création d'une quittance, d'un bon de commande ou d'un ordre de paiement tombait en erreur 500 dès qu'un établissement avait sa propre connexion, et le message de paiement n'était pas protégé par la même transaction que la validation.
+
+- **Ajouté** : `backend/fultang-compta-financiere/config/tenant_routing/transactions.py`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/quittance.py`, `views/__init__.py`
+  - `backend/fultang-compta-financiere/apps/sorties/` : `models/demande_achat.py`, `models/facture.py`, `views/__init__.py`
+  - `backend/fultang-compta-financiere/apps/integration/relais.py`
