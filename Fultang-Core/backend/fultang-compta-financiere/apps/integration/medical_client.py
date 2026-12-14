@@ -28,14 +28,26 @@ TARIFS_ACTES = {
 }
 
 
-_TARIF_CACHE: dict[str, int] | None = None
+# Tarifs en mémoire PAR ÉTABLISSEMENT, avec expiration. Avant : une seule variable
+# remplie au premier appel, puis servie à tous les établissements sans jamais
+# être relue (les tarifs d'un hôpital s'appliquaient à un autre).
+_TARIF_CACHE: dict[str, tuple[float, dict[str, int]]] = {}
+DUREE_CACHE_TARIFS = float(os.getenv('CAISSE_TARIFS_CACHE_SECONDES', '120'))
+
+
+def _tenant_courant() -> str:
+    from config.tenant_routing.context import get_current_tenant_context
+    ctx = get_current_tenant_context()
+    return (ctx.tenant_id or '') if ctx else ''
 
 
 def _load_tarif_cache() -> dict[str, int]:
-    """Tarifs PrestationDeService + fallback TARIFS_ACTES."""
-    global _TARIF_CACHE
-    if _TARIF_CACHE is not None:
-        return _TARIF_CACHE
+    """Tarifs PrestationDeService de l'établissement courant + repli TARIFS_ACTES."""
+    import time
+    cle = _tenant_courant()
+    trouve = _TARIF_CACHE.get(cle)
+    if trouve and trouve[0] > time.monotonic():
+        return trouve[1]
     cache = dict(TARIFS_ACTES)
     try:
         from apps.comptabilite.models import PrestationDeService
@@ -46,7 +58,7 @@ def _load_tarif_cache() -> dict[str, int]:
             cache[p.type_prestation.upper()] = int(p.tarif)
     except Exception as exc:
         logger.warning('[MedicalClient] tarifs DB ignorés: %s', exc)
-    _TARIF_CACHE = cache
+    _TARIF_CACHE[cle] = (time.monotonic() + DUREE_CACHE_TARIFS, cache)
     return cache
 
 
@@ -126,6 +138,32 @@ def _get(path: str, token: str | None = None, timeout: float | None = None) -> d
         except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
             logger.warning('[MedicalClient] GET %s failed: %s', url, exc)
     return None
+
+
+PAGES_MAX = int(os.getenv('CAISSE_PAGES_MAX', '200'))
+
+
+def _get_tout(path: str, token: str | None = None):
+    """Liste complète d'une route du suivi médical, page après page.
+
+    Avant : seule la première page (10 patients) était lue ; la caisse ne
+    voyait donc pas le 11e patient. Renvoie None si la première page échoue.
+    """
+    sep = '&' if '?' in path else '?'
+    premiere = _get(f'{path}{sep}page_size=50', token=token)
+    if not isinstance(premiere, dict) or 'results' not in premiere:
+        return premiere
+    tout = list(premiere.get('results') or [])
+    suivante, page = premiere.get('next'), 1
+    while suivante and page < PAGES_MAX:
+        page += 1
+        donnees = _get(f'{path}{sep}page_size=50&page={page}', token=token)
+        if not isinstance(donnees, dict):
+            logger.warning('[MedicalClient] lecture de %s arrêtée à la page %s', path, page)
+            break
+        tout.extend(donnees.get('results') or [])
+        suivante = donnees.get('next')
+    return tout
 
 
 def _as_list(data) -> list:
@@ -261,11 +299,11 @@ def _fetch_medical_snapshot(token: str | None) -> dict | None:
     """Charge les listes Medical (lecture seule)."""
     if not token:
         return None
-    patients_raw = _get(ROUTES_MEDICAL['patients'], token=token)
-    consultations_raw = _get(ROUTES_MEDICAL['consultations'], token=token)
-    examens_raw = _get(ROUTES_MEDICAL['examens'], token=token)
-    visites_raw = _get(ROUTES_MEDICAL['visites'], token=token)
-    hospitalisations_raw = _get(ROUTES_MEDICAL['hospitalisations'], token=token)
+    patients_raw = _get_tout(ROUTES_MEDICAL['patients'], token=token)
+    consultations_raw = _get_tout(ROUTES_MEDICAL['consultations'], token=token)
+    examens_raw = _get_tout(ROUTES_MEDICAL['examens'], token=token)
+    visites_raw = _get_tout(ROUTES_MEDICAL['visites'], token=token)
+    hospitalisations_raw = _get_tout(ROUTES_MEDICAL['hospitalisations'], token=token)
     if not any([patients_raw, consultations_raw, examens_raw, visites_raw]):
         return None
 
@@ -374,16 +412,19 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
         paiement_ok = bool(visite.get('paiement_valide'))
         urgence = bool(visite.get('mode_urgence'))
         paiement_requis = visite.get('paiement_requis', True)
-        if paiement_requis is False or paiement_ok or urgence:
+        # Urgence : les soins passent d'abord, mais la consultation reste due
+        # (avant, elle n'était jamais facturée ensuite).
+        if paiement_requis is False or paiement_ok:
             montant_visite = 0
         else:
             montant_visite = _tarif_consultation()
         motif = visite.get('motif_visite', '') or 'passage'
-        libelle = (
-            'Consultation médicale'
-            if montant_visite > 0
-            else f"Visite — {motif}"
-        )
+        if montant_visite > 0 and urgence:
+            libelle = 'Consultation médicale (urgence, à régulariser)'
+        elif montant_visite > 0:
+            libelle = 'Consultation médicale'
+        else:
+            libelle = f"Visite — {motif}"
         _append_prestation(bucket, pid, {
             'id': f"visite-{visite.get('id', '')}",
             'type': 'visite',
@@ -633,7 +674,7 @@ def search_patients(query: str, auth_header: str | None = None) -> list[dict]:
     token = _extract_bearer_token(auth_header)
     medical_results = None
     if token:
-        raw = _get(f"{ROUTES_MEDICAL['patients']}?search={quote(q)}", token=token)
+        raw = _get_tout(f"{ROUTES_MEDICAL['patients']}?search={quote(q)}", token=token)
         if raw is not None:  # None = Medical injoignable
             medical_results = _as_list(raw)
 
@@ -734,14 +775,15 @@ def _fallback_patients(auth_header: str | None = None) -> list[dict]:
 
 
 def redirect_patient_service(patient_id: str, new_service: str) -> dict:
-    """Proxy redirect — à implémenter côté Medical (sessions)."""
-    logger.info(
-        '[MedicalClient] redirect patient=%s service=%s (stub)',
-        patient_id,
-        new_service,
-    )
+    """Redirection d'un patient vers un autre service : pas encore disponible.
+
+    Avant, cette fonction répondait « succès » sans rien faire. Elle dit
+    maintenant la vérité, en attendant la route correspondante du suivi médical.
+    """
+    logger.info('[MedicalClient] redirection demandée (non disponible) patient=%s service=%s',
+                patient_id, new_service)
     return {
-        'success': True,
-        'message': f'Patient redirigé vers {new_service}',
+        'success': False,
+        'message': "La redirection d'un patient vers un autre service n'est pas encore disponible.",
         'data': {'patient_id': patient_id, 'new_service': new_service},
     }

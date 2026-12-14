@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from apps.caisse.models import MessageSortant, Quittance
 from apps.integration import relais
+from config.tenant_routing.context import reset_tenant_context, set_tenant_context
 
 VISITE = '7b1d2f4e-0000-0000-0000-000000000001'
 
@@ -19,6 +20,13 @@ def quittance(**kw):
 
 @patch.dict('os.environ', {'CONFIRMATION_PAIEMENT_SERVEUR': '1'})
 class TableDEnvoiTests(TestCase):
+    def setUp(self):
+        # Contexte « aucun établissement » : base par défaut, sans registre.
+        self._jeton = set_tenant_context(None)
+
+    def tearDown(self):
+        reset_tenant_context(self._jeton)
+
     def test_un_seul_message_par_quittance(self):
         q = quittance()
         with patch.object(relais, '_poster', return_value=200):

@@ -406,7 +406,8 @@ class CaissierViewSet(viewsets.ViewSet):
             }, status=status.HTTP_400_BAD_REQUEST)
         try:
             result = redirect_patient_service(str(pk), new_service)
-            return Response(result, status=status.HTTP_200_OK)
+            code = status.HTTP_200_OK if result.get('success') else status.HTTP_501_NOT_IMPLEMENTED
+            return Response(result, status=code)
         except Exception as e:
             return Response({
                 'success': False,

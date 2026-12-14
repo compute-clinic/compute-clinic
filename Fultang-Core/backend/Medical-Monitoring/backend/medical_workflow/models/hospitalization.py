@@ -12,7 +12,9 @@ class Hospitalisation(models.Model):
     visite = models.ForeignKey(Visite, on_delete=models.CASCADE, related_name='hospitalisations', null=True, blank=True)
     
     # Liens externes obligatoires
-    room_id = models.UUIDField(verbose_name=_("ID de la Chambre"), null=True, blank=True)
+    # Identifiant de la salle dans le module Infrastructures : un entier (101, 102…).
+    # Il était déclaré UUID, si bien que toute affectation de lit échouait (HOS-3).
+    room_id = models.CharField(max_length=64, verbose_name=_("ID de la Chambre"), null=True, blank=True)
     numero_lit = models.CharField(
         max_length=20, blank=True, default='', verbose_name=_("Numéro de lit"),
     )

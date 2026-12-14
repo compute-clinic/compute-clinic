@@ -571,6 +571,9 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         hosp.date_validation_infirmier = timezone.now()
         room_id = request.data.get('room_id')
         numero_lit = (request.data.get('numero_lit') or '').strip()
+        refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
+        if refus:
+            return refus
         update_fields = ['statut', 'infirmier_validation_id', 'date_validation_infirmier']
         if room_id:
             hosp.room_id = room_id
@@ -580,6 +583,21 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
             update_fields.append('numero_lit')
         hosp.save(update_fields=update_fields)
         return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
+
+    @staticmethod
+    def _refus_lit_occupe(hosp, room_id, numero_lit):
+        """Un lit n'accueille qu'un patient à la fois (avant : aucun contrôle)."""
+        from .models.choices import StatutHospitalisation
+        if not room_id or not numero_lit:
+            return None
+        occupe = Hospitalisation.objects.filter(
+            room_id=str(room_id), numero_lit=numero_lit,
+            statut__in=(StatutHospitalisation.EN_ATTENTE_LIT, StatutHospitalisation.EN_COURS),
+        ).exclude(pk=hosp.pk).exists()
+        if not occupe:
+            return None
+        return Response({'error': 'Ce lit est déjà occupé par un autre patient. Choisissez un autre lit.',
+                         'code': 'LIT_OCCUPE'}, status=status.HTTP_409_CONFLICT)
 
     def _enregistrer_pas_d_hospi(self, request, hosp):
         from .models.choices import StatutHospitalisation
@@ -636,7 +654,10 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
                 {'error': 'Cette hospitalisation ne peut plus recevoir de chambre.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        hosp.room_id = room_id
+        refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
+        if refus:
+            return refus
+        hosp.room_id = str(room_id)
         hosp.numero_lit = numero_lit
         update_fields = ['room_id', 'numero_lit', 'statut']
         if hosp.statut == StatutHospitalisation.EN_ATTENTE_LIT:
