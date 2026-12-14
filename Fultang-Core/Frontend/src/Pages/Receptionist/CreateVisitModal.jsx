@@ -5,9 +5,9 @@ import { Alert, Select } from "antd";
 import axios from "axios";
 import axiosInstance from "../../Utils/axiosInstance.js";
 import { getToken } from "../../Utils/authToken.js";
+import { formatApiError } from "../../Utils/formatApiError.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
-import { formatApiError } from '../../Utils/formatApiError';
 export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, setCanOpenSuccessModal }) {
     CreateVisitModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -108,10 +108,8 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                 const baseMsg = `Visite créée avec succès pour ${patient.nom}${medecinNote} !`;
                 setSuccessMessage(
                     formData.mode_urgence
-                        ? `${baseMsg}\n\nMode urgences : orientez le patient vers l'infirmier (paiement différé).`
-                        : envoyerCaisse
-                            ? `${baseMsg}\n\nEnvoi caisse : le patient apparaît d'abord chez l'infirmier du service pour les paramètres ; le médecin le verra après le triage et le règlement.`
-                            : `${baseMsg}\n\nLe patient apparaît d'abord chez l'infirmier du service ; après prise des paramètres, il sera visible chez le médecin orienté.`
+                        ? `${baseMsg}\n\nUrgence : le patient est pris en charge tout de suite par l'infirmier ; la caisse régularisera les frais avant la clôture de la visite.`
+                        : `${baseMsg}\n\nOrientez le patient vers la caisse. Une fois la consultation payée, il apparaîtra chez l'infirmier du service, puis chez le médecin.`
                 );
                 setCanOpenSuccessModal(true);
                 onClose();
@@ -151,7 +149,7 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                         type="info"
                         showIcon
                         className="rounded-xl"
-                        message="Parcours : réception → infirmier (paramètres) → médecin du service. Le paiement à la caisse bloque seulement l'accès médecin, pas le triage infirmier."
+                        message="Parcours : accueil → caisse → infirmier (paramètres) → médecin du service. Seule une urgence avérée est prise en charge avant le paiement."
                     />
                     {doctorsError && (
                         <Alert
@@ -208,28 +206,21 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                         />
                         <span>
                             <span className="font-semibold text-orange-800 block">Admission urgences / dossier provisoire</span>
-                            <span className="text-xs text-orange-700">Prise en charge immédiate même si envoyé à la caisse</span>
+                            <span className="text-xs text-orange-700">Prise en charge immédiate ; les frais sont réglés à la caisse avant la clôture de la visite</span>
                         </span>
                     </label>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {/* Entretiens de terrain (rapport compta matière, annexe A) : pas de soins sans
+                        paiement préalable, sauf urgence avérée. Le bouton « Passer (sans caisse) » est retiré. */}
+                    <div className="pt-2">
                         <button
                             type="button"
                             disabled={isSubmitting}
                             onClick={() => handleSubmit(true)}
-                            className="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white py-3.5 rounded-xl font-bold shadow-lg transition-all disabled:opacity-50"
+                            className={`w-full flex items-center justify-center gap-2 ${formData.mode_urgence ? "bg-orange-600 hover:bg-orange-700" : "bg-amber-500 hover:bg-amber-600"} text-white py-3.5 rounded-xl font-bold shadow-lg transition-all disabled:opacity-50`}
                         >
-                            <Wallet className="w-5 h-5" />
-                            {isSubmitting ? "Création…" : "Envoyer à la caisse"}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => handleSubmit(false)}
-                            className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl font-bold shadow-lg transition-all disabled:opacity-50"
-                        >
-                            <ArrowRightCircle className="w-5 h-5" />
-                            {isSubmitting ? "Création…" : "Passer (sans caisse)"}
+                            {formData.mode_urgence ? <ArrowRightCircle className="w-5 h-5" /> : <Wallet className="w-5 h-5" />}
+                            {isSubmitting ? "Création…" : formData.mode_urgence ? "Ouvrir la visite d'urgence" : "Ouvrir la visite et envoyer à la caisse"}
                         </button>
                     </div>
                     <button

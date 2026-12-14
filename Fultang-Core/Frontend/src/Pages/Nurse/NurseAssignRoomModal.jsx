@@ -20,6 +20,8 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [showSuccess, setShowSuccess] = useState(false);
+    // Vrai quand le service n'a aucune salle libre et qu'on propose celles des autres services.
+    const [horsService, setHorsService] = useState(false);
 
     useEffect(() => {
         if (!isOpen || !hospitalization) return;
@@ -36,14 +38,20 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
             const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles));
             const raw = response.data;
             const allRooms = Array.isArray(raw) ? raw : (raw?.results || []);
-            const service = hospitalization?.service;
-            const filtered = allRooms.filter((r) => {
-                const disponible = r.statut === 'DISPONIBLE' && (r.nb_places_disponibles ?? r.capacite ?? 0) > 0;
-                if (!disponible) return false;
-                if (!service) return true;
-                return r.service_nom === service || String(r.service) === String(service);
+            const serviceNom = (hospitalization?.service || '').trim().toLowerCase();
+            const serviceId = hospitalization?.service_id;
+            const libres = allRooms.filter((r) => r.statut === 'DISPONIBLE'
+                && (r.nb_places_disponibles ?? r.capacite ?? 0) > 0);
+            // HOS-3 : la salle porte le numéro du service (service_id), l'hospitalisation
+            // son nom ; l'ancienne comparaison nom/numéro ne trouvait jamais rien.
+            const duService = libres.filter((r) => {
+                if (!serviceNom && serviceId == null) return true;
+                const idSalle = r.service_id ?? r.service;
+                return (serviceId != null && String(idSalle) === String(serviceId))
+                    || (serviceNom && (r.service_nom || '').trim().toLowerCase() === serviceNom);
             });
-            setRooms(filtered);
+            setHorsService(duService.length === 0 && libres.length > 0);
+            setRooms(duService.length > 0 ? duService : libres);
         } catch (err) {
             console.error('Erreur chargement salles:', err);
             setError('Impossible de charger les salles disponibles.');
@@ -166,7 +174,12 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
                                 </select>
                             )}
                             {!isLoadingRooms && rooms.length === 0 && (
-                                <p className="text-xs text-amber-700 mt-2">Aucune salle disponible pour ce service.</p>
+                                <p className="text-xs text-amber-700 mt-2">Aucune salle d&apos;hospitalisation libre dans l&apos;établissement.</p>
+                            )}
+                            {!isLoadingRooms && horsService && (
+                                <p className="text-xs text-amber-700 mt-2">
+                                    Le service {hospitalization.service || ''} n&apos;a pas de salle libre : voici les salles libres des autres services.
+                                </p>
                             )}
                         </div>
 

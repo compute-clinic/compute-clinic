@@ -29,7 +29,9 @@ class Patient(models.Model):
     nom = models.CharField(max_length=100, verbose_name=_("Nom"))
     prenom = models.CharField(max_length=100, blank=True, null=True, verbose_name=_("Prénom"))
     sexe = models.CharField(max_length=1, choices=Sexe.choices, verbose_name=_("Sexe"))
-    date_naissance = models.DateField(verbose_name=_("Date de naissance"))
+    # Facultative : un patient d'urgence arrive souvent sans pièce d'identité.
+    # Avant, l'interface envoyait le 01/01/1900 et l'écran affichait « 126 ans ».
+    date_naissance = models.DateField(null=True, blank=True, verbose_name=_("Date de naissance"))
     lieu_naissance = models.CharField(
         max_length=100, blank=True, default='', verbose_name=_("Lieu de naissance")
     )

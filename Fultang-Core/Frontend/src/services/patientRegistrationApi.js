@@ -115,7 +115,7 @@ export const buildPatientCreatePayload = (formData, mode = 'identite') => {
             nom: formData.nom?.trim() || code,
             prenom: formData.prenom?.trim() || '',
             sexe: mapSexeToApi(formData.sexe || 'MASCULIN'),
-            date_naissance: formatBirthDate(formData) || '1900-01-01',
+            date_naissance: formatBirthDate(formData) || null, // inconnue : pas de date fictive (« 126 ans »)
             lieu_naissance: formData.lieu_naissance?.trim() || '',
             profession: '',
             statut_matrimonial: 'CELIBATAIRE',
@@ -129,7 +129,7 @@ export const buildPatientCreatePayload = (formData, mode = 'identite') => {
         nom: formData.nom.trim(),
         prenom: formData.prenom?.trim() || '',
         sexe: mapSexeToApi(formData.sexe),
-        date_naissance: formatBirthDate(formData) || '1900-01-01',
+        date_naissance: formatBirthDate(formData) || null, // inconnue : pas de date fictive (« 126 ans »)
         lieu_naissance: formData.lieu_naissance?.trim() || '',
         profession,
         statut_matrimonial: formData.statut_matrimonial || 'CELIBATAIRE',

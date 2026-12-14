@@ -21,7 +21,25 @@ class PatientViewSet(viewsets.ModelViewSet):
     serializer_class = PatientSerializer
     pagination_class = PatientPagePagination
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['nom', 'prenom', 'matricule', 'code_identifiant']
+    # Rapport de Serena, § 4.4.2 : le patient se retrouve aussi par son téléphone
+    # (le champ de recherche de l'accueil l'annonce). Les numéros sont dans Contact.
+    search_fields = ['nom', 'prenom', 'matricule', 'code_identifiant', 'contacts__numero']
+
+    def filter_queryset(self, queryset):
+        """Recherche par téléphone insensible aux espaces et à l'indicatif +237."""
+        import re
+        from django.db.models import F, Func, Value
+        resultat = super().filter_queryset(queryset)
+        search = (self.request.query_params.get('search') or '').strip()
+        chiffres = re.sub(r'\D', '', search)
+        if len(chiffres) < 6 or re.search(r'[^\d\s+().-]', search):
+            return resultat
+        if chiffres.startswith('237') and len(chiffres) > 9:
+            chiffres = chiffres[3:]
+        par_numero = Contact.objects.filter(patient__isnull=False).annotate(
+            chiffres=Func(F('numero'), Value(r'\D'), Value(''), Value('g'), function='REGEXP_REPLACE'),
+        ).filter(chiffres__contains=chiffres).values('patient_id')
+        return resultat.distinct() | queryset.filter(id__in=par_numero).distinct()
     ordering_fields = ['nom', 'prenom', 'date_naissance', 'created_at']
     ordering = ['nom', 'prenom']
 

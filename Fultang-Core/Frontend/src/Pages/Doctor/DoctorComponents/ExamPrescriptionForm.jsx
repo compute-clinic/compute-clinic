@@ -111,7 +111,7 @@ export const ExamPrescriptionForm2 = () => {
                         <div className="flex-1 text-left">
                           <h3 className="font-medium text-gray-800">{patient.name}</h3>
                           <div className="text-sm text-gray-500 space-x-4">
-                            <span>{patient.age} ans</span>
+                            <span>{patient.age != null ? `${patient.age} ans` : "âge inconnu"}</span>
                             <span>•</span>
                             <span>{patient.phone}</span>
                           </div>
@@ -157,7 +157,7 @@ export const ExamPrescriptionForm2 = () => {
                     {selectedPatient.name}
                   </h2>
                   <div className="text-sm text-gray-600 space-x-4">
-                    <span>{selectedPatient.age} ans</span>
+                    <span>{selectedPatient.age != null ? `${selectedPatient.age} ans` : "âge inconnu"}</span>
                     <span>•</span>
                     <span>{selectedPatient.phone}</span>
                     <span>•</span>

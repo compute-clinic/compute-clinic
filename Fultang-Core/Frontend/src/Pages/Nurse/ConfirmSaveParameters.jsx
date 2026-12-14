@@ -1,8 +1,11 @@
 import React from 'react';
 import { X, CheckCircle, AlertTriangle } from 'lucide-react';
+import { verifierConstantes, normaliserTension } from '../../Utils/constantesVitales.js';
 
 export const ConfirmSaveParameters = ({ isOpen, onClose, onConfirm, parameters, patientName, isSaving = false }) => {
     if (!isOpen) return null;
+    const erreurs = verifierConstantes(parameters);
+    const bloque = Object.keys(erreurs).length > 0;
 
     const formatValue = (key, value) => {
         if (!value) return "Non renseigné";
@@ -12,7 +15,9 @@ export const ConfirmSaveParameters = ({ isOpen, onClose, onConfirm, parameters, 
             case 'pouls': return `${value} bpm`;
             case 'taux_oxygene': return `${value} %`;
             case 'temperature': return `${value} °C`;
-            case 'tension_arterielle': return `${value} mmHg`;
+            case 'frequence_respiratoire': return `${value} /min`;
+            case 'glycemie': return `${value} g/L`;
+            case 'tension_arterielle': return `${normaliserTension(value)} mmHg`;
             default: return value;
         }
     };
@@ -27,6 +32,8 @@ export const ConfirmSaveParameters = ({ isOpen, onClose, onConfirm, parameters, 
         taux_oxygene: "Taux d'Oxygène (SpO2)",
         temperature: "Température",
         tension_arterielle: "Tension Artérielle",
+        frequence_respiratoire: "Fréquence respiratoire",
+        glycemie: "Glycémie",
         allergies: "Allergies"
     };
 
@@ -66,9 +73,10 @@ export const ConfirmSaveParameters = ({ isOpen, onClose, onConfirm, parameters, 
                                 return (
                                     <div key={key} className={key === 'allergies' ? "col-span-2" : "col-span-1"}>
                                         <div className="text-[10px] text-gray-500 uppercase tracking-widest">{labels[key]}</div>
-                                        <div className="font-medium text-gray-900 bg-gray-50 p-2 rounded border border-gray-100 mt-0.5 text-sm">
+                                        <div className={`font-medium p-2 rounded border mt-0.5 text-sm ${erreurs[key] ? "text-red-800 bg-red-50 border-red-300" : "text-gray-900 bg-gray-50 border-gray-100"}`}>
                                             {formatValue(key, value)}
                                         </div>
+                                        {erreurs[key] && <p className="text-xs text-red-600 mt-1">{erreurs[key]}</p>}
                                     </div>
                                 );
                             })}
@@ -89,7 +97,8 @@ export const ConfirmSaveParameters = ({ isOpen, onClose, onConfirm, parameters, 
                     <button
                         type="button"
                         onClick={onConfirm}
-                        disabled={isSaving}
+                        disabled={isSaving || bloque}
+                        title={bloque ? "Corrigez d'abord les valeurs impossibles" : undefined}
                         className="px-6 py-2 bg-gradient-to-r from-primary-start to-primary-end text-white rounded-lg font-bold hover:opacity-90 shadow-sm hover:shadow-md transition-all duration-300 disabled:opacity-60"
                     >
                         {isSaving ? 'Enregistrement…' : 'Confirmer'}

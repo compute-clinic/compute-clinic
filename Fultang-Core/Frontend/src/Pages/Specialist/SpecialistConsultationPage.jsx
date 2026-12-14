@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { allergiesEnConflit } from "../../Utils/allergies.js";
+import { listeAntecedents } from "../../Utils/antecedents.js";
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
 import { specialistNavLink } from "./lib/specialistNavLink.js";
@@ -142,6 +144,15 @@ export const SpecialistConsultationPage = () => {
     const handleAddPrescription = async (e) => {
         e.preventDefault();
         if(!newPrescription.medicament) return;
+        // CON-3 : alerte d'allergie au moment de prescrire (sécurité du patient).
+        const conflits = allergiesEnConflit(newPrescription.medicament, patientData?.allergies);
+        if (conflits.length > 0 && !window.confirm(
+            `ALERTE ALLERGIE : ce patient est allergique à ${conflits.map(a => a.declencheur).join(', ')}`
+            + `${conflits[0].manifestation ? ` (${conflits[0].manifestation})` : ''}.
+
+`
+            + `Prescrire « ${newPrescription.medicament} » quand même ?`
+        )) return;
         try {
             setIsSaving(true);
             
@@ -201,7 +212,9 @@ export const SpecialistConsultationPage = () => {
     const handleTerminerConsultation = async () => {
         if(window.confirm("Voulez-vous clôturer cette consultation spécialisée ?")) {
             try {
-                await doctorApi.updateVisiteStatus(visiteId, 'TERMINE');
+                // Le médecin termine ses soins ; la sortie (clôture de la visite) se fait
+                // à l'accueil après règlement de tous les frais (RG-WP-005).
+                await doctorApi.terminerSoins(visiteId);
                 // Chercher et mettre à jour le RDV correspondant
                 try {
                     const rdvResponse = await axiosInstance.get(ROUTES.medical.patientRendezVous, {
@@ -349,7 +362,7 @@ export const SpecialistConsultationPage = () => {
                                     </div>
                                     <div className="bg-gray-50 p-4 rounded-lg">
                                         <p className="text-sm font-bold text-gray-500 mb-1">Antécédents</p>
-                                        <p className="text-gray-800">{patientData?.antecedents?.length > 0 ? patientData.antecedents.map(a => a.description || a.nom).join(', ') : 'Aucun antécédent'}</p>
+                                        <p className="text-gray-800">{patientData?.antecedents?.length > 0 ? listeAntecedents(patientData.antecedents) : 'Aucun antécédent'}</p>
                                     </div>
                                 </div>
 

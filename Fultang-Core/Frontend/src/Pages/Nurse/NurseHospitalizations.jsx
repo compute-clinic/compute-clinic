@@ -317,7 +317,12 @@ export const NurseHospitalizations = () => {
                                         </div>
                                     </div>
                                     <div className="bg-gray-50/50 p-4 border-t border-gray-100 flex justify-between items-center text-xs text-gray-500">
-                                        <span>Admis le : {new Date(hosp.date_entree).toLocaleDateString('fr-FR')}</span>
+                                        <span>Admis le : {(() => {
+                                            // « Invalid Date » : le champ date_entree n'existe pas ; on prend la
+                                            // validation infirmière, sinon la demande du médecin.
+                                            const d = hosp.date_entree || hosp.date_validation_infirmier || hosp.date_demande;
+                                            return d ? new Date(d).toLocaleDateString('fr-FR') : '—';
+                                        })()}</span>
                                         <button 
                                             onClick={() => navigate(AppRoutesPaths.consultationHistoryPage.replace(':id', hosp.patient.id || "P-4587"))}
                                             className="text-primary-start font-bold hover:underline flex items-center"

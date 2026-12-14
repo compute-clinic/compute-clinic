@@ -51,6 +51,7 @@ export const ConsultationHistory = () => {
     const calculateAge = (d) => {
         if (!d) return "—";
         const b = new Date(d), t = new Date();
+        if (b.getFullYear() <= 1900) return "—";
         let a = t.getFullYear() - b.getFullYear();
         if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
         return a;
@@ -76,7 +77,7 @@ export const ConsultationHistory = () => {
                         <div>
                             <h2 className="text-xl font-bold text-gray-800">Dossier Médical</h2>
                             <p className="text-sm text-gray-500">
-                                {patient?.nom} {patient?.prenom} • {patient?.sexe} • {calculateAge(patient?.date_naissance)} ans
+                                {patient?.nom} {patient?.prenom} • {patient?.sexe} • {calculateAge(patient?.date_naissance) === "—" ? "âge inconnu" : `${calculateAge(patient?.date_naissance)} ans`}
                             </p>
                         </div>
                     </div>

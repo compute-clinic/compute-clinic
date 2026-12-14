@@ -30,12 +30,14 @@ class DonneesCliniquesSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def validate(self, attrs):
-        from .vital_thresholds import validate_clinical_data
+        from .vital_thresholds import normaliser_tension, validate_clinical_data
+        if attrs.get('tension_arterielle'):
+            attrs['tension_arterielle'] = normaliser_tension(attrs['tension_arterielle'])
         merged = {**getattr(self, 'initial_data', {}), **attrs}
         try:
             validate_clinical_data(merged)
         except ValueError as exc:
-            raise serializers.ValidationError(str(exc))
+            raise serializers.ValidationError({'detail': str(exc)})
         return attrs
 
 class AllergieSerializer(serializers.ModelSerializer):

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { libelleAntecedent } from "../../Utils/antecedents.js";
 import { useParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
 import { doctorNavLink } from "./lib/doctorNavLink.js";
@@ -229,7 +230,7 @@ export const DoctorPatientMedicalFolder = () => {
                                         <p className="text-xs font-bold text-gray-400 uppercase mb-1">Antécédents Médicaux/Chirurgicaux</p>
                                         <ul className="text-sm text-gray-600 space-y-1">
                                             {patientData?.antecedents?.length > 0 ? patientData.antecedents.map((a, i) => (
-                                                <li key={i}>• {a.description}</li>
+                                                <li key={i}>• {libelleAntecedent(a)}</li>
                                             )) : <li className="italic text-gray-400">Aucun antécédent</li>}
                                         </ul>
                                     </div>
@@ -294,11 +295,16 @@ export const DoctorPatientMedicalFolder = () => {
                                                                     {consult.prescriptions?.length > 0 && (
                                                                         <div className="mb-2">
                                                                             <p className="text-xs font-bold text-gray-400 flex items-center mb-1"><Pill className="w-3 h-3 mr-1"/> Médicaments</p>
-                                                                            <div className="flex flex-wrap gap-1">
+                                                                            {/* CLO-3 : le nom est dans « nom » (avant : pastille « M » sans nom). */}
+                                                                            <ul className="text-sm text-gray-700 pl-4 list-disc marker:text-blue-500">
                                                                                 {consult.prescriptions.map((p, i) => (
-                                                                                    <span key={i} className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-100">{p.medicament || "M"}</span>
+                                                                                    <li key={i}>
+                                                                                        <span className="font-medium">{p.nom || p.medicament || 'Médicament'}</span>
+                                                                                        {p.posologie ? ` — ${p.posologie}` : ''}
+                                                                                        {p.statut === 'DELIVREE' && <span className="ml-1 text-xs text-green-700">(délivré)</span>}
+                                                                                    </li>
                                                                                 ))}
-                                                                            </div>
+                                                                            </ul>
                                                                         </div>
                                                                     )}
 
@@ -306,11 +312,16 @@ export const DoctorPatientMedicalFolder = () => {
                                                                     {consult.examens?.length > 0 && (
                                                                         <div className="mb-2">
                                                                             <p className="text-xs font-bold text-gray-400 flex items-center mb-1"><FlaskConical className="w-3 h-3 mr-1"/> Examens prescrits</p>
-                                                                            <div className="flex flex-wrap gap-1">
+                                                                            <ul className="text-sm text-gray-700 pl-4 list-disc marker:text-purple-500">
                                                                                 {consult.examens.map((e, i) => (
-                                                                                    <span key={i} className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded border border-purple-100">{e.nom_examen || "E"}</span>
+                                                                                    <li key={i}>
+                                                                                        <span className="font-medium">{e.nom || e.nom_examen || 'Examen'}</span>
+                                                                                        {e.resultat?.resultats
+                                                                                            ? <span className="text-gray-600"> — résultat : {e.resultat.resultats}</span>
+                                                                                            : <span className="text-xs text-gray-400"> — résultat en attente</span>}
+                                                                                    </li>
                                                                                 ))}
-                                                                            </div>
+                                                                            </ul>
                                                                         </div>
                                                                     )}
 

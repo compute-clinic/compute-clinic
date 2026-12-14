@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import { Alert } from 'antd';
 import axiosInstance from '../../Utils/axiosInstance.js';
 import { convertRdvToVisite } from '../../services/visiteApi.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function ConvertRdvToVisitModal({
@@ -100,20 +101,14 @@ export function ConvertRdvToVisitModal({
             const baseMsg = `Visite ouverte pour ${name} (RDV converti).`;
             setSuccessMessage(
                 formData.mode_urgence
-                    ? `${baseMsg}\n\nMode urgences : orientez le patient vers l'infirmier (paiement différé).`
-                    : envoyerCaisse
-                        ? `${baseMsg}\n\nCaisse : triage infirmier d'abord, puis médecin après paramètres et règlement.`
-                        : `${baseMsg}\n\nLe patient apparaît chez l'infirmier du service, puis chez le médecin après les paramètres.`
+                    ? `${baseMsg}\n\nUrgence : le patient est pris en charge tout de suite par l'infirmier ; la caisse régularisera les frais avant la clôture de la visite.`
+                    : `${baseMsg}\n\nOrientez le patient vers la caisse. Une fois la consultation payée, il apparaîtra chez l'infirmier du service, puis chez le médecin.`
             );
             setCanOpenSuccessModal(true);
             onConverted?.();
             onClose();
         } catch (err) {
-            const detail = err.response?.data;
-            const msg = typeof detail === 'object'
-                ? Object.entries(detail).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' — ')
-                : null;
-            setError(msg || 'Impossible de convertir le rendez-vous en visite.');
+            setError(formatApiError(err, 'Impossible de convertir le rendez-vous en visite.'));
         } finally {
             setIsSubmitting(false);
         }
@@ -144,7 +139,7 @@ export function ConvertRdvToVisitModal({
                         type="info"
                         showIcon
                         className="rounded-xl"
-                        message="Parcours : infirmier (paramètres) puis médecin. La caisse ne bloque que l'étape médecin."
+                        message="Parcours : accueil → caisse → infirmier (paramètres) → médecin. Seule une urgence avérée est prise en charge avant le paiement."
                     />
 
                     <div>
@@ -169,27 +164,21 @@ export function ConvertRdvToVisitModal({
                         />
                         <span>
                             <span className="font-semibold text-orange-800 block">Admission urgences</span>
-                            <span className="text-xs text-orange-700">Bypass paiement initial (CORR-A3-001)</span>
+                            <span className="text-xs text-orange-700">Prise en charge immédiate ; les frais sont réglés à la caisse avant la clôture</span>
                         </span>
                     </label>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {/* Pas de bouton « Passer » : sans paiement préalable, seulement en urgence avérée
+                        (entretiens de terrain, rapport compta matière, annexe A). */}
+                    <div className="pt-2">
                         <button
                             type="button"
                             disabled={isSubmitting}
                             onClick={() => handleSubmit(true)}
-                            className="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white py-3.5 rounded-xl font-bold disabled:opacity-50"
-                        >
-                            {isSubmitting ? 'Conversion…' : 'Envoyer à la caisse'}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => handleSubmit(false)}
-                            className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl font-bold disabled:opacity-50"
+                            className={`w-full flex items-center justify-center gap-2 ${formData.mode_urgence ? 'bg-orange-600 hover:bg-orange-700' : 'bg-amber-500 hover:bg-amber-600'} text-white py-3.5 rounded-xl font-bold disabled:opacity-50`}
                         >
                             <CheckCircle className="w-5 h-5" />
-                            {isSubmitting ? 'Conversion…' : 'Passer'}
+                            {isSubmitting ? 'Conversion…' : formData.mode_urgence ? "Ouvrir la visite d'urgence" : 'Ouvrir la visite et envoyer à la caisse'}
                         </button>
                     </div>
                     <button

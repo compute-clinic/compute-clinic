@@ -5,6 +5,7 @@ import { Alert, Select, DatePicker, TimePicker, ConfigProvider } from "antd";
 import frFR from "antd/locale/fr_FR";
 import dayjs from "dayjs";
 import axiosInstance from "../../Utils/axiosInstance.js";
+import { formatApiError } from "../../Utils/formatApiError.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointmentToEdit, onAppointmentScheduled }) {
@@ -31,18 +32,21 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
         raison: ''
     });
 
-    // Charger les médecins depuis la Gateway (/personnel/medecins/)
+    // Spécialistes ET généralistes (RDV-2 : le Dr Kengne, généraliste, manquait à la liste).
     useEffect(() => {
         const fetchDoctors = async () => {
-            try {
-                const response = await axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecins));
-                const mappedDoctors = Array.isArray(response.data)
-                    ? response.data
-                    : (response.data?.results || []);
-                setDoctors(mappedDoctors);
-            } catch (err) {
-                console.error("Erreur chargement médecins:", err);
-            }
+            const liste = (res, generaliste) => {
+                if (res.status !== 'fulfilled') return [];
+                const d = res.value.data;
+                return (Array.isArray(d) ? d : (d?.results || [])).map((m) => ({ ...m, _generaliste: generaliste }));
+            };
+            const [specialistes, generalistes] = await Promise.allSettled([
+                axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecins)),
+                axiosInstance.get(urlPasserelle('personnel', ROUTES.personnel.medecinsGeneralistes)),
+            ]);
+            const tous = [...liste(generalistes, true), ...liste(specialistes, false)];
+            if (!tous.length) console.error("Erreur chargement médecins");
+            setDoctors(tous);
         };
         if (isOpen) fetchDoctors();
     }, [isOpen]);
@@ -138,9 +142,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                 onClose();
             }, 1500);
         } catch (err) {
-            // Message du serveur quand il y en a un (ex. créneau déjà pris)
-            const creneau = err?.response?.data?.date_heure;
-            setError(Array.isArray(creneau) && creneau[0] ? creneau[0] : "Une erreur est survenue lors de l'enregistrement du rendez-vous.");
+            setError(formatApiError(err, "Une erreur est survenue lors de l'enregistrement du rendez-vous."));
         } finally {
             setIsSubmitting(false);
         }
@@ -156,7 +158,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                     <div className="bg-gradient-to-r from-primary-start to-primary-end p-8 flex justify-between items-center text-white">
                         <div>
                             <h3 className="text-2xl font-black uppercase tracking-tight">
-                                {appointmentToEdit ? "Modifier le rendez-vous" : "Planifier un rendez-vous"}
+                                {appointmentToEdit ? "Modifier le rendez-vous" : "Prendre un rendez-vous"}
                             </h3>
                             <p className="text-white/70 text-xs font-bold uppercase tracking-widest mt-1">Organisation du planning clinique</p>
                         </div>
@@ -165,7 +167,12 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                         </button>
                     </div>
 
-                    <form onSubmit={handleSubmit} className="p-10 space-y-8 overflow-y-auto max-h-[70vh] relative">
+                    {/* Entrée dans un champ (heure, date) ne valide plus le formulaire : seul le bouton enregistre. */}
+                    <form
+                        onSubmit={handleSubmit}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.type !== 'submit') e.preventDefault(); }}
+                        className="p-10 space-y-8 overflow-y-auto max-h-[70vh] relative"
+                    >
                         {error && <Alert message={error} type="error" showIcon className="rounded-2xl font-bold" />}
                         <Alert
                             type="info"
@@ -205,7 +212,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                                     loading={isSearchingPatients}
                                     filterOption={false}
                                     size="large"
-                                    options={patients.map(p => ({ value: p.id, label: `${p.nom} ${p.prenom} (#${p.id})` }))}
+                                    options={patients.map(p => ({ value: p.id, label: `${p.nom} ${p.prenom || ''} — ${p.matricule || 'sans matricule'}` }))}
                                 />
                             )}
                         </div>
@@ -223,7 +230,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                                 value={formData.id_medecin}
                                 onChange={(val) => setFormData({ ...formData, id_medecin: val })}
                                 size="large"
-                                options={doctors.map(d => ({ value: d.id_personnel || d.id, label: `${d.nom} ${d.prenom} (${d.specialite || 'Généraliste'})` }))}
+                                options={doctors.map(d => ({ value: d.id_personnel || d.id, label: `Dr ${d.nom} ${d.prenom || ''} — ${d._generaliste ? 'Généraliste' : (d.specialite || 'Spécialiste')}${d.service_nom ? ` (${d.service_nom})` : ''}` }))}
                             />
                         </div>
 
@@ -291,7 +298,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                                 className="flex-1 bg-gradient-to-r from-primary-start to-primary-end text-white py-5 rounded-3xl font-black shadow-xl shadow-primary-end/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 uppercase text-xs tracking-widest"
                             >
                                 <CheckCircle2 className="w-5 h-5" />
-                                {appointmentToEdit ? "Enregistrer les modifications" : "Confirmer le rendez-vous"}
+                                {appointmentToEdit ? "Enregistrer les modifications" : "Enregistrer le rendez-vous"}
                             </button>
                         </div>
                     </form>

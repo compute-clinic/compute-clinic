@@ -109,6 +109,7 @@ export const ROUTES = {
         visitesHospitalisations: (visiteId) => `/visites/${visiteId}/hospitalisations/`,
         visitesParId: (visite) => `/visites/${visite}/`,
         visitesPrendreEnCharge: (visiteId) => `/visites/${visiteId}/prendre-en-charge/`,
+        visitesTerminerSoins: (visiteId) => `/visites/${visiteId}/terminer-soins/`,
         medicalStaff: '/medical-staff/',
         patientAccessLogs: '/patient-access-logs/',
         prescriptions: '/prescriptions/',

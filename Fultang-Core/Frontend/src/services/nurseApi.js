@@ -1,4 +1,5 @@
 import axiosInstance from "../Utils/axiosInstance.js";
+import { formatApiError } from "../Utils/formatApiError.js";
 import {
     upsertDonneesCliniques,
     upsertAllergie,
@@ -18,6 +19,7 @@ import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
 const calculateAge = (dateNaissance) => {
     if (!dateNaissance) return null;
     const birth = new Date(dateNaissance);
+    if (birth.getFullYear() <= 1900) return null; // date fictive des anciens dossiers d'urgence
     const today = new Date();
     let age = today.getFullYear() - birth.getFullYear();
     const m = today.getMonth() - birth.getMonth();
@@ -671,7 +673,7 @@ export const nurseApi = {
                         ...hosp,
                         patient: patientBlock,
                         room_nom,
-                        date_entree: hosp.date_admission,
+                        date_entree: hosp.date_validation_infirmier || hosp.date_demande || null,
                         needsRoomAssignment: !hosp.room_id || hosp.statut === 'EN_ATTENTE_LIT',
                     };
                 }),
@@ -780,22 +782,10 @@ export const nurseApi = {
         } catch (error) {
             const detail = error.response?.data;
             console.error("Erreur lors de la sauvegarde des paramètres:", detail || error);
-            let msg = error.message;
-            if (typeof detail === 'string') {
-                msg = detail;
-            } else if (Array.isArray(detail)) {
-                msg = detail.join(' — ');
-            } else if (detail && typeof detail === 'object') {
-                if (detail.detail) {
-                    msg = typeof detail.detail === 'string' ? detail.detail : JSON.stringify(detail.detail);
-                } else if (detail.error) {
-                    msg = detail.error;
-                } else {
-                    msg = Object.entries(detail)
-                        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-                        .join(' — ');
-                }
-            }
+            // Message lisible (avant : « non_field_errors: temperature hors plage… »).
+            const msg = Array.isArray(detail)
+                ? detail.join(' ')
+                : formatApiError(error, "Une erreur est survenue lors de l'enregistrement.");
             const err = new Error(msg);
             err.response = error.response;
             throw err;

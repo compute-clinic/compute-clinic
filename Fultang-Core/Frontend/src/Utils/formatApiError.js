@@ -21,17 +21,20 @@ const FIELD_LABELS = {
     non_field_errors: 'Erreur',
 };
 
-const CHAMPS_TECHNIQUES = new Set(['code', 'visite_id']);
+// Messages généraux : affichés tels quels, sans libellé technique devant
+// (avant : « non_field_errors: temperature hors plage… » à l'écran du triage).
+const MESSAGES_GENERAUX = new Set(['detail', 'error', 'non_field_errors', 'message']);
+// Clés techniques renvoyées avec certaines erreurs : jamais montrées à l'utilisateur.
+const CLES_TECHNIQUES = new Set(['code', 'status', 'visite_id', 'paiement_expire_le']);
 
 const formatFieldErrors = (data) => {
     if (!data || typeof data !== 'object') return null;
     const parts = [];
     Object.entries(data).forEach(([key, val]) => {
-        // Champs techniques (code d'erreur, identifiants) : utiles au programme, pas à l'utilisateur.
-        if (CHAMPS_TECHNIQUES.has(key)) return;
+        if (CLES_TECHNIQUES.has(key) || key.endsWith('_id')) return;
         const label = FIELD_LABELS[key] || key.replace(/_/g, ' ');
-        const msg = Array.isArray(val) ? val.join(', ') : String(val);
-        if (key === 'detail') parts.unshift(msg);
+        const msg = Array.isArray(val) ? val.join(' ') : String(val);
+        if (MESSAGES_GENERAUX.has(key)) parts.unshift(msg);
         else parts.push(`${label} : ${msg}`);
     });
     return parts.length ? parts.join(' — ') : null;

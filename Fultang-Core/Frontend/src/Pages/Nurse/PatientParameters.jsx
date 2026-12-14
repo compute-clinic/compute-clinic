@@ -9,6 +9,7 @@ import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 import ConfirmSaveParameters from "./ConfirmSaveParameters.jsx";
 import NursePatientAdminSection, { dossierToAdminForm } from "./NursePatientAdminSection.jsx";
 import { ArrowLeft, ActivitySquare, FlaskConical } from 'lucide-react';
+import { verifierConstantes } from "../../Utils/constantesVitales.js";
 
 export const PatientParameters = () => {
     const { id } = useParams();
@@ -108,9 +109,19 @@ export const PatientParameters = () => {
         }));
     };
 
+    const erreursConstantes = verifierConstantes(parameters);
+
     const handleFormSubmit = (e) => {
         e.preventDefault();
         setError('');
+        // § 4.4.6 : une valeur impossible est refusée clairement, avant le récapitulatif.
+        const messages = Object.values(verifierConstantes(parameters));
+        if (messages.length) {
+            setError(messages.join(' '));
+            // Le bouton est en bas du formulaire : on amène le message sous les yeux.
+            setTimeout(() => document.getElementById('erreur-triage')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+            return;
+        }
         setIsConfirmModalOpen(true);
     };
 
@@ -168,7 +179,7 @@ export const PatientParameters = () => {
                     </div>
 
                     {error && (
-                        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                        <div id="erreur-triage" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
                             {error}
                         </div>
                     )}
@@ -192,7 +203,7 @@ export const PatientParameters = () => {
                                     </div>
                                 </div>
                                 <div className="space-y-3 text-sm">
-                                    <div className="flex justify-between"><span className="text-gray-500">Âge</span><span className="font-bold">{patient.age || "—"} ans</span></div>
+                                    <div className="flex justify-between"><span className="text-gray-500">Âge</span><span className="font-bold">{patient.age != null ? `${patient.age} ans` : "âge inconnu"}</span></div>
                                     <div className="flex justify-between"><span className="text-gray-500">Sexe</span><span className="font-bold">{patient.sexe}</span></div>
                                 </div>
                             </div>
@@ -204,35 +215,43 @@ export const PatientParameters = () => {
                                 <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div className="space-y-1">
                                         <label className="block text-xs font-bold text-gray-600 uppercase">Poids (kg)</label>
-                                        <input type="text" name="poids" value={parameters.poids} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" />
+                                        <input type="text" name="poids" value={parameters.poids} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.poids ? "border-red-500 bg-red-50" : ""}`} />
+                                         {erreursConstantes.poids && <p className="text-xs text-red-600 mt-1">{erreursConstantes.poids}</p>}
                                     </div>
                                     <div className="space-y-1">
                                         <label className="block text-xs font-bold text-gray-600 uppercase">Taille (cm)</label>
-                                        <input type="text" name="taille" value={parameters.taille} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" />
+                                        <input type="text" name="taille" value={parameters.taille} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.taille ? "border-red-500 bg-red-50" : ""}`} />
+                                         {erreursConstantes.taille && <p className="text-xs text-red-600 mt-1">{erreursConstantes.taille}</p>}
                                     </div>
                                     <div className="space-y-1">
                                         <label className="block text-xs font-bold text-gray-600 uppercase">Pouls (bpm)</label>
-                                        <input type="text" name="pouls" value={parameters.pouls} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" />
+                                        <input type="text" name="pouls" value={parameters.pouls} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.pouls ? "border-red-500 bg-red-50" : ""}`} />
+                                         {erreursConstantes.pouls && <p className="text-xs text-red-600 mt-1">{erreursConstantes.pouls}</p>}
                                     </div>
                                      <div className="space-y-1">
                                          <label className="block text-xs font-bold text-gray-600 uppercase">Saturation SpO2 (%)</label>
-                                         <input type="text" name="taux_oxygene" value={parameters.taux_oxygene} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" />
+                                         <input type="text" name="taux_oxygene" value={parameters.taux_oxygene} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.taux_oxygene ? "border-red-500 bg-red-50" : ""}`} />
+                                         {erreursConstantes.taux_oxygene && <p className="text-xs text-red-600 mt-1">{erreursConstantes.taux_oxygene}</p>}
                                      </div>
                                      <div className="space-y-1">
                                          <label className="block text-xs font-bold text-gray-600 uppercase">Température (°C)</label>
-                                         <input type="text" name="temperature" value={parameters.temperature} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" placeholder="Ex: 37.5" />
+                                         <input type="text" name="temperature" value={parameters.temperature} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.temperature ? "border-red-500 bg-red-50" : ""}`} placeholder="Ex: 37.5" />
+                                         {erreursConstantes.temperature && <p className="text-xs text-red-600 mt-1">{erreursConstantes.temperature}</p>}
                                      </div>
                                      <div className="space-y-1">
                                          <label className="block text-xs font-bold text-gray-600 uppercase">Tension Artérielle (mmHg)</label>
-                                         <input type="text" name="tension_arterielle" value={parameters.tension_arterielle} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" placeholder="Ex: 12/8 ou 120/80" />
+                                         <input type="text" name="tension_arterielle" value={parameters.tension_arterielle} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.tension_arterielle ? "border-red-500 bg-red-50" : ""}`} placeholder="Ex: 12/8 ou 120/80" />
+                                         {erreursConstantes.tension_arterielle && <p className="text-xs text-red-600 mt-1">{erreursConstantes.tension_arterielle}</p>}
                                      </div>
                                      <div className="space-y-1">
                                          <label className="block text-xs font-bold text-gray-600 uppercase">Fréquence respiratoire (/min)</label>
-                                         <input type="text" name="frequence_respiratoire" value={parameters.frequence_respiratoire} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" placeholder="Ex: 16" />
+                                         <input type="text" name="frequence_respiratoire" value={parameters.frequence_respiratoire} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.frequence_respiratoire ? "border-red-500 bg-red-50" : ""}`} placeholder="Ex: 16" />
+                                         {erreursConstantes.frequence_respiratoire && <p className="text-xs text-red-600 mt-1">{erreursConstantes.frequence_respiratoire}</p>}
                                      </div>
                                      <div className="space-y-1">
                                          <label className="block text-xs font-bold text-gray-600 uppercase">Glycémie (g/L)</label>
-                                         <input type="text" name="glycemie" value={parameters.glycemie} onChange={handleInputChange} className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start" placeholder="Ex: 1.0" />
+                                         <input type="text" name="glycemie" value={parameters.glycemie} onChange={handleInputChange} className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-primary-start ${erreursConstantes.glycemie ? "border-red-500 bg-red-50" : ""}`} placeholder="Ex: 1.0" />
+                                         {erreursConstantes.glycemie && <p className="text-xs text-red-600 mt-1">{erreursConstantes.glycemie}</p>}
                                      </div>
                                     <div className="space-y-1">
                                         <label className="block text-xs font-bold text-gray-600 uppercase">Groupe Sanguin</label>

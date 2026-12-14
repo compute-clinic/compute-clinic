@@ -29,6 +29,7 @@ export const PatientManagement = () => {
     const calculateAge = (dateNaissance) => {
         if (!dateNaissance) return "—";
         const birth = new Date(dateNaissance);
+        if (birth.getFullYear() <= 1900) return "—";
         const today = new Date();
         let age = today.getFullYear() - birth.getFullYear();
         const m = today.getMonth() - birth.getMonth();
@@ -192,7 +193,7 @@ export const PatientManagement = () => {
                                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${patient.sexe === 'M' ? 'bg-blue-100 text-blue-700' : 'bg-pink-100 text-pink-700'}`}>
                                                             {patient.sexe}
                                                         </span>
-                                                        <span className="text-sm font-medium text-gray-600 mt-1">{calculateAge(patient.date_naissance)} ans</span>
+                                                        <span className="text-sm font-medium text-gray-600 mt-1">{calculateAge(patient.date_naissance) === "—" ? "âge inconnu" : `${calculateAge(patient.date_naissance)} ans`}</span>
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4">

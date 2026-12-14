@@ -5,6 +5,9 @@ export function useCalculateAge() {
     function calculateAge(birthDate) {
         const today = new Date();
         const birth = new Date(birthDate);
+        if (!birthDate || Number.isNaN(birth.getTime()) || birth.getFullYear() <= 1900) {
+            return { value: null, unit: "" }; // âge inconnu
+        }
         const diffTime = Math.abs(today - birth);
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 

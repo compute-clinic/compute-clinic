@@ -23,6 +23,12 @@ class AllergieViewSet(viewsets.ModelViewSet):
     queryset = Allergie.objects.all()
     serializer_class = AllergieSerializer
 
+    def get_queryset(self):
+        # ?patient=<id> : la pharmacie lit les allergies du patient avant de délivrer (PHA-2).
+        qs = super().get_queryset()
+        patient = self.request.query_params.get('patient')
+        return qs.filter(patient_id=patient) if patient else qs
+
 class MaladieViewSet(viewsets.ModelViewSet):
     queryset = Maladie.objects.all()
     serializer_class = MaladieSerializer

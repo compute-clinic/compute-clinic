@@ -252,3 +252,32 @@ J'ai corrigé les écrans du laboratoire : la page de réception des prélèveme
   - `Frontend/src/Pages/Laboratory/` : `LaboratoryAnalyse.jsx`, `LaboratoryNavLink.js`, `LaboratoryReception.jsx`, `LaboratoryResults.jsx`
   - `Frontend/src/hooks/useLaboratoryData.js`, `Frontend/src/Router/AppRouter.jsx`
   - `Frontend/src/services/pharmacistApi.js`, `Frontend/src/constants/apiRoutes.js`
+
+## 14. Accueil, infirmier, médecin et dossier patient
+
+J'ai corrigé l'accueil, qui n'avait plus ni la prise de rendez-vous ni la liste des visites en cours : la page « Visites en cours » montre l'étape de chaque patient et permet d'enregistrer sa sortie, avec le reste dû annoncé ; le généraliste est proposé pour un rendez-vous.
+
+J'ai corrigé la recherche d'un patient par téléphone (avec ou sans espaces, avec ou sans +237).
+
+J'ai corrigé la date de naissance : facultative pour un patient d'urgence sans pièce, au lieu d'une date fictive du 01/01/1900 (« 126 ans »).
+
+J'ai corrigé les constantes vitales : la tension « 12/8 » est acceptée, et chaque valeur impossible est signalée avec un message clair.
+
+J'ai corrigé les allergies lues par la pharmacie, et l'historique des visites du patient chez le médecin, qui manquait au-delà de la première page.
+
+J'ai corrigé les écrans de l'infirmier, du médecin et du spécialiste (fin des soins, examens payés, dossier, lits) selon nos corrections du 28/11.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/patient/migrations/0006_date_naissance_facultative.py`
+  - `Frontend/src/Pages/Receptionist/VisitesEnCours.jsx`
+  - `Frontend/src/Utils/antecedents.js`, `Frontend/src/Utils/constantesVitales.js`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/patient/` : `models/patient.py`, `views.py`
+  - `backend/Medical-Monitoring/backend/patient_informations/` : `serializers.py`, `views.py`, `vital_thresholds.py`
+  - `Frontend/src/Pages/Receptionist/` : `Appointments.jsx`, `ConvertRdvToVisitModal.jsx`, `CreateVisitModal.jsx`, `ScheduleAppointmentModal.jsx`, `receptionistNavLink.js`
+  - `Frontend/src/Pages/Nurse/` : `ConfirmSaveParameters.jsx`, `ConsultationHistory.jsx`, `NurseAssignRoomModal.jsx`, `NurseHospitalizations.jsx`, `PatientManagement.jsx`, `PatientParameters.jsx`
+  - `Frontend/src/Pages/Doctor/` : `ConsultationPage.jsx`, `DoctorComponents/ExamPrescriptionForm.jsx`, `DoctorComponents/ExamResults.jsx`, `DoctorPatientMedicalFolder.jsx`
+  - `Frontend/src/Pages/Specialist/` : `SpecialistConsultationPage.jsx`, `SpecialistPatientDossier.jsx`
+  - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
+  - `Frontend/src/Utils/` : `compute.js`, `formatApiError.js` ; `Frontend/src/services/` : `doctorApi.js`, `nurseApi.js`, `patientRegistrationApi.js`
+  - `Frontend/src/constants/apiRoutes.js`

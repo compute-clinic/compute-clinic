@@ -11,6 +11,7 @@ import { ROUTES } from '../constants/apiRoutes';
 const calculateAge = (dateNaissance) => {
     if (!dateNaissance) return null;
     const birth = new Date(dateNaissance);
+    if (birth.getFullYear() <= 1900) return null; // date fictive des anciens dossiers d'urgence
     const today = new Date();
     let age = today.getFullYear() - birth.getFullYear();
     const m = today.getMonth() - birth.getMonth();
@@ -134,6 +135,7 @@ export const doctorApi = {
             // Après triage infirmier ; caisse requise pour le médecin sauf urgence ou « passer »
             const visitesEnCours = allVisites.filter((v) => {
                 if (v.statut !== 'EN_COURS') return false;
+                if (v.soins_termines) return false; // consultation finie : attend la sortie à l'accueil
                 if (!v.parametres_complets) return false;
                 if (v.acces_soins_autorise === false) return false;
                 if (v.mode_urgence || v.paiement_requis === false) return true;
@@ -609,9 +611,11 @@ export const doctorApi = {
      */
     getPatientVisites: async (patientId) => {
         try {
-            const response = await axiosInstance.get(ROUTES.medical.visites);
+            // Filtre côté serveur : la liste complète est paginée, et les visites du
+            // patient au-delà de la première page manquaient à l'historique (CLO-3).
+            const response = await axiosInstance.get(ROUTES.medical.visites, { params: { patient: patientId } });
             const allVisites = response.data.results || response.data;
-            const patientVisites = allVisites.filter(v => v.patient === patientId);
+            const patientVisites = allVisites.filter(v => String(v.patient) === String(patientId));
 
             const enriched = await Promise.all(
                 patientVisites.map(async (visite) => {
@@ -646,6 +650,15 @@ export const doctorApi = {
     /**
      * Mettre à jour le statut d'une visite (ex: terminer la consultation).
      */
+    /**
+     * Le médecin a fini : la visite quitte sa salle d'attente et attend la sortie,
+     * enregistrée par l'accueil une fois tout payé (RG-WP-005, fig. 3.9 de Serena).
+     */
+    terminerSoins: async (visiteId) => {
+        const response = await axiosInstance.post(ROUTES.medical.visitesTerminerSoins(visiteId));
+        return response.data;
+    },
+
     updateVisiteStatus: async (visiteId, statut) => {
         try {
             const response = await axiosInstance.patch(ROUTES.medical.visitesParId(visiteId), { statut });

@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { DashBoard } from '../../GlobalComponents/DashBoard';
 import { ReceptionistNavBar } from './ReceptionistNavBar';
 import { receptionistNavLink } from './receptionistNavLink';
-import { Calendar, Search, Clock, User, LayoutGrid, List as ListIcon, UserCheck } from 'lucide-react';
-import { Alert } from 'antd';
+import { Calendar, Search, Clock, User, LayoutGrid, List as ListIcon, UserCheck, Plus, Edit2, Trash2 } from 'lucide-react';
+import { Alert, Modal } from 'antd';
+import { ScheduleAppointmentModal } from './ScheduleAppointmentModal.jsx';
 import axiosInstance from "../../Utils/axiosInstance.js";
 import dayjs from 'dayjs';
 import { ConvertRdvToVisitModal } from './ConvertRdvToVisitModal.jsx';
@@ -20,6 +21,9 @@ export const Appointments = () => {
     const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
     const [canOpenSuccessModal, setCanOpenSuccessModal] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
+    // § 4.4.3 du rapport de Serena : le rendez-vous se prend à l'accueil (RDV-1).
+    const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+    const [rdvAModifier, setRdvAModifier] = useState(null);
 
     const fetchAppointments = async () => {
         setIsLoading(true);
@@ -31,11 +35,11 @@ export const Appointments = () => {
             const response = await axiosInstance.get(ROUTES.medical.patientRendezVous);
             const data = response.data;
             const rawList = Array.isArray(data) ? data : (data.results || []);
-            // RDV médecin / infirmier programmés — accueil à la réception le jour J.
-            const list = rawList.filter(
-                (apt) => apt.statut === 'PROGRAMME'
-                    && (apt.cree_par_role || 'RECEPTIONNISTE') !== 'RECEPTIONNISTE',
-            );
+            // Tous les rendez-vous programmés, quel que soit leur auteur (accueil, médecin,
+            // infirmier) : avant, ceux de l'accueil n'apparaissaient pas ici (RDV-1).
+            const list = rawList
+                .filter((apt) => apt.statut === 'PROGRAMME')
+                .sort((a, b) => new Date(a.date_heure) - new Date(b.date_heure));
 
             const enriched = await Promise.all(list.map(async (apt) => {
                 let patientLabel = "";
@@ -93,6 +97,47 @@ export const Appointments = () => {
     const getMedecinNom = (apt) => apt._medecinLabel || apt.personnel_concerne || "N/A";
     const getMotif = (apt) => apt.raison || apt.motif || "Consultation";
 
+    const annuler = (apt) => {
+        Modal.confirm({
+            title: 'Annuler ce rendez-vous ?',
+            content: `${getPatientNom(apt)} — ${dayjs(apt.date_heure).format('DD/MM/YYYY HH:mm')}`,
+            okText: 'Oui, annuler',
+            okType: 'danger',
+            cancelText: 'Non',
+            onOk: async () => {
+                await axiosInstance.patch(ROUTES.medical.patientRendezVousParId(apt.id), { statut: 'ANNULE' });
+                fetchAppointments();
+            },
+        });
+    };
+
+    const estAujourdhui = (apt) => dayjs(apt.date_heure).isSame(dayjs(), 'day');
+
+    const actionsRdv = (apt, grand = false) => (
+        <div className="flex items-center gap-2 shrink-0">
+            <button type="button" title="Modifier / reporter"
+                onClick={() => { setRdvAModifier(apt); setIsScheduleOpen(true); }}
+                className="p-2.5 bg-gray-50 text-gray-500 hover:bg-primary-start hover:text-white rounded-xl">
+                <Edit2 className="w-4 h-4" />
+            </button>
+            <button type="button" title="Annuler le rendez-vous" onClick={() => annuler(apt)}
+                className="p-2.5 bg-gray-50 text-red-500 hover:bg-red-500 hover:text-white rounded-xl">
+                <Trash2 className="w-4 h-4" />
+            </button>
+            {/* RG-WP-011 : le jour de l'arrivée, le rendez-vous devient une visite. */}
+            {estAujourdhui(apt) && (
+                <button
+                    type="button"
+                    onClick={() => { setSelectedRdv(apt); setIsConvertModalOpen(true); }}
+                    className={`inline-flex items-center gap-2 ${grand ? 'px-5 py-2.5 text-sm' : 'px-4 py-2 text-xs'} bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 shadow-sm`}
+                >
+                    <UserCheck className="w-4 h-4" />
+                    Accueillir
+                </button>
+            )}
+        </div>
+    );
+
     const filteredAppointments = appointments.filter(apt =>
         getPatientNom(apt).toLowerCase().includes(searchQuery.toLowerCase()) ||
         getMedecinNom(apt).toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -107,12 +152,20 @@ export const Appointments = () => {
                         <div>
                             <h2 className="text-2xl font-bold text-gray-800 flex items-center">
                                 <Calendar className="w-7 h-7 mr-2 text-primary-start" />
-                                Planning RDV
+                                Rendez-vous
                             </h2>
                             <p className="text-sm text-gray-500 mt-1">
-                                Accueillez les patients à l&apos;arrivée : conversion RDV → visite, puis caisse
+                                Prenez les rendez-vous ; le jour venu, « Accueillir » ouvre la visite et envoie le patient à la caisse
                             </p>
                         </div>
+                        <div className="flex gap-3 items-center">
+                        <button
+                            type="button"
+                            onClick={() => { setRdvAModifier(null); setIsScheduleOpen(true); }}
+                            className="bg-gradient-to-r from-primary-start to-primary-end text-white px-6 py-3 rounded-2xl font-black shadow-lg uppercase text-xs tracking-widest flex items-center gap-2"
+                        >
+                            <Plus className="w-5 h-5" /> Nouveau rendez-vous
+                        </button>
                         <div className="bg-white p-1 rounded-2xl shadow-sm border border-gray-100 flex gap-1">
                             <button type="button" onClick={() => setViewMode('table')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'table' ? 'bg-primary-start text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50'}`} title="Vue Tableau">
                                 <LayoutGrid className="w-5 h-5" />
@@ -120,6 +173,7 @@ export const Appointments = () => {
                             <button type="button" onClick={() => setViewMode('list')} className={`p-2.5 rounded-xl transition-all ${viewMode === 'list' ? 'bg-primary-start text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50'}`} title="Vue Liste">
                                 <ListIcon className="w-5 h-5" />
                             </button>
+                        </div>
                         </div>
                     </div>
 
@@ -184,14 +238,7 @@ export const Appointments = () => {
                                                         </div>
                                                     </td>
                                                     <td className="px-8 py-5 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => { setSelectedRdv(apt); setIsConvertModalOpen(true); }}
-                                                            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 shadow-sm"
-                                                        >
-                                                            <UserCheck className="w-4 h-4" />
-                                                            Accueillir
-                                                        </button>
+                                                        <div className="flex justify-end">{actionsRdv(apt)}</div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -214,14 +261,7 @@ export const Appointments = () => {
                                                     <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 opacity-50" />{getMotif(apt)}</span>
                                                 </div>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => { setSelectedRdv(apt); setIsConvertModalOpen(true); }}
-                                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 shadow-sm shrink-0"
-                                            >
-                                                <UserCheck className="w-4 h-4" />
-                                                Accueillir
-                                            </button>
+                                            {actionsRdv(apt, true)}
                                         </div>
                                     ))}
                                 </div>
@@ -238,6 +278,12 @@ export const Appointments = () => {
                     setSuccessMessage={setSuccessMessage}
                     setCanOpenSuccessModal={setCanOpenSuccessModal}
                     onConverted={fetchAppointments}
+                />
+                <ScheduleAppointmentModal
+                    isOpen={isScheduleOpen}
+                    onClose={() => { setIsScheduleOpen(false); setRdvAModifier(null); }}
+                    appointmentToEdit={rdvAModifier}
+                    onAppointmentScheduled={fetchAppointments}
                 />
                 <SuccessModal
                     isOpen={canOpenSuccessModal}

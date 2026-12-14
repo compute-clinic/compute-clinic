@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { libelleAntecedent } from "../../Utils/antecedents.js";
 import { useParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
 import { specialistNavLink } from "./lib/specialistNavLink.js";
@@ -141,7 +142,7 @@ export const SpecialistPatientDossier = () => {
                                     <p className="text-xs font-bold text-gray-400 uppercase mb-2">Antécédents médicaux</p>
                                     <ul className="text-sm text-gray-600 space-y-1">
                                         {patientData?.antecedents?.length > 0
-                                            ? patientData.antecedents.map((a, i) => <li key={i}>• {a.nom || a.description}</li>)
+                                            ? patientData.antecedents.map((a, i) => <li key={i}>• {libelleAntecedent(a)}</li>)
                                             : <li className="italic text-gray-400">Aucun antécédent</li>
                                         }
                                     </ul>
