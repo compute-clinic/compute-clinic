@@ -74,6 +74,11 @@ class Quittance(models.Model):
 
     # Champs externes (EXT)
     caissier_id = models.IntegerField(null=True, blank=True, verbose_name="ID Caissier", help_text="# EXT")
+    caissier_uuid = models.CharField(
+        max_length=36, null=True, blank=True, verbose_name="Identifiant du caissier",
+        help_text="# EXT : identifiant (UUID) de l'agent au service du personnel ; caissier_id (entier) "
+                  "ne pouvait pas le contenir et restait vide.",
+    )
     patient_id = models.CharField(max_length=36, null=True, blank=True, verbose_name="ID Patient", help_text="# EXT UUID ou référence")
     session_id = models.IntegerField(null=True, blank=True, verbose_name="ID Session", help_text="# EXT")
     visite_id = models.CharField(

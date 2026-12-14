@@ -495,6 +495,29 @@ POSTE_MODEL_MAP = {
     'rh': ResponsableRH,
 }
 
+# Libellé affiché de chaque poste : la SEULE table de vocabulaire. L'interface
+# lit « poste_libelle » dans chaque fiche, ou le catalogue GET /postes/.
+POSTE_LIBELLES = {
+    'medecin': 'Médecin',
+    'infirmier': 'Infirmier(ère)',
+    'receptioniste': 'Réceptionniste',
+    'caissier': 'Caissier',
+    'comptable': 'Comptable financier',
+    'comptable_matiere': 'Comptable matière',
+    'laborantin': 'Laborantin',
+    'pharmacien': 'Pharmacien',
+    'directeur': 'Directeur',
+    'admin': 'Administrateur',
+    'rh': 'Responsable RH',
+}
+
+
+def catalogue_postes():
+    """[{code, classe, libelle}] : un seul vocabulaire pour tous les services et l'interface."""
+    return [{'code': code, 'classe': modele.__name__, 'libelle': POSTE_LIBELLES.get(code, code)}
+            for code, modele in POSTE_MODEL_MAP.items()]
+
+
 CATEGORIE_POSTES = {
     'medical': {'medecin', 'infirmier', 'laborantin', 'pharmacien'},
     'admin': {'receptioniste', 'caissier', 'comptable', 'comptable_matiere', 'directeur', 'admin', 'rh'},
@@ -594,6 +617,7 @@ def serialize_personnel(instance, model_class):
         'service': instance.service.id_service if instance.service else None,
         'service_nom': instance.service.nom_service if instance.service and hasattr(instance.service, 'nom_service') else None,
         'poste': poste,
+        'poste_libelle': POSTE_LIBELLES.get(poste, poste),
     }
 
     if model_class == Medecin:
@@ -1552,3 +1576,11 @@ class DeprovisionTenantDataView(APIView):
             )
 
         return Response({'dropped': dropped}, status=status.HTTP_200_OK)
+
+
+
+class PostesView(APIView):
+    """GET /api/postes/ : catalogue des postes (code, classe du rôle, libellé affiché)."""
+
+    def get(self, request):
+        return Response(catalogue_postes())

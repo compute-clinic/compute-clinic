@@ -43,12 +43,12 @@ class QuittanceSerializer(serializers.ModelSerializer):
             'est_validee', 'est_urgence', 'est_comptabilisee',
             'est_assure', 'taux_couverture', 'montant_assurance', 'montant_patient',
             'assurance_id', 'compte_tiers', 'journal', 'exercice',
-            'caissier_id', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
+            'caissier_id', 'caissier_uuid', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
             'date_creation', 'date_modification',
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ]
         read_only_fields = ['id', 'numero', 'date_creation', 'date_modification',
-                            'montant_assurance', 'montant_patient']
+                            'montant_assurance', 'montant_patient', 'caissier_uuid']
 
 
 class QuittanceListSerializer(serializers.ModelSerializer):

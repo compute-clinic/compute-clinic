@@ -77,6 +77,40 @@ class RendezVousSerializer(serializers.ModelSerializer):
             'statut': {'required': False}
         }
 
+    def validate(self, attrs):
+        """Médecin désigné par son identifiant, et créneau protégé contre les doublons."""
+        import os
+        import uuid as uuid_lib
+        from datetime import timedelta
+        from .choices import StatutRDV
+
+        attrs = super().validate(attrs)
+        concerne = attrs.get('personnel_concerne', getattr(self.instance, 'personnel_concerne', None))
+        if not attrs.get('personnel_id') and concerne:
+            try:
+                attrs['personnel_id'] = uuid_lib.UUID(str(concerne).strip())
+            except ValueError:
+                pass  # ancien format « nom » : pas de contrôle possible sans identifiant
+        if os.getenv('RDV_CONTROLE_CRENEAU', '1') != '1':
+            return attrs
+        personnel_id = attrs.get('personnel_id', getattr(self.instance, 'personnel_id', None))
+        date_heure = attrs.get('date_heure', getattr(self.instance, 'date_heure', None))
+        statut = attrs.get('statut', getattr(self.instance, 'statut', StatutRDV.PROGRAMME))
+        if personnel_id and date_heure and statut == StatutRDV.PROGRAMME:
+            duree = timedelta(minutes=int(os.getenv('RDV_DUREE_MINUTES', '30')))
+            conflits = RendezVous.objects.filter(
+                personnel_id=personnel_id, statut=StatutRDV.PROGRAMME,
+                date_heure__gt=date_heure - duree, date_heure__lt=date_heure + duree,
+            )
+            if self.instance is not None:
+                conflits = conflits.exclude(pk=self.instance.pk)
+            if conflits.exists():
+                raise serializers.ValidationError({
+                    'date_heure': ["Ce créneau est déjà pris pour ce médecin. Choisissez une autre heure."],
+                    'code': 'CRENEAU_PRIS',
+                })
+        return attrs
+
     def get_patient_details(self, rendez_vous):
         patient = rendez_vous.patient
         return {

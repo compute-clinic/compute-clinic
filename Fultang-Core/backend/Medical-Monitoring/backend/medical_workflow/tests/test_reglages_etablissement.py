@@ -10,6 +10,8 @@ from medical_workflow.models import Visite
 from medical_workflow.scope import filtre_acces_soins
 from patient.models.patient import Patient
 
+from .contexte import SansEtablissementMixin
+
 
 def reglages(**changes):
     r = dict(DEFAUTS)
@@ -18,8 +20,9 @@ def reglages(**changes):
     return r
 
 
-class ReglagesVisiteTests(TestCase):
+class ReglagesVisiteTests(SansEtablissementMixin, TestCase):
     def setUp(self):
+        super().setUp()
         self.patient = Patient.objects.create(
             nom="Ateba", sexe="F", date_naissance="1990-05-02",
             statut_matrimonial="CELIBATAIRE", numero_securite_sociale="SSN-REG-1",
@@ -89,8 +92,9 @@ class ReglagesVisiteTests(TestCase):
         self.assertEqual(v.etape_parcours, "PAIEMENT_EXPIRE")
 
 
-class CopieDesReglagesALOuvertureTests(TestCase):
+class CopieDesReglagesALOuvertureTests(SansEtablissementMixin, TestCase):
     def setUp(self):
+        super().setUp()
         self.patient = Patient.objects.create(
             nom="Fouda", sexe="F", date_naissance="1985-01-20",
             statut_matrimonial="MARIEE", numero_securite_sociale="SSN-REG-2",

@@ -138,7 +138,9 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                 onClose();
             }, 1500);
         } catch (err) {
-            setError("Une erreur est survenue lors de l'enregistrement du rendez-vous.");
+            // Message du serveur quand il y en a un (ex. créneau déjà pris)
+            const creneau = err?.response?.data?.date_heure;
+            setError(Array.isArray(creneau) && creneau[0] ? creneau[0] : "Une erreur est survenue lors de l'enregistrement du rendez-vous.");
         } finally {
             setIsSubmitting(false);
         }

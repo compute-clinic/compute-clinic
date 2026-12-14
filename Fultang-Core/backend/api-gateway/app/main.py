@@ -774,7 +774,7 @@ async def refresh_token(body: RefreshRequest):
         raise HTTPException(status_code=401, detail="Refresh token invalide ou expiré")
 
     user_id = payload.get("sub")
-    new_access_token = create_access_token(data={
+    claims = {
         "sub": user_id,
         "tenant_id": payload.get("tenant_id"),
         "roles": payload.get("roles", []),
@@ -783,9 +783,59 @@ async def refresh_token(body: RefreshRequest):
         "prenom": payload.get("prenom") or "",
         "service_id": payload.get("service_id"),
         "service_nom": payload.get("service_nom") or "",
-    })
+    }
+    claims = await _relire_agent(claims)
 
+    new_access_token = create_access_token(data=claims)
     return {"access_token": new_access_token, "token_type": "bearer"}
+
+
+async def _relire_agent(claims: dict) -> dict:
+    """Relit l'agent au service du personnel avant de prolonger sa session.
+
+    Avant, le nom et le service étaient recopiés de l'ancien jeton pendant 7
+    jours : un agent muté gardait la vue de son ancien service. Désormais :
+    - agent supprimé ou qui n'est plus « Actif » : session refusée (401) ;
+    - nom, prénom et service : valeurs actuelles du personnel ;
+    - rôle : conservé (les comptes classés dans la mauvaise table doivent
+      d'abord être reclassés, décision en attente) ;
+    - personnel injoignable : ancien comportement, signalé dans le journal.
+    Les administrateurs de la plateforme (sans établissement) ne sont pas concernés.
+    """
+    roles = claims.get("roles") or []
+    if not claims.get("sub") or not claims.get("tenant_id") or "PLATFORM_ADMIN" in roles:
+        return claims
+    headers = {
+        "X-User-ID": str(claims["sub"]),
+        "X-User-Roles": ",".join(roles),
+        "X-Tenant-ID": str(claims["tenant_id"]),
+        "X-Internal-Service-Token": settings.TENANT_SERVICE_INTERNAL_TOKEN or "",
+        "Accept": "application/json",
+    }
+    try:
+        reponse = await client.get(
+            f"{settings.SERVICE_PERSONNEL_URL}/api/personnel/{claims['sub']}/", headers=headers, timeout=5.0,
+        )
+    except httpx.RequestError as exc:
+        logger.warning("Prolongation de session sans relecture de l'agent %s : %s", claims["sub"], exc)
+        return claims
+    if reponse.status_code == 404:
+        raise HTTPException(status_code=401, detail="Ce compte n'existe plus : reconnectez-vous.")
+    if reponse.status_code != 200:
+        logger.warning("Relecture de l'agent %s impossible : HTTP %s", claims["sub"], reponse.status_code)
+        return claims
+    agent = reponse.json()
+    statut = agent.get("statut")
+    if statut and statut != "Actif":
+        raise HTTPException(status_code=401, detail=f"Ce compte n'est plus actif ({statut}) : contactez le RH.")
+    return dict(
+        claims,
+        nom=agent.get("nom") or "",
+        prenom=agent.get("prenom") or "",
+        email=agent.get("email") or claims.get("email") or "",
+        service_id=agent.get("service"),
+        service_nom=agent.get("service_nom") or "",
+    )
 
 
 # ---------------------------------------------------------------------------

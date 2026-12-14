@@ -230,7 +230,9 @@ export const NurseAppointments = () => {
                 loadAppointments();
             }, 1400);
         } catch (err) {
-            setModalError("Erreur lors de la création du rendez-vous. Réessayez.");
+            // Message du serveur quand il y en a un (ex. créneau déjà pris)
+            const creneau = err?.response?.data?.date_heure;
+            setModalError(Array.isArray(creneau) && creneau[0] ? creneau[0] : "Erreur lors de la création du rendez-vous. Réessayez.");
         } finally {
             setIsSaving(false);
         }

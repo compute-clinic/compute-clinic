@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     ServiceViewSet, MedecinViewSet, MedecinGeneralisteViewSet, InfirmiereViewSet, ReceptionnisteViewSet,
     ComptableFinancierViewSet, ComptableMatiereViewSet, CaissierViewSet, LaborantinViewSet,
-    PharmacienViewSet, DirecteurViewSet, AdminViewSet, AuthVerifyView, PersonnelViewSet,
+    PharmacienViewSet, DirecteurViewSet, AdminViewSet, AuthVerifyView, PersonnelViewSet, PostesView,
     PrimeViewSet, ProvisionDatabaseView, CreateFirstAdminView, FunctionalServiceInvalidateView,
     ArchiveTenantDataView, DeprovisionTenantDataView,
     AdminActivationVerifyView, AdminActivationCompleteView, TenantAdminEmailsView,
@@ -30,6 +30,7 @@ router.register(r'demandes-services', DemandeServiceViewSet, basename='demande-s
 
 urlpatterns = [
     path('auth/verify/', AuthVerifyView.as_view(), name='auth-verify'),
+    path('postes/', PostesView.as_view(), name='postes'),
     path('internal/provision-database/', ProvisionDatabaseView.as_view(), name='internal-provision-database'),
     path('internal/create-first-admin/', CreateFirstAdminView.as_view(), name='internal-create-first-admin'),
     path('internal/primary-tenant-admin/', PrimaryTenantAdminView.as_view(), name='internal-primary-tenant-admin'),

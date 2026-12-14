@@ -189,6 +189,10 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         save_kwargs = {**assurance_extra}
         if caissier_id is not None:
             save_kwargs['caissier_id'] = caissier_id
+        # Le caissier connecté (identifiant de la passerelle), jamais une valeur fournie par l'écran.
+        uid = self.request.META.get('HTTP_X_USER_ID')
+        if uid:
+            save_kwargs['caissier_uuid'] = str(uid)[:36]
         instance = serializer.save(**save_kwargs)
         # Déterminer le journal
         mapping = {

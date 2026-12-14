@@ -1,10 +1,14 @@
+// Repli seulement : le libellé officiel vient du service du personnel
+// (champ « poste_libelle » de chaque fiche, catalogue GET /personnel/postes/).
+// « comptable » désigne la comptabilité FINANCIÈRE (corrigé côté serveur) :
+// l'afficher « Comptable Matière » trompait le RH.
 const POSTE_LABELS = {
     directeur: "Directeur Général",
-    comptable: "Comptable Matière",
+    comptable: "Comptable financier",
     comptable_matiere: "Comptable Matière",
     compta_matiere: "Comptable Matière",
     pharmacien: "Pharmacien",
-    caissier: "Comptable Financier / Caissier",
+    caissier: "Caissier",
     comptable_financier: "Comptable Financier",
     medecin: "Médecin",
     medecin_generaliste: "Médecin Généraliste",
@@ -28,7 +32,7 @@ export function getPersonnelPosteLabel(poste) {
 }
 
 export function formatPersonnelOption(person) {
-    const role = getPersonnelPosteLabel(person.poste);
+    const role = person.poste_libelle || getPersonnelPosteLabel(person.poste);
     const name = `${person.nom || ""} ${person.prenom || ""}`.trim();
     const matricule = person.matricule ? ` [${person.matricule}]` : "";
     return `${role} — ${name}${matricule}`;

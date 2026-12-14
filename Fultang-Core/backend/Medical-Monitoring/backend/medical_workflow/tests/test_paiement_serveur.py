@@ -7,13 +7,16 @@ from rest_framework.test import APITestCase
 from medical_workflow.models import Visite
 from patient.models.patient import Patient
 
+from .contexte import SansEtablissementMixin, contexte_sans_etablissement
+
 JETON = 'jeton-interne-test'
 
 
 @override_settings(TENANT_SERVICE_INTERNAL_TOKEN=JETON)
-@patch('medical_workflow.views_interne.set_tenant_context')
-class PaiementConfirmeParLeServeurTests(APITestCase):
+@patch('medical_workflow.views_interne.set_tenant_context', side_effect=contexte_sans_etablissement)
+class PaiementConfirmeParLeServeurTests(SansEtablissementMixin, APITestCase):
     def setUp(self):
+        super().setUp()
         self.patient = Patient.objects.create(
             nom="Kengne", sexe="M", date_naissance="1980-02-02",
             statut_matrimonial="MARIE", numero_securite_sociale="SSN-PAI-1",
@@ -52,8 +55,9 @@ class PaiementConfirmeParLeServeurTests(APITestCase):
         self.assertEqual(self.poster(tenant=None).status_code, 400)
 
 
-class AncienneVoieReserveeALaCaisseTests(APITestCase):
+class AncienneVoieReserveeALaCaisseTests(SansEtablissementMixin, APITestCase):
     def setUp(self):
+        super().setUp()
         self.patient = Patient.objects.create(
             nom="Owona", sexe="F", date_naissance="1992-07-07",
             statut_matrimonial="CELIBATAIRE", numero_securite_sociale="SSN-PAI-2",

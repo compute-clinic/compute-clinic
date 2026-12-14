@@ -156,6 +156,10 @@ class RendezVous(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='rendez_vous')
     motif = models.TextField(verbose_name=_("Motif"))
     personnel_concerne = models.CharField(max_length=255, verbose_name=_("Personnel concerné"))
+    # Identifiant de l'agent (service du personnel). « personnel_concerne » reste
+    # rempli pour l'interface actuelle ; le contrôle des créneaux se fait sur cet id.
+    personnel_id = models.UUIDField(null=True, blank=True, db_index=True,
+                                    verbose_name=_("Identifiant du personnel concerné"))
     date_heure = models.DateTimeField(verbose_name=_("Date et heure"))
     statut = models.CharField(max_length=20, choices=StatutRDV.choices, default=StatutRDV.PROGRAMME, verbose_name=_("Statut"))
     # Rôle de l'auteur du RDV : détermine le routage vers les salles d'attente
