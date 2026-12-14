@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { quantiteNombre } from "../../Utils/pharmacieStock.js";
+import { allergiesEnConflit } from "../../Utils/allergies.js";
 import { PharmacistDashBoard } from "./Components/PharmacistDashboard.jsx";
 import { PharmacistNavLink } from "./PharmacistNavLink.js";
 import {
@@ -8,6 +10,7 @@ import {
 import {
   getPrescriptions,
   validerPrescription,
+  signalerAnomalie,
   getPatientAllergies,
   checkMedicamentEnStock
 } from "../../services/pharmacistApi.js";
@@ -93,7 +96,7 @@ export const PharmacistPrescriptions = () => {
       // Vérification stock pour chaque médicament
       const stockChecks = await Promise.all(
         item.medications.map(med =>
-          checkMedicamentEnStock(med.nom).then(ok => ({ id: med.id, ok }))
+          checkMedicamentEnStock(med.nom, quantiteNombre(med.quantite)).then(ok => ({ id: med.id, ok }))
         )
       );
       const stockMap = {};
@@ -114,19 +117,31 @@ export const PharmacistPrescriptions = () => {
 
   // Valider toutes les lignes de prescription d'une consultation
   const handleValidate = async (item) => {
-    // Vérifier qu'aucun médicament n'est absent du stock (false = absent)
-    const manquants = item.medications.filter(med => modalStockStatus[med.id] === false);
-    if (manquants.length > 0) {
-      alert(
-        `Impossible de valider : les médicaments suivants sont absents du stock :\n` +
-        manquants.map(m => `• ${m.nom}`).join('\n')
-      );
-      return;
-    }
+    // Un médicament absent du stock, ou contraire à une allergie connue, n'est pas validé :
+    // il est signalé au médecin (anomalie de prescription). Les autres lignes sont validées
+    // et pourront être délivrées après paiement (avant : tout était bloqué par une seule ligne).
+    const aSignaler = item.medications
+      .map(med => {
+        const motifs = [];
+        if (modalStockStatus[med.id] === false) motifs.push('absent du stock de la pharmacie');
+        const conflits = allergiesEnConflit(med.nom, modalAllergies);
+        if (conflits.length) motifs.push(`patient allergique (${conflits.map(a => a.declencheur).join(', ')})`);
+        return { med, motifs };
+      })
+      .filter(x => x.motifs.length);
+    const aValider = item.medications.filter(med => !aSignaler.some(x => x.med.id === med.id));
+    if (aSignaler.length && !window.confirm(
+      'Ces médicaments ne seront pas validés et seront signalés au médecin :\n'
+      + aSignaler.map(x => `• ${x.med.nom} — ${x.motifs.join(' ; ')}`).join('\n')
+      + (aValider.length ? `\n\nValider les ${aValider.length} autre(s) ?` : '\n\nContinuer ?')
+    )) return;
 
     try {
       setValidating(true);
-      await Promise.all(item.medications.map(med => validerPrescription(med.id)));
+      await Promise.all([
+        ...aSignaler.map(x => signalerAnomalie(x.med.id, `Signalé par la pharmacie : ${x.motifs.join(' ; ')}.`)),
+        ...aValider.map(med => validerPrescription(med.id)),
+      ]);
       closeModal();
       handleRefresh();
     } catch (error) {
@@ -388,8 +403,10 @@ export const PharmacistPrescriptions = () => {
                         <div className="flex items-center gap-2 text-slate-400 text-sm">
                           <Loader2 className="w-4 h-4 animate-spin" /> Chargement...
                         </div>
+                      ) : modalAllergies === null ? (
+                        <p className="text-[13px] text-red-600 font-semibold">Allergies impossibles à vérifier : demandez au patient avant de délivrer.</p>
                       ) : modalAllergies.length === 0 ? (
-                        <p className="text-[13px] text-slate-400 italic">Aucune allergie connue.</p>
+                        <p className="text-[13px] text-slate-400 italic">Aucune allergie enregistrée au dossier.</p>
                       ) : (
                         <div className="flex flex-wrap gap-2">
                           {modalAllergies.map((allergy, i) => (
@@ -397,7 +414,8 @@ export const PharmacistPrescriptions = () => {
                               key={i}
                               className="px-3 py-1 bg-orange-50 text-orange-700 border border-orange-200 rounded-full text-[12px] font-semibold"
                             >
-                              {allergy.nom || allergy.substance || allergy}
+                              {allergy.declencheur || allergy.nom || allergy.substance || 'Allergie'}
+                              {allergy.manifestation ? ` — ${allergy.manifestation}` : ''}
                             </span>
                           ))}
                         </div>
@@ -410,6 +428,7 @@ export const PharmacistPrescriptions = () => {
                       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                         {item.medications.map((med, idx) => {
                           const inStock = modalStockStatus[med.id];
+                          const conflits = allergiesEnConflit(med.nom, modalAllergies);
                           return (
                             <div
                               key={med.id || idx}
@@ -425,6 +444,12 @@ export const PharmacistPrescriptions = () => {
                                 <span className="text-[12px] text-slate-500">
                                   Posologie : {med.posologie || 'Non spécifiée'}
                                 </span>
+                                {conflits.length > 0 && (
+                                  <span className="mt-1 flex items-center gap-1 text-[12px] font-bold text-red-700">
+                                    <AlertTriangle className="w-3.5 h-3.5" />
+                                    Patient allergique : {conflits.map((a) => a.declencheur).join(', ')} — à signaler au médecin
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-3 mt-2 md:mt-0">
                                 <span className="text-[13px] font-semibold text-slate-600">
@@ -457,7 +482,7 @@ export const PharmacistPrescriptions = () => {
                       <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl">
                         <AlertTriangle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                         <p className="text-[13px] text-red-700 font-medium">
-                          Un ou plusieurs médicaments sont absents du stock. Veuillez approvisionner avant de valider.
+                          Un ou plusieurs médicaments sont absents du stock : à la validation, ils seront signalés au médecin ; les autres pourront être délivrés.
                         </p>
                       </div>
                     )}
@@ -473,17 +498,17 @@ export const PharmacistPrescriptions = () => {
                       </button>
                       <button
                         onClick={() => handleValidate(item)}
-                        disabled={validating || hasStockIssue}
+                        disabled={validating}
                         className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-[14px] transition-all shadow-sm ${
                           hasStockIssue
-                            ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                            ? 'bg-amber-500 text-white hover:opacity-90 border border-amber-500'
                             : 'bg-primary-start text-white hover:opacity-90 border border-primary-start'
                         }`}
                       >
                         {validating ? (
                           <><Loader2 className="w-4 h-4 animate-spin" /> Validation...</>
                         ) : (
-                          <><Check className="w-4 h-4" /> Valider la prescription</>
+                          <><Check className="w-4 h-4" /> {hasStockIssue ? 'Valider la prescription (en signalant les absents)' : 'Valider la prescription'}</>
                         )}
                       </button>
                     </div>

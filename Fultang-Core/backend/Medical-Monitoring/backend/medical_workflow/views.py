@@ -900,6 +900,11 @@ class MedicamentPrescritViewSet(viewsets.ModelViewSet):
         data['pharmacien_id'] = data.get('pharmacien_id', '00000000-0000-0000-0000-000000000000') # fallback
         serializer = DelivranceMedicamentSerializer(data=data)
         if serializer.is_valid():
+            # Le stock de la pharmacie baisse AVANT que la délivrance soit enregistrée
+            # (PHA-4, PHA-6, PHA-7) : c'est le serveur qui le fait, plus l'écran.
+            refus = self._vendre_en_pharmacie(request, med)
+            if refus:
+                return refus
             delivrance = serializer.save()
             med.statut = 'DELIVREE'
             med.save()
@@ -921,6 +926,50 @@ class MedicamentPrescritViewSet(viewsets.ModelViewSet):
                 },
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @staticmethod
+    def _vendre_en_pharmacie(request, med):
+        """Vente enregistrée en comptabilité matière ; None si c'est fait, sinon la réponse de refus.
+
+        Selon le réglage « produits.fournis_par » : « famille » = la famille apporte le
+        produit, rien ne sort du stock ; « les_deux » = un produit absent du catalogue
+        est supposé apporté par la famille.
+        """
+        from core.interne import routes
+        from core.interne.client import appeler
+        visite = _visite_de(med)
+        fournis_par = visite.regle('produits.fournis_par') if visite is not None else 'pharmacie'
+        if fournis_par == 'famille':
+            return None
+        patient = ''
+        try:
+            patient = f"{med.consultation.patient.nom} {med.consultation.patient.prenom or ''}".strip()
+        except Exception:
+            pass
+        rep = appeler(routes.COMPTA_MATIERE, routes.ROUTES_COMPTA_MATIERE['vente_pharmacie'], request=request,
+                      methode='POST', donnees={
+                          'reference': str(med.id), 'nom': med.nom, 'quantite': _quantite_prescrite(med.quantite),
+                          'patient': patient, 'personnel_id': request.META.get('HTTP_X_USER_ID') or 'pharmacie',
+                      })
+        if rep.ok:
+            return None
+        if rep.statut == 404 and fournis_par == 'les_deux':
+            return None
+        if rep.statut == 404:
+            return Response({'error': f"« {med.nom} » n'est pas au catalogue de la pharmacie : impossible de le délivrer.",
+                             'code': 'ARTICLE_INCONNU'}, status=status.HTTP_409_CONFLICT)
+        if rep.statut == 409:
+            return Response({'error': f"Stock insuffisant pour « {med.nom} » : la délivrance est refusée.",
+                             'code': 'STOCK_INSUFFISANT'}, status=status.HTTP_409_CONFLICT)
+        return Response({'error': "Le stock de la pharmacie ne répond pas : réessayez dans un instant.",
+                         'code': 'STOCK_INJOIGNABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _quantite_prescrite(valeur):
+    import re
+    m = re.search(r'\d+', str(valeur or ''))
+    return max(1, int(m.group())) if m else 1
+
 
 class InterventionChirurgicaleViewSet(viewsets.ModelViewSet):
     """Interventions chirurgicales — CORR-A3-013/014/015."""

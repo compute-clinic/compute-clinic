@@ -100,8 +100,8 @@ export const LaboratoryAnalyse = () => {
                 <div className="flex-1">
                   <label className="block text-sm font-semibold text-[#185FA5] mb-1.5">Statut examen</label>
                   <select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#185FA5] opacity-50 cursor-not-allowed"
-                    name="statut" value="en_attente" disabled>
-                    <option value="en_attente">EN_ATTENTE (Fixé)</option>
+                    name="statut" value="preleve" disabled>
+                    <option value="preleve">PRÉLEVÉ (fixé)</option>
                   </select>
                 </div>
                 <div className="flex-1">
@@ -211,7 +211,7 @@ export const LaboratoryAnalyse = () => {
               >
                 {(() => {
                   const patientData = patients.find(p => p.id === selectedPatient);
-                  const patientExams = (exams[selectedPatient] || []).filter(e => e.status === 'en_attente');
+                  const patientExams = (exams[selectedPatient] || []).filter(e => ['preleve', 'en_cours'].includes(e.status)); // prélevés (le prélèvement se fait à la Réception, sur reçu de caisse)
                   return (
                     <div
                       className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto flex flex-col"
@@ -234,7 +234,7 @@ export const LaboratoryAnalyse = () => {
                       <div className="p-6">
                         {patientExams.length === 0 ? (
                           <div className="py-8 text-center text-slate-500 text-sm border border-dashed border-slate-200 rounded-xl">
-                            Aucun examen en attente pour ce patient.
+                            Aucun examen prélevé pour ce patient (le prélèvement se fait dans « Réception »).
                           </div>
                         ) : (
                           <div className="flex flex-col">

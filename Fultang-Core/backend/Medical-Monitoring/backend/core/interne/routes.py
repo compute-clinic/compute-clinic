@@ -10,11 +10,13 @@ import os
 PERSONNEL = "personnel"
 AGENT_CLINIQUE = "agent-clinique"
 ETABLISSEMENTS = "etablissements"
+COMPTA_MATIERE = "compta-matiere"
 
 SERVICES = {
     PERSONNEL: os.getenv("SERVICE_PERSONNEL_URL", "http://fultang-personnel:8000"),
     AGENT_CLINIQUE: os.getenv("CLINICAL_AGENT_URL", "http://fultang-clinical-agent:9000"),
     ETABLISSEMENTS: os.getenv("TENANT_SERVICE_URL", "http://fultang-tenant-web:8000"),
+    COMPTA_MATIERE: os.getenv("SERVICE_COMPTA_MATIERE_URL", "http://fultang-compta-matiere-backend:8000"),
 }
 
 ROUTES_PERSONNEL = {
@@ -28,6 +30,10 @@ ROUTES_AGENT_CLINIQUE = {
 
 ROUTES_ETABLISSEMENTS = {
     "parametres": "/api/tenants/parametres/resolve/",
+}
+
+ROUTES_COMPTA_MATIERE = {
+    "vente_pharmacie": "/api/compta_matiere/internal/ventes-pharmacie/",
 }
 
 # Délais en secondes (un seul réglage, au lieu d'un délai différent par appel)

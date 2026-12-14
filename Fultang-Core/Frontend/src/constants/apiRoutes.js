@@ -82,6 +82,7 @@ export const ROUTES = {
         patientsSoins: (patientId) => `/patients/${patientId}/soins/`,
         personnesAPrevenir: '/personnes-a-prevenir/',
         personnesAPrevenirParId: (papId) => `/personnes-a-prevenir/${papId}/`,
+        prescriptionsAnomalie: (prescriptionId) => `/prescriptions/${prescriptionId}/anomalie/`,
         prescriptionsDelivrer: (prescriptionId) => `/prescriptions/${prescriptionId}/delivrer/`,
         prescriptionsExamens: '/prescriptions-examens/',
         prescriptionsMedicaments: '/prescriptions-medicaments/',

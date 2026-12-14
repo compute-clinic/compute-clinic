@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { formatApiError } from "../Utils/formatApiError.js";
 import axiosInstance from '../Utils/axiosInstance';
 import {
   getAllExams,
@@ -144,6 +145,9 @@ export const useLaboratoryData = () => {
           anatomie: exam.anatomie || '—',
           medecin: nomMedecin,
           status: exam.statut?.toLowerCase() || 'en_attente',
+          // RG-CF-001 : l'examen est payé à la caisse avant d'être réalisé, sauf urgence.
+          paye: !!(exam.paiement_valide || exam.urgence),
+          urgence: !!exam.urgence,
           // Prélèvement
           prelevement: exam.prelevement || null,
           // Résultat
@@ -190,7 +194,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur enregistrement prélèvement", err);
-      alert("Erreur lors de l'enregistrement du prélèvement : " + (err.response?.data ? JSON.stringify(err.response.data) : err.message));
+      alert(formatApiError(err, "Erreur lors de l'enregistrement du prélèvement."));
     }
   };
 
@@ -204,7 +208,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur enregistrement résultats", err);
-      alert("Erreur lors de l'enregistrement des résultats : " + (err.response?.data ? JSON.stringify(err.response.data) : err.message));
+      alert(formatApiError(err, "Erreur lors de l'enregistrement des résultats."));
     }
   };
 
@@ -238,9 +242,9 @@ export const useLaboratoryData = () => {
     (exams[p.id] || []).some(e => ['en_attente', 'preleve'].includes(e.status))
   );
 
-  // Analyse : examens PRELEVE ou EN_ATTENTE (prêts pour saisie de résultat)
+  // Analyse : examens prélevés (LAB-2 : un examen en attente, non payé, n'est pas « en cours »)
   const analysePatients = patients.filter(p =>
-    (exams[p.id] || []).some(e => ['preleve', 'en_cours', 'en_attente'].includes(e.status))
+    (exams[p.id] || []).some(e => ['preleve', 'en_cours'].includes(e.status))
   );
 
   // Résultats : examens REALISE (résultats saisis, en attente de validation)

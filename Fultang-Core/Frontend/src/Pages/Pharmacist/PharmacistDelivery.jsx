@@ -3,6 +3,8 @@ import { PharmacistDashBoard } from "./Components/PharmacistDashboard.jsx";
 import { PharmacistNavLink } from "./PharmacistNavLink.js";
 import { Filter, X, Link, CheckCircle, Loader2, Package } from "lucide-react";
 import { getPrescriptions, delivrerMedicament } from "../../services/pharmacistApi.js";
+import { quantiteNombre } from "../../Utils/pharmacieStock.js";
+import { formatApiError } from "../../Utils/formatApiError.js";
 
 export const PharmacistDelivery = () => {
   const [deliveryData, setDeliveryData] = useState([]);
@@ -60,12 +62,20 @@ export const PharmacistDelivery = () => {
 
   // Délivrer un médicament individuel
   const handleDeliver = async (prescriptionId, quantite) => {
+    const pres = deliveryData.flatMap(p => p.prescriptions).find(p => p.id === prescriptionId);
     try {
       setDelivering(prev => ({ ...prev, [prescriptionId]: true }));
-      const result = await delivrerMedicament(prescriptionId, quantite ?? 1);
-      if (result?.circuit_financier?.message) {
-        alert(`${result.circuit_financier.message}\nPatient : ${result.circuit_financier.patient_id || '—'}`);
+      // Entretiens de terrain (CHU) : le pharmacien remet le médicament sur présentation
+      // du reçu de caisse ; seule l'urgence avérée passe avant le paiement.
+      if (pres && !pres.paiement_valide && !pres.urgence) {
+        alert(`${pres.nom} n'est pas encore payé : envoyez le patient à la caisse, puis délivrez sur présentation du reçu.`);
+        return;
       }
+      // PHA-4, PHA-6, PHA-7 : le serveur vérifie le stock, enregistre la vente et le fait
+      // baisser AVANT d'enregistrer la délivrance ; un refus (stock insuffisant, produit
+      // absent du catalogue) arrive ici comme une erreur avec son message.
+      const qte = Math.max(1, parseInt(quantite, 10) || 1);
+      await delivrerMedicament(prescriptionId, qte);
 
       // Mettre à jour localement le statut du médicament
       setDeliveryData(prev =>
@@ -116,7 +126,7 @@ export const PharmacistDelivery = () => {
 
     } catch (e) {
       console.error("Erreur lors de la délivrance", e);
-      alert("Erreur lors de la délivrance.");
+      alert(formatApiError(e, "Erreur lors de la délivrance."));
     } finally {
       setDelivering(prev => ({ ...prev, [prescriptionId]: false }));
     }
@@ -343,7 +353,8 @@ export const PharmacistDelivery = () => {
  * Carte d'un médicament à délivrer avec champ quantité éditable.
  */
 const MedicamentCard = ({ pres, idx, delivering, onDeliver }) => {
-  const [quantite, setQuantite] = useState(pres.quantite ?? 1);
+  const [quantite, setQuantite] = useState(quantiteNombre(pres.quantite));
+  const paye = pres.paiement_valide || pres.urgence;
 
   return (
     <div className="bg-white border border-emerald-200 rounded-xl p-5 shadow-sm">
@@ -356,9 +367,19 @@ const MedicamentCard = ({ pres, idx, delivering, onDeliver }) => {
             <span className="text-[12px] text-slate-400 ml-2">({pres.type_medicament})</span>
           )}
         </div>
-        <span className="px-2.5 py-1 bg-amber-50 text-amber-700 rounded-full text-[11px] font-semibold border border-amber-100">
-          Validée
-        </span>
+        {pres.paiement_valide ? (
+          <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-[11px] font-semibold border border-emerald-100">
+            Payé à la caisse
+          </span>
+        ) : pres.urgence ? (
+          <span className="px-2.5 py-1 bg-orange-50 text-orange-700 rounded-full text-[11px] font-semibold border border-orange-100">
+            Urgence — paiement différé
+          </span>
+        ) : (
+          <span className="px-2.5 py-1 bg-red-50 text-red-700 rounded-full text-[11px] font-semibold border border-red-100">
+            Non payé — envoyer à la caisse
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -381,7 +402,8 @@ const MedicamentCard = ({ pres, idx, delivering, onDeliver }) => {
       <div className="flex justify-end pt-3 border-t border-slate-100">
         <button
           onClick={() => onDeliver(pres.id, quantite)}
-          disabled={delivering[pres.id]}
+          disabled={delivering[pres.id] || !paye}
+          title={!paye ? "Le patient doit d'abord payer ce médicament à la caisse" : undefined}
           className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition-all disabled:opacity-60"
         >
           {delivering[pres.id] ? (

@@ -301,28 +301,34 @@ export const LaboratoryReception = () => {
                               statut={exam.status === 'en_attente' ? 'EN_ATTENTE' : exam.status.toUpperCase()}
                             />
                           ))}
-                          {patientExams.some(e => e.status === 'en_attente') && (
+                          {patientExams.some(e => e.status === 'en_attente' && !e.paye) && (
+                            <div className="mt-2 mb-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                              {patientExams.filter(e => e.status === 'en_attente' && !e.paye).map(e => e.name).join(', ')} :
+                              {' '}non payé. Envoyez le patient à la caisse ; le prélèvement se fait sur présentation du reçu.
+                            </div>
+                          )}
+                          {patientExams.some(e => e.status === 'en_attente' && e.paye) && (
                             <div className="flex gap-4 mt-2">
                               <button className="flex-1 py-2.5 text-center text-[#185FA5] border border-[#185FA5] rounded-lg text-sm font-semibold hover:bg-slate-50 transition-colors" onClick={() => {
-                                const exam = patientExams.find(e => e.status === 'en_attente');
+                                const exam = patientExams.find(e => e.status === 'en_attente' && e.paye);
                                 if (exam) {
                                   enregistrerPrelevement(selectedPatient, exam.id, {
                                     type_echantillon: 'Sang veineux',
                                     conditions_transport: 'Température ambiante',
                                     conforme: true,
                                     commentaire: 'Prélèvement conforme, échantillon réceptionné.',
-                                    laborantin_id: `Laborantin ${APP_NAME}`
+                                    // laborantin_id : identifiant du compte connecté (le texte « Laborantin … » était refusé)
                                   });
                                 }
                               }}>Enregistrer prélèvement</button>
                               <button className="flex-1 py-2.5 text-center text-teal-600 border border-teal-600 rounded-lg text-sm font-semibold hover:bg-slate-50 transition-colors" onClick={() => {
-                                patientExams.filter(e => e.status === 'en_attente').forEach(exam => {
+                                patientExams.filter(e => e.status === 'en_attente' && e.paye).forEach(exam => {
                                   enregistrerPrelevement(selectedPatient, exam.id, {
                                     type_echantillon: 'Échantillon standard',
                                     conditions_transport: 'Température ambiante',
                                     conforme: true,
                                     commentaire: 'Tous les échantillons réceptionnés.',
-                                    laborantin_id: `Laborantin ${APP_NAME}`
+                                    // laborantin_id : identifiant du compte connecté (le texte « Laborantin … » était refusé)
                                   });
                                 });
                               }}>Réceptionner tous ✓</button>

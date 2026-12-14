@@ -1,6 +1,11 @@
-import { Activity, FileText, Clock } from "lucide-react";
+import { Activity, FileText, Clock, TestTube } from "lucide-react";
 
 export const LaboratoryNavLink = [
+    {
+        name: "Réception",
+        link: "/laboratory-assistant/reception",
+        icon: TestTube
+    },
     {
         name: "Analyse",
         link: "/laboratory-assistant/analyse",

@@ -127,3 +127,52 @@ class SortieEtOrdreTests(DansUnEtablissementMixin, APITestCase):
         r = self.client.post(f'{URL}/visites/{v.id}/hospitalisations/', {'motif': 'Encore'}, format='json',
                              **entetes('Medecin'))
         self.assertEqual((r.status_code, r.data['code']), (400, 'HOSPITALISATION_EN_COURS'))
+
+
+@override_settings(TENANT_SERVICE_INTERNAL_TOKEN=JETON)
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class DelivranceEtStockTests(DansUnEtablissementMixin, APITestCase):
+    """La délivrance fait baisser le stock de la pharmacie, par le serveur (PHA-4, PHA-6, PHA-7)."""
+
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(nom="Menga", prenom="Ines", sexe="F", date_naissance="1990-09-09",
+                                              statut_matrimonial="CELIBATAIRE", numero_securite_sociale="SSN-ACT-3")
+
+    def medicament(self, fournis_par='pharmacie'):
+        v = Visite.objects.create(patient=self.patient, motif_visite="Toux", service_id=SERVICE, paiement_valide=True,
+                                  reglages=dict(DEFAUTS, **{'produits.fournis_par': fournis_par}))
+        c = Consultation.objects.create(visite=v, patient=self.patient, motif="Toux")
+        return MedicamentPrescrit.objects.create(consultation=c, nom="Paracétamol 500mg", quantite="2 boîtes",
+                                                 type_medicament="comprimé", posologie="3/j", paiement_valide=True)
+
+    def delivrer(self, med):
+        return self.client.post(f'{URL}/prescriptions/{med.id}/delivrer/', {'quantite_delivree': 2}, format='json',
+                                **entetes('Pharmacien'))
+
+    def test_la_vente_est_enregistree_avant_la_delivrance(self, _f):
+        from core.interne.client import ReponseInterne
+        med = self.medicament()
+        with patch('core.interne.client.appeler', return_value=ReponseInterne(True, 201, {'stock_restant': 8})) as appel:
+            r = self.delivrer(med)
+        self.assertIn(r.status_code, (200, 201), r.content)
+        corps = appel.call_args.kwargs['donnees']
+        self.assertEqual((corps['reference'], corps['quantite']), (str(med.id), 2))
+        med.refresh_from_db()
+        self.assertEqual(med.statut, 'DELIVREE')
+
+    def test_stock_insuffisant_refuse(self, _f):
+        from core.interne.client import ReponseInterne
+        med = self.medicament()
+        with patch('core.interne.client.appeler', return_value=ReponseInterne(False, 409, erreur='stock')):
+            r = self.delivrer(med)
+        self.assertEqual((r.status_code, r.data['code']), (409, 'STOCK_INSUFFISANT'))
+        med.refresh_from_db()
+        self.assertNotEqual(med.statut, 'DELIVREE')
+
+    def test_produit_apporte_par_la_famille(self, _f):
+        med = self.medicament(fournis_par='famille')
+        with patch('core.interne.client.appeler') as appel:
+            r = self.delivrer(med)
+        appel.assert_not_called()
+        self.assertIn(r.status_code, (200, 201), r.content)

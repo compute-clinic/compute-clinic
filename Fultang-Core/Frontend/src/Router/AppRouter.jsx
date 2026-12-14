@@ -78,6 +78,9 @@ export function AppRoute() {
     const SpecialistHospitalizedPatients = React.lazy(async () => ({ default: (await import("../Pages/Specialist/SpecialistHospitalizedPatients.jsx")).SpecialistHospitalizedPatients }));
     const SpecialistAppointments = React.lazy(async () => ({ default: (await import("../Pages/Specialist/SpecialistAppointments.jsx")).SpecialistAppointments }));
 
+    // Page de réception des prélèvements : écrite mais jamais routée ; c'est là que le
+    // laboratoire enregistre le prélèvement, sur présentation du reçu de caisse (LAB-2).
+    const LaboratoryReception = React.lazy(async () => ({ default: (await import("../Pages/Laboratory/LaboratoryReception.jsx")).LaboratoryReception }));
     const LaboratoryAnalyse = React.lazy(async () => ({ default: (await import("../Pages/Laboratory/LaboratoryAnalyse.jsx")).LaboratoryAnalyse }));
     const LaboratoryResults = React.lazy(async () => ({ default: (await import("../Pages/Laboratory/LaboratoryResults.jsx")).LaboratoryResults }));
     const LaboratoryHistory = React.lazy(async () => ({ default: (await import("../Pages/Laboratory/LaboratoryHistory.jsx")).LaboratoryHistory }));
@@ -225,6 +228,7 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.specialistHospitalized} element={<SpecialistHospitalizedPatients />} />
                 <Route path={AppRoutesPaths.specialistAppointments} element={<SpecialistAppointments />} />
 
+                <Route path={AppRoutesPaths.laboratoryReception} element={<LaboratoryReception />} />
                 <Route path={AppRoutesPaths.laboratoryAnalyse} element={<LaboratoryAnalyse />} />
                 <Route path={AppRoutesPaths.laboratoryResults} element={<LaboratoryResults />} />
                 <Route path={AppRoutesPaths.laboratoryHistory} element={<LaboratoryHistory />} />

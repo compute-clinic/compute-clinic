@@ -230,3 +230,25 @@ J'ai corrigé l'affichage de l'état des actes (à payer, payé, sans frais, ind
 
 - **Modifiés** :
   - `Frontend/src/Pages/Cashier/` : `PatientInvoiceModal.jsx`, `Cashier.jsx`, `PatientBillingPanel.jsx`, `PatientsList.jsx`, `components/CaisseContextBanner.jsx`
+
+## 13. Laboratoire et pharmacie
+
+J'ai corrigé la baisse du stock à la délivrance : c'est le serveur qui vérifie le stock, enregistre la vente et le fait baisser avant d'enregistrer la délivrance ; avant, c'était l'écran du pharmacien, et une page fermée entre les deux laissait partir le médicament sans baisse de stock.
+
+J'ai corrigé la délivrance d'un médicament absent du catalogue ou en stock insuffisant, refusée avec un message clair ; un produit apporté par la famille ne sort pas du stock (réglage « produits.fournis_par »).
+
+J'ai corrigé les écrans du pharmacien : médicament payé, urgence ou à envoyer à la caisse ; bouton de délivrance bloqué tant que ce n'est pas payé ; allergies lues à la bonne adresse et alerte en cas de conflit ; stock lu dans la comptabilité matière.
+
+J'ai corrigé les écrans du laboratoire : la page de réception des prélèvements est enfin accessible ; un examen non payé n'est pas « en cours » ; erreurs lisibles.
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/vente_pharmacie.py`
+  - `Frontend/src/Utils/pharmacieStock.js`, `Frontend/src/Utils/allergies.js`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/urls.py`
+  - `backend/Medical-Monitoring/backend/core/interne/routes.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/views.py`, `tests/test_paiement_par_acte.py`
+  - `Frontend/src/Pages/Pharmacist/` : `PharmacistDelivery.jsx`, `PharmacistPrescriptions.jsx`
+  - `Frontend/src/Pages/Laboratory/` : `LaboratoryAnalyse.jsx`, `LaboratoryNavLink.js`, `LaboratoryReception.jsx`, `LaboratoryResults.jsx`
+  - `Frontend/src/hooks/useLaboratoryData.js`, `Frontend/src/Router/AppRouter.jsx`
+  - `Frontend/src/services/pharmacistApi.js`, `Frontend/src/constants/apiRoutes.js`

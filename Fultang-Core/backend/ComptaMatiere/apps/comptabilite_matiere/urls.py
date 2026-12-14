@@ -38,6 +38,9 @@ router.register(r'rapports', RapportViewSet, basename='rapport')
 router.register(r'pieces-jointes', PieceJointeRapportViewSet, basename='piecejointe')
 router.register(r'lignes-livraison', LigneLivraisonViewSet, basename='lignelivraison')
 
+from apps.comptabilite_matiere.views.vente_pharmacie import VentePharmacieView
+
 urlpatterns = [
+    path('internal/ventes-pharmacie/', VentePharmacieView.as_view(), name='internal-vente-pharmacie'),
     path('', include(router.urls)),
 ]

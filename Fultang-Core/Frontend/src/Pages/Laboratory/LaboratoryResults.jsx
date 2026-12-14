@@ -197,8 +197,11 @@ export const LaboratoryResults = () => {
                        <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-full text-xs font-medium whitespace-nowrap">Urgence</span>
                     ) : p.statut === 'en_attente' ? (
                        <span className="px-3 py-1 bg-amber-50 text-amber-700 border border-amber-100 rounded-full text-xs font-medium whitespace-nowrap">En attente résultats</span>
+                    ) : (exams[p.id] || []).some(e => e.status === 'realise' && !e.estValide) ? (
+                       // LAB-3 : « Validé et transmis » n'est affiché que si tout est réellement validé.
+                       <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs font-medium whitespace-nowrap">Résultat à valider</span>
                     ) : (
-                       <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-xs font-medium whitespace-nowrap">Validé et Transmis</span>
+                       <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-xs font-medium whitespace-nowrap">Validé et transmis</span>
                     )}
                   </div>
                 </div>
@@ -308,7 +311,10 @@ export const LaboratoryResults = () => {
 
                           <div className="flex items-center gap-3 p-4 bg-blue-50 border border-blue-100 rounded-xl mt-4">
                             <span className="text-[#185FA5] text-lg font-bold">ℹ</span>
-                            <span className="text-sm font-medium text-[#185FA5]">{patientExams.length} Résultat(s) d'examen(s) généré(s) et transmis dans le dossier</span>
+                            <span className="text-sm font-medium text-[#185FA5]">
+                              {patientExams.filter(e => e.estValide).length} résultat(s) validé(s) et transmis au dossier
+                              {patientExams.some(e => !e.estValide) && ` ; ${patientExams.filter(e => !e.estValide).length} en attente de validation par le biologiste`}
+                            </span>
                           </div>
                         </div>
                       );
