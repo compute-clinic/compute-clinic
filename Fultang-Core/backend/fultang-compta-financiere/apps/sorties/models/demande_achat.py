@@ -5,6 +5,7 @@ App: sorties | Responsable: Moffo
 from django.db import models
 from django.db import transaction
 from datetime import datetime
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 
 
 class DemandeAchat(models.Model):
@@ -53,7 +54,7 @@ class DemandeAchat(models.Model):
     def _generer_numero(self):
         annee = datetime.now().year
         prefix = f"DA-{annee}-"
-        with transaction.atomic():
+        with atomic_etablissement():
             dernier = DemandeAchat.objects.select_for_update().filter(
                 numero__startswith=prefix
             ).order_by('-numero').first()
@@ -98,7 +99,7 @@ class BonCommande(models.Model):
     def _generer_numero(self):
         annee = datetime.now().year
         prefix = f"BC-{annee}-"
-        with transaction.atomic():
+        with atomic_etablissement():
             dernier = BonCommande.objects.select_for_update().filter(
                 numero__startswith=prefix
             ).order_by('-numero').first()

@@ -5,6 +5,7 @@ App: sorties | Responsable: Moffo
 from django.db import models
 from django.db import transaction
 from datetime import datetime
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 
 
 class Facture(models.Model):
@@ -101,7 +102,7 @@ class OrdrePaiement(models.Model):
     def _generer_numero(self):
         annee = datetime.now().year
         prefix = f"OP-{annee}-"
-        with transaction.atomic():
+        with atomic_etablissement():
             dernier = OrdrePaiement.objects.select_for_update().filter(
                 numero__startswith=prefix
             ).order_by('-numero').first()

@@ -1,4 +1,5 @@
 """ViewSets de l'app Sorties — 19 endpoints."""
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 from django.utils import timezone
 from django.db.models import Sum
 from rest_framework import viewsets, status
@@ -266,7 +267,7 @@ class FactureViewSet(viewsets.ModelViewSet):
         montant = Decimal(str(facture.montant_ttc))
         nom_fourn = facture.fournisseur.raison_sociale if facture.fournisseur else 'Fournisseur'
 
-        with db_transaction.atomic():
+        with atomic_etablissement():
             from apps.comptabilite.audit_helper import get_creator_display_name
             ecriture = EcritureComptable.objects.create(
                 date_ecriture=timezone.now().date(),
@@ -454,7 +455,7 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
 
         from django.db import transaction as db_transaction
 
-        with db_transaction.atomic():
+        with atomic_etablissement():
             op.statut = 'execute'
             op.date_execution = timezone.now()
             op.save()
@@ -501,7 +502,7 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
 
         from django.db import transaction as db_transaction
 
-        with db_transaction.atomic():
+        with atomic_etablissement():
             from apps.comptabilite.audit_helper import get_creator_display_name
             ok, err = _generer_ecriture_decaissement_op(
                 op, created_by_nom=get_creator_display_name(request)

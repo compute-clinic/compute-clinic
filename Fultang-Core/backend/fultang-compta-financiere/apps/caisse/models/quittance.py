@@ -4,6 +4,7 @@ App: caisse | Responsable: Charles-Henry
 """
 from django.db import models
 from django.db import transaction
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 
 
 class Quittance(models.Model):
@@ -121,7 +122,7 @@ class Quittance(models.Model):
         from datetime import datetime
         annee = datetime.now().year
         prefix = f"QT-{annee}-"
-        with transaction.atomic():
+        with atomic_etablissement():
             dernier = Quittance.objects.select_for_update().filter(
                 numero__startswith=prefix
             ).order_by('-numero').first()

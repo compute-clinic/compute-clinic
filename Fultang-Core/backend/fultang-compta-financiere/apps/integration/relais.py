@@ -20,6 +20,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.integration import routes
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ def enfiler_paiements(quittance):
                           charge={'quittance_id': str(quittance.id), 'numero': quittance.numero,
                                   'prestations': list(quittance.prestations)}),
         )
-        transaction.on_commit(lambda: envoyer(message.pk))
+        on_commit_etablissement(lambda: envoyer(message.pk))
         return message
     return enfiler_paiement_visite(quittance)
 
@@ -74,7 +75,7 @@ def enfiler_paiement_visite(quittance):
                       charge={'visite_id': str(quittance.visite_id), 'quittance_id': str(quittance.id),
                               'numero': quittance.numero}),
     )
-    transaction.on_commit(lambda: envoyer(message.pk))
+    on_commit_etablissement(lambda: envoyer(message.pk))
     return message
 
 

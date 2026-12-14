@@ -22,6 +22,7 @@ from apps.caisse.serializers import (
     CaisseJournaliereSerializer, DepenseMenueSerializer, InventaireCaisseSerializer,
 )
 from apps.comptabilite.exercice_scope import get_exercice_ouvert
+from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 
 
 def _derniere_caisse_fermee():
@@ -164,7 +165,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
             )
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
+        with atomic_etablissement():
             self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
         return Response(
@@ -296,7 +297,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
             except Journal.DoesNotExist:
                 return Response({'error': 'Journal introuvable.'}, status=400)
 
-        with transaction.atomic():
+        with atomic_etablissement():
             from apps.comptabilite.audit_helper import get_creator_display_name
             ecriture = EcritureComptable.objects.create(
                 date_ecriture=quittance.date_creation.date(),
@@ -402,7 +403,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                 quittance.compte_tiers = compte
             except CompteComptable.DoesNotExist:
                 pass
-        with transaction.atomic():
+        with atomic_etablissement():
             quittance.est_validee = True
             quittance.save()
             self._appliquer_validation_quittance(quittance, request)
