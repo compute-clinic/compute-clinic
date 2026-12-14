@@ -1,0 +1,147 @@
+# Corrections de l'Axe 2
+
+Branche `axe2-implementation`, partie de la version des aînés (`cb807a5`).
+Chemins relatifs au dossier `Fultang-Core/`.
+
+## 1. Routes de l'interface
+
+J'ai corrigé les chemins d'API écrits en dur dans 55 fichiers de l'interface : ils sont maintenant tous dans un seul fichier de routes.
+
+- **Ajouté** : `Frontend/src/constants/apiRoutes.js`
+- **Modifiés** :
+  - `Frontend/src/GlobalComponents/` : `ChatWindow.jsx`, `MedicalStaffList.jsx`
+  - `Frontend/src/Pages/AdminViews/` : `AddHospitalRoomModal.jsx`, `EditDrugInfosModal.jsx`, `EditExamInfosModal.jsx`, `EditMedicalStaffInfosModal.jsx`
+  - `Frontend/src/Pages/Authentication/ForgottenPassword.jsx`
+  - `Frontend/src/Pages/ComptaMatiere/Components/` : `AddAccountModal.jsx`, `BalanceSheet.jsx`, `IncomeStatement.jsx`
+  - `Frontend/src/Pages/Doctor/ConsultationPage.jsx`
+  - `Frontend/src/Pages/Nurse/` : `NurseAppointments.jsx`, `NurseAssignRoomModal.jsx`, `NurseHospitalizations.jsx`
+  - `Frontend/src/Pages/Receptionist/` : `Appointments.jsx`, `ConvertRdvToVisitModal.jsx`, `CreateVisitModal.jsx`, `FinalizeHospitalizationModal.jsx`, `HospitalizedPatients.jsx`, `Receptionist.jsx`, `ScheduleAppointmentModal.jsx`, `ViewPatientDetailsModal.jsx`
+  - `Frontend/src/Pages/Specialist/SpecialistConsultationPage.jsx`
+  - `Frontend/src/Utils/` : `Provider.jsx`, `axiosInstance.js`, `axiosInstanceAccountant.js`, `axiosInstanceCompta.js`, `gatewayUrls.js`, `setupAuthRefresh.js`
+  - `Frontend/src/hooks/useLaboratoryData.js`
+  - `Frontend/src/services/` : `accountantApi.js`, `adminActivationApi.js`, `caissierApi.js`, `chambresApi.js`, `comptabiliteMatiereApi.js`, `demandeServiceApi.js`, `directorApi.js`, `doctorApi.js`, `dossiersApi.js`, `infrastructureApi.js`, `laboratoryApi.js`, `medecinsApi.js`, `medicalDossierApi.js`, `nurseApi.js`, `observationsApi.js`, `patientHistoryApi.js`, `patientRegistrationApi.js`, `patientTraceApi.js`, `patientsApi.js`, `personnelApi.js`, `pharmacistApi.js`, `platformAdminApi.js`, `prescriptionsApi.js`, `prestationsApi.js`, `primesApi.js`, `quittancesApi.js`, `rendezVousApi.js`, `servicesApi.js`, `sessionsApi.js`, `tenantConfigApi.js`, `visiteApi.js`
+
+## 2. Accents et communication entre services
+
+J'ai corrigé l'erreur 500 de la passerelle quand un prénom ou un service contient un accent.
+
+J'ai corrigé les appels entre services : un fichier de routes et un seul client par service, qui transmet toujours l'établissement et l'utilisateur.
+
+J'ai corrigé les valeurs inventées quand le personnel ne répond pas (« Médecin 3fa2b1c0 », service « Chirurgie » par défaut).
+
+J'ai corrigé l'écriture en base pendant l'affichage d'un examen.
+
+J'ai corrigé l'export vers l'agent clinique : il envoie sa clé, et il est limité à l'établissement de l'utilisateur.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/core/interne/` : `__init__.py`, `client.py`, `entetes.py`, `routes.py`
+  - `backend/Medical-Monitoring/backend/core/tests_interne.py`
+  - `backend/api-gateway/tests/test_entetes_accents.py`
+  - `backend/fultang-compta-financiere/apps/integration/routes.py`
+- **Modifiés** :
+  - `backend/api-gateway/app/main.py`
+  - `backend/Medical-Monitoring/backend/core/authentication.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `personnel_names.py`, `scope.py`, `serializers.py`, `signals.py`
+  - `backend/Medical-Monitoring/backend/patient/views.py`
+  - `backend/clinical-agent/main.py`
+  - `backend/fultang-compta-financiere/apps/integration/medical_client.py`
+  - `backend/fultang-compta-financiere/config/authentication.py`
+  - `Frontend/src/Pages/Receptionist/FinalizeHospitalizationModal.jsx`
+
+## 3. Réglages par établissement (proposition de l'Axe 1)
+
+J'ai corrigé les règles figées dans le code (ordre caisse/infirmier, 24 h, urgences, sortie). Ce sont maintenant des réglages par établissement, et chaque visite garde les réglages en vigueur à son ouverture.
+
+- **Ajoutés** :
+  - `backend/tenant-service/tenants/` : `parametres_catalogue.py`, `parametres.py`, `tests_parametres.py`, `migrations/0013_configuration_parametres.py`
+  - `backend/Medical-Monitoring/backend/core/interne/parametres.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0018_visite_reglages.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/test_reglages_etablissement.py`
+- **Modifiés** :
+  - `backend/tenant-service/tenants/` : `models.py`, `views.py`
+  - `backend/Medical-Monitoring/backend/core/interne/routes.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/visit.py`, `scope.py`, `serializers.py`, `views.py`
+
+## 4. Paiement de la visite
+
+J'ai corrigé la chaîne de paiement : c'est le serveur qui débloque la visite après la quittance, avec une table d'envoi qui réessaie en cas de coupure.
+
+J'ai corrigé le cas du patient qui paie consultation et examen ensemble : sa visite restait bloquée.
+
+J'ai corrigé le déblocage d'une visite par n'importe quel utilisateur : seule la caisse peut le faire.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `views_interne.py`, `migrations/0019_visite_quittance.py`, `tests/test_paiement_serveur.py`
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/message_sortant.py`, `migrations/0004_quittance_visite_message_sortant.py`, `management/__init__.py`, `management/commands/__init__.py`, `management/commands/relayer_messages.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `relais.py`, `tests_relais.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/core/urls.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/visit.py`, `views.py`
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/__init__.py`, `models/quittance.py`, `serializers/__init__.py`, `views/__init__.py`
+  - `backend/fultang-compta-financiere/apps/integration/routes.py`
+  - `Frontend/src/Pages/Cashier/PatientInvoiceModal.jsx`
+  - `Frontend/src/services/visiteApi.js`
+
+## 5. Identifiants à la place des noms
+
+J'ai corrigé le poste « comptable » affiché « Comptable Matière » : le libellé vient maintenant du service du personnel.
+
+J'ai corrigé les doubles rendez-vous : un même médecin ne peut plus avoir deux rendez-vous sur le même créneau.
+
+J'ai corrigé le caissier jamais enregistré sur la quittance.
+
+J'ai corrigé la prolongation de session : le nom et le service de l'agent sont relus, et un compte supprimé ou suspendu est refusé.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/patient_informations/` : `migrations/0010_rendezvous_personnel_id.py`, `tests/endpoint_appointments/test_creneau_protege.py`
+  - `backend/fultang-compta-financiere/apps/caisse/migrations/0005_quittance_caissier_uuid.py`
+  - `backend/api-gateway/tests/test_refresh_relit_agent.py`
+- **Modifiés** :
+  - `backend/service-personnel/service_personnel/api/` : `views.py`, `urls.py`
+  - `backend/Medical-Monitoring/backend/patient_informations/` : `models.py`, `serializers.py`
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/quittance.py`, `serializers/__init__.py`, `views/__init__.py`
+  - `backend/api-gateway/app/main.py`
+  - `Frontend/src/Utils/personnelUtils.js`
+  - `Frontend/src/Pages/Receptionist/ScheduleAppointmentModal.jsx`
+  - `Frontend/src/Pages/Nurse/NurseAppointments.jsx`
+
+## 6. Caisse et lits
+
+J'ai corrigé la caisse qui ne voyait que les 10 premiers patients.
+
+J'ai corrigé les tarifs gardés en mémoire, qui étaient communs à tous les établissements : chaque établissement a maintenant les siens.
+
+J'ai corrigé l'urgence jamais facturée : la consultation reste due après les soins.
+
+J'ai corrigé la redirection de patient, qui répondait « succès » sans rien faire.
+
+J'ai corrigé l'affectation de lit, qui échouait toujours (identifiant de salle).
+
+J'ai corrigé l'attribution d'un même lit à deux patients.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `migrations/0020_hospitalisation_room_id_texte.py`, `tests/test_lits.py`
+  - `backend/fultang-compta-financiere/apps/integration/tests_caisse_lectures.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/hospitalization.py`, `views.py`
+  - `backend/fultang-compta-financiere/apps/integration/medical_client.py`
+  - `backend/fultang-compta-financiere/apps/caisse/views/caissier_views.py`
+
+## 7. Visite et dossier uniques
+
+J'ai corrigé la possibilité d'ouvrir deux visites en même temps pour un même patient.
+
+J'ai corrigé la création d'un second dossier pour la même personne.
+
+J'ai corrigé les tests, qui tournaient « sans établissement » : ils tournent maintenant dans un établissement de test.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/` : `contexte.py`, `test_visite_unique.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/serializers.py`
+  - `backend/Medical-Monitoring/backend/patient/serializers.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/` : `test_lits.py`, `test_paiement_serveur.py`, `test_reglages_etablissement.py`
+  - `backend/Medical-Monitoring/backend/patient_informations/tests/endpoint_appointments/test_creneau_protege.py`
+  - `backend/fultang-compta-financiere/apps/integration/tests_relais.py`
+  - `Frontend/src/Pages/Receptionist/CreateVisitModal.jsx`
+  - `Frontend/src/Utils/formatApiError.js`
