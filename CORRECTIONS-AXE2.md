@@ -364,3 +364,25 @@ J'ai gardé le fonctionnement en place de l'hôpital principal par une version e
 J'ai corrigé une erreur que j'avais introduite avec l'hôpital principal par défaut : sur une adresse sans sous-domaine, le jeton de l'administrateur de la plateforme, qui n'appartient à aucun établissement, était refusé, et le back-office de la plateforme (liste des établissements comprise) ne fonctionnait plus. L'établissement par défaut ne s'applique plus à lui ; un vrai sous-domaine d'établissement reste contrôlé.
 
 - **Modifiés** : `backend/api-gateway/app/tenant/resolver.py`, `backend/api-gateway/app/main.py`, `backend/api-gateway/tests/test_etablissement_par_defaut.py`
+
+## 21. Réglages de l'Axe 1, lot 1 : parcours et résultats
+
+J'ai fait agir six réglages du document de l'Axe 1 qui ne dépendaient d'aucune réponse de terrain :
+
+J'ai corrigé la prise des paramètres : selon le réglage (toujours, jamais, selon le médecin, ou selon le type de consultation, sans paramètres chez le spécialiste), une visite peut aller du paiement directement au médecin ; en urgence, les paramètres sont toujours pris.
+
+J'ai ajouté les jours de consultation et le rendez-vous obligatoire, médecin par médecin : l'accueil ne peut pas orienter un patient vers un médecin un jour où il ne consulte pas, ni sans rendez-vous du jour quand ce médecin l'exige, et on ne peut pas lui prendre de rendez-vous un jour sans consultation. L'urgence passe toujours.
+
+J'ai fait appliquer par la caisse le réglage de l'entretien aux urgences : s'il n'est pas facturé, la consultation d'urgence est à 0.
+
+J'ai ajouté la remise des résultats au patient au laboratoire, avec un bon imprimé : elle suit le réglage de l'établissement (au laboratoire, sur reçu, ou par le médecin) et la refuse pour un patient hospitalisé ou aux urgences quand l'établissement réserve ses résultats au médecin.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/regles_parcours.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0023_visite_parametres_dispenses.py`, `0024_examen_remise_au_patient.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/test_regles_parcours.py`, `test_remise_resultats.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `medical_workflow/models/visit.py`, `medical_workflow/models/examination.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/personnel_names.py`, `patient_informations/serializers.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_actes_payes.py`
+  - `backend/tenant-service/tenants/parametres_catalogue.py`
+  - `Frontend/src/Pages/Laboratory/LaboratoryHistory.jsx`, `Frontend/src/hooks/useLaboratoryData.js`, `Frontend/src/services/laboratoryApi.js`, `Frontend/src/constants/apiRoutes.js`

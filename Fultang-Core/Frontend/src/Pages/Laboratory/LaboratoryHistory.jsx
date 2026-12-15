@@ -354,16 +354,19 @@ function imprimerBon(exam, patientData, remisLe) {
     return;
   }
   const echapper = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lignes = [
+    ['Patient', `${patientData?.fullName || ''}${patientData?.mat ? ' · ' + patientData.mat : ''}`],
+    ['Examen', exam.name],
+    ['Médecin', exam.medecin],
+    ['Résultats', exam.resultats],
+    ['Interprétation', exam.interpretation],
+    ['Remis le', new Date(remisLe).toLocaleString('fr-FR')],
+  ].filter(([, valeur]) => valeur && valeur !== '—' && valeur !== 'N/A');
   fenetre.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Résultats d'examen</title>
 <style>body{font-family:Arial,sans-serif;color:#000;margin:40px}h1{font-size:20px}td{padding:6px 10px;vertical-align:top}
 td:first-child{font-weight:bold;width:180px}table{border-collapse:collapse;width:100%}tr{border-bottom:1px solid #999}</style></head>
 <body><h1>Résultats d'examen</h1><table>
-<tr><td>Patient</td><td>${echapper(patientData?.fullName)} ${patientData?.mat ? '· ' + echapper(patientData.mat) : ''}</td></tr>
-<tr><td>Examen</td><td>${echapper(exam.name)}</td></tr>
-<tr><td>Médecin</td><td>${echapper(exam.medecin)}</td></tr>
-<tr><td>Résultats</td><td>${echapper(exam.resultats)}</td></tr>
-<tr><td>Interprétation</td><td>${echapper(exam.interpretation)}</td></tr>
-<tr><td>Remis le</td><td>${echapper(new Date(remisLe).toLocaleString('fr-FR'))}</td></tr>
+${lignes.map(([titre, valeur]) => `<tr><td>${echapper(titre)}</td><td>${echapper(valeur)}</td></tr>`).join('')}
 </table></body></html>`);
   fenetre.document.close();
   fenetre.focus();
