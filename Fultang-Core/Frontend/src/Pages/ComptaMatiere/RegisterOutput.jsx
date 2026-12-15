@@ -4,7 +4,7 @@ import { AccountantNavBar } from "./Components/AccountantNavBar";
 import { useState, useEffect } from "react";
 import { FaPlus, FaTrash, FaSave, FaBoxOpen, FaCheckCircle, FaSpinner, FaSyncAlt } from "react-icons/fa";
 import PropTypes from "prop-types";
-import { materielMedicalApi, materielDurableApi, sortieApi, ligneSortieApi, getPersonnelId } from "../../services/comptabiliteMatiereApi";
+import { materielMedicalApi, materielDurableApi, sortieApi, getPersonnelId } from "../../services/comptabiliteMatiereApi";
 import { getAllServices } from "../../services/servicesApi";
 
 export function RegisterOutput() {
@@ -172,49 +172,20 @@ export function RegisterOutput() {
         try {
             setSubmitting(true);
 
-            // 💾 TRANSACTION DE SAUVEGARDE
-            // Étape 1: Créer l'entête de la sortie
-            // POST /api/sorties/
-            const personnelId = getPersonnelId();
-            const sortieData = {
+            // Une seule requête : en-tête, lignes et baisse du stock dans une
+            // transaction côté serveur ; si un article manque, rien n'est
+            // enregistré (CM-S1-02, RG-CM-006). Le stock n'est plus réécrit ici.
+            await sortieApi.enregistrer({
                 numero_sortie: outputInfo.numeroSortie,
                 date_sortie: outputInfo.dateSortie,
                 motif_sortie: outputInfo.motifSortie,
                 service_responsable: outputInfo.serviceMedical,
-                idPersonnel: personnelId
-            };
-
-            const createdSortie = await sortieApi.create(sortieData);
-
-            // Étape 2: Créer les lignes de sortie et décrémenter le stock
-            // - POST /api/lignes-sortie/ (pour chaque article)
-            // - PATCH /api/materiels-.../ (mise à jour quantite_stock)
-            for (const item of outputItems) {
-                const ligneData = {
-                    id_sortie: createdSortie.idSortie,
+                idPersonnel: getPersonnelId(),
+                lignes: outputItems.map(item => ({
                     id_materiel: item.materialId,
-                    code_materiel: item.codeMateriel,
-                    nom_materiel: item.nomMateriel,
-                    type_materiel: item.typeMateriel,
                     quantite: parseInt(item.quantite),
-                    prix_unitaire: item.typeMateriel === "MEDICAL" ?
-                        materialsDatabase.find(m => m.id === item.materialId)?.prixVente : null
-                };
-
-                console.log("📝 Création ligne sortie:", ligneData);
-                await ligneSortieApi.create(ligneData);
-
-                // Mettre à jour le stock
-                const material = materialsDatabase.find(m => m.id === item.materialId);
-                if (material) {
-                    const newStock = material.quantity - parseInt(item.quantite);
-                    if (item.typeMateriel === "MEDICAL") {
-                        await materielMedicalApi.patch(item.materialId, { quantite_stock: newStock });
-                    } else {
-                        await materielDurableApi.patch(item.materialId, { quantite_stock: newStock });
-                    }
-                }
-            }
+                })),
+            });
 
             setSuccessMessage(`Sortie enregistrée avec succès ! N° ${outputInfo.numeroSortie}`);
             setTimeout(() => setSuccessMessage(""), 5000);
@@ -235,9 +206,11 @@ export function RegisterOutput() {
         } catch (err) {
             console.error("Erreur lors de l'enregistrement:", err);
             console.error("❌ Détails erreur backend:", err.response?.data);
-            const backendError = err.response?.data
-                ? JSON.stringify(err.response.data, null, 2)
-                : err.message;
+            // Message lisible : le serveur dit quel article manque en stock (CM-S1-02)
+            const data = err.response?.data;
+            const backendError = data?.lignes
+                ? [].concat(data.lignes).map(l => (typeof l === "string" ? l : JSON.stringify(l))).join(" ")
+                : data ? JSON.stringify(data, null, 2) : err.message;
             setFormError("Erreur: " + backendError);
         } finally {
             setSubmitting(false);

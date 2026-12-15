@@ -17,10 +17,10 @@ import {
     FaSpinner,
     FaSyncAlt
 } from "react-icons/fa";
-import PropTypes from "prop-types";
 import jsPDF from "jspdf";
 import { materielMedicalApi, materielDurableApi } from "../../services/comptabiliteMatiereApi";
-import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { brandFooter } from '../../constants/branding.js';
+import { formatMontantPdf } from '../../Utils/formatMontantPdf.js';
 
 export function MaterialList() {
     const [loading, setLoading] = useState(true);
@@ -196,7 +196,7 @@ export function MaterialList() {
             doc.text(material.category === "Matériel Médical" ? "Médical" : "Durable", margin + 75, yPos);
             doc.text(String(material.quantity), margin + 115, yPos);
             doc.text(material.location.substring(0, 15), margin + 130, yPos);
-            doc.text(formatPrice(material.prixAchat).replace(" FCFA", ""), margin + 165, yPos);
+            doc.text(formatMontantPdf(material.prixAchat), margin + 165, yPos);
 
             yPos += 8;
         });

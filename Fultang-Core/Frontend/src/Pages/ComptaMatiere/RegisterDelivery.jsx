@@ -224,7 +224,7 @@ export function RegisterDelivery() {
             } else {
                 // Validation pour matériel existant
                 if (!item.materialCode) {
-                    return "Veuillez sélectionner un matériel existant ou cocher 'Nouveau matériel'.";
+                    return "Veuillez sélectionner un matériel existant ou choisir « Nouveau matériel ».";
                 }
             }
 
@@ -322,7 +322,7 @@ export function RegisterDelivery() {
                             (Array.isArray(errData.code_materiel) && errData.code_materiel.some(e =>
                                 e.includes("existe déjà") || e.includes("already exists") || e.includes("unique")
                             ))) {
-                            materialErrors.push(`⚠️ "${item.material}" existe déjà dans la base ! Décochez "Nouveau matériel" et sélectionnez-le dans la liste.`);
+                            materialErrors.push(`⚠️ "${item.material}" existe déjà dans la base ! Choisissez « Matériel existant » et sélectionnez-le dans la liste.`);
                         }
                         // Vérifier si c'est une erreur de prix de vente (plusieurs formats possibles)
                         else if (errData?.prix_vente_unitaire ||
@@ -793,18 +793,28 @@ function DeliveryItemRow({ item, materialsDatabase, onUpdate, onRemove, canRemov
 
     return (
         <div className={`p-4 rounded-lg border-2 ${item.isNewMaterial ? 'border-blue-300 bg-blue-50' : 'border-gray-200 bg-gray-50'}`}>
-            {/* Checkbox nouveau matériel */}
+            {/* Choix explicite : l'ancienne case affichait « Matériel existant » quand elle
+                était décochée et passait en création une fois cochée (CM-R3, CM-S1-04). */}
             <div className="flex items-center gap-4 mb-4">
                 <label className="flex items-center gap-2 cursor-pointer">
                     <input
-                        type="checkbox"
-                        checked={item.isNewMaterial}
-                        onChange={(e) => onUpdate(item.id, 'isNewMaterial', e.target.checked)}
-                        className="w-5 h-5 text-blue-500 rounded focus:ring-blue-500"
+                        type="radio"
+                        name={`origine-materiel-${item.id}`}
+                        checked={!item.isNewMaterial}
+                        onChange={() => onUpdate(item.id, 'isNewMaterial', false)}
+                        className="w-5 h-5 text-blue-500 focus:ring-blue-500"
                     />
-                    <span className="font-semibold text-gray-700">
-                        {item.isNewMaterial ? '🆕 Nouveau matériel' : 'Matériel existant'}
-                    </span>
+                    <span className="font-semibold text-gray-700">Matériel existant</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                        type="radio"
+                        name={`origine-materiel-${item.id}`}
+                        checked={item.isNewMaterial}
+                        onChange={() => onUpdate(item.id, 'isNewMaterial', true)}
+                        className="w-5 h-5 text-blue-500 focus:ring-blue-500"
+                    />
+                    <span className="font-semibold text-gray-700">Nouveau matériel</span>
                 </label>
                 {item.isNewMaterial && (
                     <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full">
