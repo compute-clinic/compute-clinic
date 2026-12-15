@@ -358,3 +358,9 @@ J'ai gardé le fonctionnement en place de l'hôpital principal par une version e
   - `Frontend/src/Pages/PlatformAdmin/` : `CreateTenant/CreateTenantWizard.jsx`, `Establishments/configCategories.js`, `platformAdminNavLink.js`
   - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/platformAdminApi.js`, `Frontend/src/services/tenantConfigApi.js`
+
+## 20. Administrateur de la plateforme sur une adresse sans sous-domaine
+
+J'ai corrigé une erreur que j'avais introduite avec l'hôpital principal par défaut : sur une adresse sans sous-domaine, le jeton de l'administrateur de la plateforme, qui n'appartient à aucun établissement, était refusé, et le back-office de la plateforme (liste des établissements comprise) ne fonctionnait plus. L'établissement par défaut ne s'applique plus à lui ; un vrai sous-domaine d'établissement reste contrôlé.
+
+- **Modifiés** : `backend/api-gateway/app/tenant/resolver.py`, `backend/api-gateway/app/main.py`, `backend/api-gateway/tests/test_etablissement_par_defaut.py`
