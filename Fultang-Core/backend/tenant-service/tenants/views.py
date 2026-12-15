@@ -1348,6 +1348,14 @@ class ModeleEtablissementViewSet(viewsets.ModelViewSet):
         from .serializers import ModeleEtablissementSerializer
         return ModeleEtablissementSerializer
 
+    @action(detail=False, methods=['get'], url_path='catalogue')
+    def catalogue(self, request):
+        """Catalogue des réglages pour l'assistant de création et l'édition des modèles."""
+        from . import parametres
+        from .parametres_catalogue import CREATION
+        return Response({'catalogue': parametres.catalogue_public(), 'categories': parametres.categories(),
+                         'creation': list(CREATION)})
+
     @action(detail=True, methods=['post'], url_path='dupliquer')
     def dupliquer(self, request, id=None):
         from .models import ModeleEtablissement

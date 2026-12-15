@@ -255,3 +255,11 @@ class ParametresTests(APITestCase):
         self._connecter('Admin')
         self.assertEqual(self.client.get('/api/tenants/modeles-etablissement/').status_code,
                          status.HTTP_403_FORBIDDEN)
+
+    def test_catalogue_pour_la_creation(self, _inv):
+        self._plateforme()
+        r = self.client.get('/api/tenants/modeles-etablissement/catalogue/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(r.data['creation'], ['accueil.encaissement', 'parcours.ordre', 'consultation.validite',
+                                              'urgences.paiement', 'assurance.active'])
+        self.assertEqual(len(r.data['catalogue']), len(CATALOGUE))

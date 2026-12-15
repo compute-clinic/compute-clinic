@@ -101,7 +101,9 @@ CATALOGUE = {
     "consultation.portee": _r(
         2, "Portée de la validité", CHOIX, "etablissement",
         "Où la consultation payée reste valable : chez le même médecin, dans le même service, dans "
-        "tout l'établissement, ou aussi dans les établissements liés.", "E1, E5",
+        "tout l'établissement, ou aussi dans les établissements liés (la reconnaissance par un autre "
+        "établissement viendra avec la coopération ; en attendant, elle vaut dans tout l'établissement).",
+        "E1, E5", applique=True,
         choix=["medecin", "service", "etablissement", "etablissements_lies"],
         libelles_choix={"medecin": "Même médecin", "service": "Même service",
                         "etablissement": "Tout l'établissement", "etablissements_lies": "Établissements liés"}),
