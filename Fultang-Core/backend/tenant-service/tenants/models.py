@@ -643,6 +643,9 @@ class ConfigurationParametres(models.Model):
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='configurations_parametres')
     version = models.PositiveIntegerField()
     valeurs = models.JSONField(help_text="Toutes les valeurs du catalogue en vigueur pour cette version.")
+    surcharges = models.JSONField(
+        default=dict, blank=True,
+        help_text="Valeurs propres à un service ou à un praticien : {'service'|'praticien': {id: {'libelle', 'valeurs'}}}.")
     cree_le = models.DateTimeField(auto_now_add=True)
     cree_par = models.CharField(max_length=255, blank=True, default='')
     motif = models.CharField(max_length=500, blank=True, default='')
@@ -655,3 +658,32 @@ class ConfigurationParametres(models.Model):
 
     def __str__(self):
         return f"{self.tenant.identifier} / réglages v{self.version}"
+
+
+class ModeleEtablissement(models.Model):
+    """
+    Modèle d'établissement (document de l'Axe 1, section 5.2) : préremplit les
+    réglages à la création d'un établissement, puis l'administrateur ajuste.
+    Quatre modèles de départ sont chargés (migration 0015) ; l'administrateur de
+    la plateforme peut les dupliquer et les adapter.
+
+    `a_demander` : réglages que le modèle ne préremplit pas parce que le terrain
+    diverge (ex. la validité d'une consultation dans les hôpitaux publics) ; ils
+    sont demandés explicitement à la création.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nom = models.CharField(max_length=150, unique=True)
+    description = models.TextField(blank=True, default='')
+    valeurs = models.JSONField(default=dict, blank=True)
+    a_demander = models.JSONField(default=list, blank=True)
+    ordre = models.PositiveIntegerField(default=100)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['ordre', 'nom']
+
+    def __str__(self):
+        return self.nom
+

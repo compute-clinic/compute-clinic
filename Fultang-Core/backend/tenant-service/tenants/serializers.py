@@ -351,3 +351,34 @@ class AdminActionLogSerializer(serializers.ModelSerializer):
             'description', 'metadata', 'created_at',
         ]
         read_only_fields = fields
+
+
+class ModeleEtablissementSerializer(serializers.ModelSerializer):
+    """Modèle d'établissement : ses valeurs et réglages à demander sont vérifiés sur le catalogue."""
+
+    class Meta:
+        from .models import ModeleEtablissement
+        model = ModeleEtablissement
+        fields = ['id', 'nom', 'description', 'valeurs', 'a_demander', 'ordre', 'cree_le', 'modifie_le']
+        read_only_fields = ['id', 'cree_le', 'modifie_le']
+
+    def validate_valeurs(self, valeurs):
+        from .parametres_catalogue import valider
+        if not isinstance(valeurs, dict):
+            raise serializers.ValidationError("Valeurs invalides.")
+        propres, erreurs = {}, []
+        for cle, valeur in valeurs.items():
+            try:
+                propres[cle] = valider(cle, valeur, exiger_applique=False)
+            except ValueError as exc:
+                erreurs.append(str(exc))
+        if erreurs:
+            raise serializers.ValidationError(erreurs)
+        return propres
+
+    def validate_a_demander(self, cles):
+        from .parametres_catalogue import CATALOGUE
+        if not isinstance(cles, list) or any(c not in CATALOGUE for c in cles):
+            raise serializers.ValidationError("Réglage inconnu dans la liste des réglages à demander.")
+        return list(dict.fromkeys(cles))
+

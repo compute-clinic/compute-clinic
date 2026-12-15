@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AdminActionLogViewSet,
     FunctionalServiceViewSet,
+    ModeleEtablissementViewSet,
     PlatformAdminAuthVerifyView,
     PlatformServiceViewSet,
     TenantDatabaseViewSet,
@@ -11,6 +12,8 @@ from .views import (
 )
 
 router = DefaultRouter()
+# Avant 'tenants' : sinon « tenants/modeles-etablissement » serait lu comme un identifiant d'établissement.
+router.register(r'tenants/modeles-etablissement', ModeleEtablissementViewSet, basename='modele-etablissement')
 router.register(r'tenants', TenantViewSet, basename='tenant')
 router.register(r'platform-services', PlatformServiceViewSet, basename='platform-service')
 router.register(r'tenant-databases', TenantDatabaseViewSet, basename='tenant-database')

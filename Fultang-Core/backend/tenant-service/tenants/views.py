@@ -692,9 +692,38 @@ class TenantViewSet(mixins.CreateModelMixin,
         return Response(TenantSerializer(tenant).data)
 
     # ------------------------------------------------------------------
-    # Réglages métier par établissement (versionnés) — voir parametres_catalogue.py
+    # Réglages métier par établissement (versionnés) — voir parametres_catalogue.py.
+    # Document de l'Axe 1, section 5.1 : l'administrateur de la plateforme règle à la
+    # création, puis l'administrateur de l'établissement en exploitation. Le directeur
+    # consulte les réglages et leur historique.
     # ------------------------------------------------------------------
-    ROLES_REGLAGES_ETABLISSEMENT = ('Admin', 'Directeur')
+    ROLES_MODIFIER_REGLAGES = ('Admin',)
+    ROLES_HISTORIQUE_REGLAGES = ('Admin', 'Directeur')
+
+    def _tenant_courant(self, request):
+        tenant_id = getattr(request.user, 'tenant_id', None)
+        if not tenant_id:
+            return None
+        try:
+            return self.service.get_tenant(tenant_id)
+        except (Tenant.DoesNotExist, ValueError, ValidationError):
+            return None
+
+    @staticmethod
+    def _a_un_role(request, roles):
+        return any(r in (getattr(request.user, 'roles', None) or []) for r in roles)
+
+    @staticmethod
+    def _presentation_reglages(tenant, peut_modifier):
+        from . import parametres
+        autres = Tenant.objects.exclude(id=tenant.id).order_by('name')
+        return dict(
+            parametres.en_vigueur(tenant),
+            catalogue=parametres.catalogue_public(),
+            categories=parametres.categories(),
+            peut_modifier=peut_modifier,
+            etablissements=[{'identifier': t.identifier, 'name': t.name} for t in autres],
+        )
 
     @action(
         detail=False, methods=['get'], url_path='parametres/resolve',
@@ -706,7 +735,8 @@ class TenantViewSet(mixins.CreateModelMixin,
 
         Appel interne (jeton partagé) : les services métier lisent ici les
         réglages en vigueur, ou ceux d'une version précise (celle d'une
-        visite). 404 si l'établissement ou la version n'existe pas.
+        visite), avec les surcharges par service et par praticien.
+        404 si l'établissement ou la version n'existe pas.
         """
         from . import parametres
         tenant_id = request.query_params.get('tenant')
@@ -734,24 +764,19 @@ class TenantViewSet(mixins.CreateModelMixin,
     def my_parametres(self, request):
         """
         GET  /tenants/parametres/mine/ : réglages de SON établissement (tout utilisateur connecté).
-        PATCH /tenants/parametres/mine/ {"valeurs": {...}, "motif": "..."} : nouvelle version,
-        réservée à l'administrateur ou au directeur de l'établissement.
+        PATCH /tenants/parametres/mine/ {"valeurs": {...}, "surcharges": {...}, "motif": "..."} :
+        nouvelle version, réservée à l'administrateur de l'établissement.
         """
-        from . import parametres
-        tenant_id = getattr(request.user, 'tenant_id', None)
-        if not tenant_id:
+        tenant = self._tenant_courant(request)
+        if tenant is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        try:
-            tenant = self.service.get_tenant(tenant_id)
-        except (Tenant.DoesNotExist, ValueError, ValidationError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+        peut_modifier = self._a_un_role(request, self.ROLES_MODIFIER_REGLAGES)
         if request.method == 'PATCH':
-            roles = getattr(request.user, 'roles', None) or []
-            if not any(r in roles for r in self.ROLES_REGLAGES_ETABLISSEMENT):
-                return Response({'detail': "Seul l'administrateur ou le directeur de l'établissement peut "
-                                           "modifier ses réglages."}, status=status.HTTP_403_FORBIDDEN)
+            if not peut_modifier:
+                return Response({'detail': "Seul l'administrateur de l'établissement peut modifier ses "
+                                           "réglages."}, status=status.HTTP_403_FORBIDDEN)
             return self._modifier_parametres(request, tenant)
-        return Response(dict(parametres.en_vigueur(tenant), catalogue=parametres.catalogue_public()))
+        return Response(self._presentation_reglages(tenant, peut_modifier))
 
     @action(
         detail=False, methods=['get'], url_path='parametres/mine/historique',
@@ -763,34 +788,59 @@ class TenantViewSet(mixins.CreateModelMixin,
         (qui, quand, pourquoi, ce qui a changé), pour l'administrateur ou le directeur.
         """
         from . import parametres
-        tenant_id = getattr(request.user, 'tenant_id', None)
-        if not tenant_id:
+        tenant = self._tenant_courant(request)
+        if tenant is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        roles = getattr(request.user, 'roles', None) or []
-        if not any(r in roles for r in self.ROLES_REGLAGES_ETABLISSEMENT):
+        if not self._a_un_role(request, self.ROLES_HISTORIQUE_REGLAGES):
             return Response({'detail': "Seul l'administrateur ou le directeur de l'établissement peut "
                                        "consulter l'historique des réglages."}, status=status.HTTP_403_FORBIDDEN)
-        try:
-            tenant = self.service.get_tenant(tenant_id)
-        except (Tenant.DoesNotExist, ValueError, ValidationError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(parametres.historique(tenant))
 
     @action(detail=True, methods=['get', 'patch'], url_path='parametres')
     def parametres_etablissement(self, request, id=None):
         """GET/PATCH /tenants/{id}/parametres/ : réglages d'un établissement (administrateur de la plateforme)."""
-        from . import parametres
         tenant = self.get_object()
         if request.method == 'PATCH':
             return self._modifier_parametres(request, tenant)
-        return Response(dict(parametres.en_vigueur(tenant), catalogue=parametres.catalogue_public()))
+        return Response(self._presentation_reglages(tenant, True))
+
+    @action(detail=True, methods=['get'], url_path='parametres/historique')
+    def parametres_etablissement_historique(self, request, id=None):
+        """GET /tenants/{id}/parametres/historique/ (administrateur de la plateforme)."""
+        from . import parametres
+        return Response(parametres.historique(self.get_object()))
+
+    @action(detail=True, methods=['post'], url_path='parametres/initialiser')
+    def parametres_initialiser(self, request, id=None):
+        """
+        POST /tenants/{id}/parametres/initialiser/ {"modele": "<uuid>", "valeurs": {...}} :
+        étape « Fonctionnement » de l'assistant de création (section 5.3) — première
+        version, préremplie par le modèle d'établissement choisi.
+        """
+        from . import parametres
+        from .models import ModeleEtablissement
+        tenant = self.get_object()
+        modele = None
+        if request.data.get('modele'):
+            modele = ModeleEtablissement.objects.filter(id=request.data['modele']).first()
+            if modele is None:
+                return Response({'detail': "Modèle d'établissement introuvable."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            resultat = parametres.initialiser(
+                tenant, modele=modele, valeurs=request.data.get('valeurs') or {},
+                auteur=getattr(request.user, 'email', '') or '', acteur=request.user)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(resultat, status=status.HTTP_201_CREATED)
 
     def _modifier_parametres(self, request, tenant):
         from . import parametres
-        valeurs = request.data.get('valeurs') if isinstance(request.data, dict) else None
+        donnees = request.data if isinstance(request.data, dict) else {}
         auteur = getattr(request.user, 'email', '') or str(getattr(request.user, 'id', '') or '')
         try:
-            resultat = parametres.modifier(tenant, valeurs, auteur=auteur, motif=request.data.get('motif', ''))
+            resultat = parametres.modifier(
+                tenant, donnees.get('valeurs'), auteur=auteur, motif=donnees.get('motif', ''),
+                surcharges=donnees.get('surcharges'), acteur=request.user)
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(resultat, status=status.HTTP_200_OK)
@@ -1279,3 +1329,34 @@ class AdminActionLogViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             date_from=params.get('date_from'),
             date_to=params.get('date_to'),
         )
+
+
+class ModeleEtablissementViewSet(viewsets.ModelViewSet):
+    """
+    /tenants/modeles-etablissement/ : modèles d'établissement (document de l'Axe 1,
+    section 5.2), réservés à l'administrateur de la plateforme. Un modèle préremplit
+    les réglages à la création ; il peut être dupliqué puis adapté.
+    """
+    permission_classes = [IsAuthenticated, IsPlatformAdmin]
+    lookup_field = 'id'
+
+    def get_queryset(self):
+        from .models import ModeleEtablissement
+        return ModeleEtablissement.objects.all()
+
+    def get_serializer_class(self):
+        from .serializers import ModeleEtablissementSerializer
+        return ModeleEtablissementSerializer
+
+    @action(detail=True, methods=['post'], url_path='dupliquer')
+    def dupliquer(self, request, id=None):
+        from .models import ModeleEtablissement
+        source = self.get_object()
+        nom = (request.data.get('nom') or f"{source.nom} (copie)").strip()[:150]
+        if ModeleEtablissement.objects.filter(nom=nom).exists():
+            return Response({'detail': f"Un modèle « {nom} » existe déjà."}, status=status.HTTP_400_BAD_REQUEST)
+        copie = ModeleEtablissement.objects.create(
+            nom=nom, description=source.description, valeurs=dict(source.valeurs),
+            a_demander=list(source.a_demander), ordre=source.ordre + 1)
+        return Response(self.get_serializer(copie).data, status=status.HTTP_201_CREATED)
+
