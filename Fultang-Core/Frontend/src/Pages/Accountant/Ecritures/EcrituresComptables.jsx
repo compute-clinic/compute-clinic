@@ -6,14 +6,16 @@ import { useState, useEffect } from "react";
 import AccountantLayout from "../AccountantLayout.jsx";
 import AccountantPageHeader from "../AccountantPageHeader.jsx";
 import { BookOpen } from "lucide-react";
-import { message, Spin, Tag, DatePicker, Select, Table, Modal, Collapse, Tooltip, Tabs } from "antd";
+import { message, Spin, Tag, DatePicker, Select, Table, Modal, Collapse, Tooltip, Tabs, Input, Alert } from "antd";
 import {
     getEcritures,
     getEcrituresStatistiques,
     getJournaux,
     getGrandLivre,
     getGrandLivreGlobal,
-    getComptesUtilises
+    getComptesUtilises,
+    contrePasserEcriture,
+    getControleContinuite
 } from "../../../services/accountantApi.js";
 import {
     FaFileAlt,
@@ -22,7 +24,13 @@ import {
     FaCalendar,
     FaFilter,
     FaChartBar,
-    FaBalanceScale
+    FaBalanceScale,
+    FaUndoAlt,
+    FaLock,
+    FaListOl,
+    FaCheckCircle,
+    FaExclamationTriangle,
+    FaSyncAlt
 } from "react-icons/fa";
 import dayjs from 'dayjs';
 import { FaPrint, FaFileCsv } from "react-icons/fa";
@@ -50,9 +58,17 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
     const [isModalVisible, setIsModalVisible] = useState(false);
     const [selectedEcriture, setSelectedEcriture] = useState(null);
 
-    useEffect(() => {
-        loadData();
-    }, []);
+    // Contre-passation (feuille de route 1.4) : écriture visée, motif saisi
+    const [contrePassationCible, setContrePassationCible] = useState(null);
+    const [motifContrePassation, setMotifContrePassation] = useState('');
+    const [contrePassationEnCours, setContrePassationEnCours] = useState(false);
+    const [erreurContrePassation, setErreurContrePassation] = useState(null);
+
+    // Contrôle de continuité de la numérotation (feuille de route 1.3)
+    const [continuite, setContinuite] = useState(null);
+    const [continuiteLoading, setContinuiteLoading] = useState(false);
+
+    const LONGUEUR_MIN_MOTIF = 5;
 
     const loadData = async () => {
         setIsLoading(true);
@@ -71,6 +87,60 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             message.error('Erreur lors du chargement des données');
         } finally {
             setIsLoading(false);
+        }
+        loadContinuite();
+    };
+
+    const loadContinuite = async () => {
+        setContinuiteLoading(true);
+        try {
+            setContinuite(await getControleContinuite());
+        } catch (error) {
+            console.error('Error loading continuité:', error);
+            message.error('Erreur lors du contrôle de continuité');
+        } finally {
+            setContinuiteLoading(false);
+        }
+    };
+
+    // Une écriture se contre-passe si elle est validée, pas encore annulée,
+    // et n'est pas elle-même une contre-passation.
+    const peutEtreContrePassee = (e) =>
+        e && e.statut === 'validee' && !e.est_contre_passee && !e.contre_passation_de;
+
+    const ouvrirContrePassation = (ecriture) => {
+        setContrePassationCible(ecriture);
+        setMotifContrePassation('');
+        setErreurContrePassation(null);
+    };
+
+    const fermerContrePassation = () => {
+        if (contrePassationEnCours) return;
+        setContrePassationCible(null);
+        setErreurContrePassation(null);
+    };
+
+    const confirmerContrePassation = async () => {
+        if (motifContrePassation.trim().length < LONGUEUR_MIN_MOTIF) {
+            setErreurContrePassation(`Le motif est obligatoire (${LONGUEUR_MIN_MOTIF} caractères au moins).`);
+            return;
+        }
+        setContrePassationEnCours(true);
+        setErreurContrePassation(null);
+        try {
+            const inverse = await contrePasserEcriture(contrePassationCible.id, motifContrePassation.trim());
+            message.success(
+                `Écriture ${contrePassationCible.reference} contre-passée par ${inverse.reference}.`
+            );
+            setContrePassationCible(null);
+            setIsModalVisible(false);
+            await loadData();
+        } catch (error) {
+            setErreurContrePassation(
+                error?.response?.data?.error || "La contre-passation n'a pas pu être enregistrée."
+            );
+        } finally {
+            setContrePassationEnCours(false);
         }
     };
 
@@ -292,7 +362,8 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
 
     // Filter écritures
     const filteredEcritures = ecritures.filter(e => {
-        if (selectedJournal && e.journal !== selectedJournal) return false;
+        // La liste porte le code du journal (journal_code), le filtre aussi.
+        if (selectedJournal && (e.journal_code || e.journal) !== selectedJournal) return false;
         if (dateRange) {
             const ecritureDate = dayjs(e.date_ecriture);
             if (ecritureDate.isBefore(dateRange[0], 'day') || ecritureDate.isAfter(dateRange[1], 'day')) {
@@ -389,6 +460,21 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
     // Table columns
     const columns = [
         {
+            title: 'N° de pièce',
+            dataIndex: 'numero_piece',
+            key: 'numero_piece',
+            render: (numero, record) => numero ? (
+                <Tooltip title="Numéro continu par journal et par exercice, attribué à la validation">
+                    <span className="font-semibold text-gray-800 whitespace-nowrap">
+                        <FaLock className="inline mr-1 text-gray-400" size={10} />
+                        {numero}
+                    </span>
+                </Tooltip>
+            ) : (
+                <Tag>{record.statut === 'brouillon' ? 'Brouillon' : '—'}</Tag>
+            )
+        },
+        {
             title: 'N° Écriture',
             dataIndex: 'numero_ecriture',
             key: 'numero_ecriture',
@@ -424,6 +510,21 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             dataIndex: 'libelle',
             key: 'libelle',
             ellipsis: true,
+            render: (libelle, record) => (
+                <span>
+                    {record.est_contre_passee && (
+                        <Tooltip title={`Annulée par ${record.contre_passation?.reference || ''}`}>
+                            <Tag color="red">Contre-passée</Tag>
+                        </Tooltip>
+                    )}
+                    {record.contre_passation_de && (
+                        <Tooltip title={`Annule ${record.contre_passation_de_reference || ''}`}>
+                            <Tag color="orange">Contre-passation</Tag>
+                        </Tooltip>
+                    )}
+                    {libelle}
+                </span>
+            ),
         },
         {
             title: 'Pièce',
@@ -467,17 +568,62 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             title: 'Actions',
             key: 'actions',
             render: (_, record) => (
-                <Tooltip title="Voir détails">
-                    <button
-                        onClick={() => openDetailsModal(record)}
-                        className="p-2 bg-blue-100 rounded-lg hover:bg-blue-200 transition-all"
-                    >
-                        <FaEye className="text-blue-600" />
-                    </button>
-                </Tooltip>
+                <div className="flex gap-2 justify-center">
+                    <Tooltip title="Voir détails">
+                        <button
+                            onClick={() => openDetailsModal(record)}
+                            className="p-2 bg-blue-100 rounded-lg hover:bg-blue-200 transition-all"
+                        >
+                            <FaEye className="text-blue-600" />
+                        </button>
+                    </Tooltip>
+                    {peutEtreContrePassee(record) && (
+                        <Tooltip title="Contre-passer (annuler par une écriture inverse)">
+                            <button
+                                onClick={() => ouvrirContrePassation(record)}
+                                className="p-2 bg-orange-100 rounded-lg hover:bg-orange-200 transition-all"
+                            >
+                                <FaUndoAlt className="text-orange-600" />
+                            </button>
+                        </Tooltip>
+                    )}
+                </div>
             ),
             align: 'center'
         }
+    ];
+
+    // Contrôle de continuité : une ligne par série (journal, exercice)
+    const continuiteColumns = [
+        {
+            title: 'Journal',
+            key: 'journal',
+            render: (_, s) => <span><Tag>{s.journal_code}</Tag>{s.journal_libelle}</span>
+        },
+        { title: 'Exercice', dataIndex: 'exercice', key: 'exercice', align: 'center' },
+        {
+            title: 'Série',
+            key: 'serie',
+            render: (_, s) => s.premier_numero
+                ? <span className="whitespace-nowrap">{s.premier_numero} → {s.dernier_numero}</span>
+                : '—'
+        },
+        { title: 'Numéros attribués', dataIndex: 'nombre_attribues', key: 'nombre_attribues', align: 'center' },
+        { title: 'Pièces présentes', dataIndex: 'nombre_presents', key: 'nombre_presents', align: 'center' },
+        {
+            title: 'Résultat',
+            key: 'resultat',
+            render: (_, s) => s.conforme
+                ? <Tag color="green"><FaCheckCircle className="inline mr-1" />Aucune rupture</Tag>
+                : (
+                    <div>
+                        <Tag color="red"><FaExclamationTriangle className="inline mr-1" />
+                            {s.manquants.length} numéro(s) manquant(s)
+                        </Tag>
+                        <div className="mt-1 text-red-700 text-sm font-medium">{s.manquants.join(', ')}</div>
+                    </div>
+                )
+        },
     ];
 
     return (
@@ -582,14 +728,14 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                             summary={() => (
                                                 <Table.Summary fixed>
                                                     <Table.Summary.Row className="bg-gray-100 font-bold">
-                                                        <Table.Summary.Cell index={0} colSpan={5}>TOTAUX</Table.Summary.Cell>
-                                                        <Table.Summary.Cell index={5} align="right" className="text-blue-600">
+                                                        <Table.Summary.Cell index={0} colSpan={6}>TOTAUX</Table.Summary.Cell>
+                                                        <Table.Summary.Cell index={6} align="right" className="text-blue-600">
                                                             {formatCurrency(totalDebit)}
                                                         </Table.Summary.Cell>
-                                                        <Table.Summary.Cell index={6} align="right" className="text-green-600">
+                                                        <Table.Summary.Cell index={7} align="right" className="text-green-600">
                                                             {formatCurrency(totalCredit)}
                                                         </Table.Summary.Cell>
-                                                        <Table.Summary.Cell index={7} colSpan={2}></Table.Summary.Cell>
+                                                        <Table.Summary.Cell index={8} colSpan={2}></Table.Summary.Cell>
                                                     </Table.Summary.Row>
                                                 </Table.Summary>
                                             )}
@@ -682,6 +828,61 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                     </div>
                                 </>
                             )
+                        },
+                        {
+                            key: 'continuite',
+                            label: (
+                                <span className="flex items-center gap-2">
+                                    <FaListOl />
+                                    Contrôle de continuité
+                                    {continuite && !continuite.conforme && (
+                                        <Tag color="red" className="ml-1">{continuite.nombre_ruptures}</Tag>
+                                    )}
+                                </span>
+                            ),
+                            children: (
+                                <>
+                                    <div className="bg-white rounded-lg shadow-lg p-4 mb-4">
+                                        <div className="flex flex-wrap gap-3 items-center justify-between">
+                                            <p className="text-gray-600 text-sm max-w-3xl">
+                                                Chaque journal numérote ses pièces sans trou ni doublon, et la série
+                                                repart à 1 à chaque exercice. Un numéro manquant signale une pièce
+                                                disparue.
+                                            </p>
+                                            <button
+                                                onClick={loadContinuite}
+                                                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-all text-sm font-medium shadow-sm"
+                                            >
+                                                <FaSyncAlt />
+                                                Relancer le contrôle
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {continuite && (
+                                        <Alert
+                                            className="mb-4"
+                                            showIcon
+                                            type={continuite.conforme ? 'success' : 'error'}
+                                            message={continuite.conforme
+                                                ? 'Numérotation conforme : aucune rupture de séquence.'
+                                                : `Rupture de séquence : ${continuite.nombre_ruptures} numéro(s) manquant(s).`}
+                                            description={continuite.ecritures_validees_sans_numero > 0
+                                                ? `${continuite.ecritures_validees_sans_numero} écriture(s) validée(s) sans numéro de pièce.`
+                                                : undefined}
+                                        />
+                                    )}
+                                    <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+                                        <Table
+                                            columns={continuiteColumns}
+                                            dataSource={continuite?.series || []}
+                                            rowKey={(s) => `${s.journal_code}-${s.exercice}`}
+                                            loading={continuiteLoading}
+                                            pagination={false}
+                                            locale={{ emptyText: 'Aucune pièce numérotée pour le moment' }}
+                                        />
+                                    </div>
+                                </>
+                            )
                         }
                     ]}
                 />
@@ -705,8 +906,11 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                             <div className="bg-gradient-to-r from-indigo-500 to-indigo-600 text-white p-4 rounded-lg">
                                 <div className="flex justify-between items-center">
                                     <div>
-                                        <p className="text-sm opacity-80">N° Écriture</p>
-                                        <p className="text-xl font-bold">{selectedEcriture.numero_ecriture}</p>
+                                        <p className="text-sm opacity-80">N° de pièce</p>
+                                        <p className="text-xl font-bold">
+                                            {selectedEcriture.numero_piece || 'Brouillon (sans numéro)'}
+                                        </p>
+                                        <p className="text-xs opacity-80">Écriture {selectedEcriture.numero_ecriture}</p>
                                     </div>
                                     <div className="text-right">
                                         <p className="text-sm opacity-80">Date</p>
@@ -746,8 +950,45 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                         <span className="text-gray-500">Comptable:</span>
                                         <span className="ml-2 font-medium">{selectedEcriture.comptable_nom || selectedEcriture.created_by_nom || '—'}</span>
                                     </div>
+                                    <div>
+                                        <span className="text-gray-500">Statut:</span>
+                                        <span className="ml-2">
+                                            {selectedEcriture.statut === 'validee'
+                                                ? <Tag color="green"><FaLock className="inline mr-1" size={10} />Validée — intangible</Tag>
+                                                : <Tag color="gold">{selectedEcriture.statut}</Tag>}
+                                        </span>
+                                    </div>
+                                    {selectedEcriture.date_validation && (
+                                        <div className="col-span-2">
+                                            <span className="text-gray-500">Validée le:</span>
+                                            <span className="ml-2 font-medium">
+                                                {new Date(selectedEcriture.date_validation).toLocaleString('fr-FR')}
+                                                {selectedEcriture.valide_par_nom ? ` par ${selectedEcriture.valide_par_nom}` : ''}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
+
+                            {/* Contre-passation : lien entre l'erreur et son annulation */}
+                            {selectedEcriture.contre_passation_de && (
+                                <Alert
+                                    type="warning"
+                                    showIcon
+                                    message={`Cette écriture annule ${selectedEcriture.contre_passation_de_reference}`}
+                                    description={`Motif : ${selectedEcriture.motif_contre_passation || '—'}`}
+                                />
+                            )}
+                            {selectedEcriture.est_contre_passee && selectedEcriture.contre_passation && (
+                                <Alert
+                                    type="error"
+                                    showIcon
+                                    message={`Écriture annulée par la contre-passation ${selectedEcriture.contre_passation.reference}`}
+                                    description={`Motif : ${selectedEcriture.contre_passation.motif || '—'}${
+                                        selectedEcriture.contre_passation.valide_par_nom
+                                            ? ` — par ${selectedEcriture.contre_passation.valide_par_nom}` : ''}`}
+                                />
+                            )}
 
                             {/* Lignes */}
                             <div>
@@ -806,6 +1047,72 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                     </div>
                                 );
                             })()}
+
+                            {peutEtreContrePassee(selectedEcriture) && (
+                                <div className="flex justify-end">
+                                    <button
+                                        onClick={() => ouvrirContrePassation(selectedEcriture)}
+                                        className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-all text-sm font-medium shadow-sm"
+                                    >
+                                        <FaUndoAlt />
+                                        Contre-passer cette écriture
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </Modal>
+
+                {/* Contre-passation : saisie du motif obligatoire */}
+                <Modal
+                    title={
+                        <div className="flex items-center gap-2">
+                            <FaUndoAlt className="text-orange-500" />
+                            <span>Contre-passer l’écriture {contrePassationCible?.reference}</span>
+                        </div>
+                    }
+                    open={!!contrePassationCible}
+                    onCancel={fermerContrePassation}
+                    onOk={confirmerContrePassation}
+                    okText="Contre-passer"
+                    cancelText="Annuler"
+                    confirmLoading={contrePassationEnCours}
+                    okButtonProps={{ danger: true }}
+                    width={600}
+                    destroyOnClose
+                >
+                    {contrePassationCible && (
+                        <div className="space-y-4">
+                            <p className="text-gray-700">
+                                Une écriture validée ne se modifie pas. Le système va enregistrer
+                                l’<strong>écriture inverse</strong> (débits et crédits échangés) au journal des
+                                opérations diverses, datée du {formatDate(contrePassationCible.date_ecriture)}.
+                                Les deux écritures resteront visibles et liées.
+                            </p>
+                            <div className="bg-gray-50 p-3 rounded-lg text-sm">
+                                <div><span className="text-gray-500">Écriture :</span> <strong>{contrePassationCible.libelle}</strong></div>
+                                <div>
+                                    <span className="text-gray-500">Montant :</span>{' '}
+                                    <strong>{formatCurrency(parseFloat(contrePassationCible.total_debit || 0))}</strong>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block font-medium text-gray-700 mb-1">
+                                    Motif de la contre-passation <span className="text-red-600">*</span>
+                                </label>
+                                <Input.TextArea
+                                    rows={3}
+                                    maxLength={500}
+                                    showCount
+                                    value={motifContrePassation}
+                                    onChange={(e) => setMotifContrePassation(e.target.value)}
+                                    placeholder="Exemple : consultation enregistrée sur le mauvais compte de produit"
+                                    autoFocus
+                                />
+                            </div>
+                            {erreurContrePassation && (
+                                <Alert type="error" showIcon message={erreurContrePassation} />
+                            )}
                         </div>
                     )}
                 </Modal>

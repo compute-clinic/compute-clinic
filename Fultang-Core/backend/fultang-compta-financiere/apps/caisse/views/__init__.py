@@ -271,75 +271,54 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         except CompteComptable.DoesNotExist:
             return Response({'error': 'Compte de produit (classe 7) introuvable.'}, status=400)
 
-        # Compte de trésorerie selon mode de paiement
-        mapping_tresorerie = {
-            'especes': '571',
-            'cheque': '521',
-            'carte': '521',
-            'mobile_money': '521',
-            'virement': '521',
-            'assurance': '411',
-        }
-        num_tresorerie = mapping_tresorerie.get(quittance.mode_paiement, '571')
+        # Compte de trésorerie selon le mode de paiement : lu dans le paramétrage
+        # de l'établissement (feuille de route 1.5), jamais un numéro en dur.
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur, parametrage
+        from apps.comptabilite.audit_helper import get_creator_display_name
+
+        role_tresorerie = parametrage.TRESORERIE_PAR_MODE_QUITTANCE.get(quittance.mode_paiement, 'caisse')
         try:
-            compte_tresorerie = CompteComptable.objects.filter(
-                numero_compte__startswith=num_tresorerie
-            ).first()
-            if not compte_tresorerie:
-                raise CompteComptable.DoesNotExist
-        except CompteComptable.DoesNotExist:
-            return Response({'error': f'Compte de trésorerie {num_tresorerie} introuvable.'}, status=400)
+            compte_tresorerie = parametrage.compte(role_tresorerie)
+            journal = quittance.journal or parametrage.journal('ventes')
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=400)
 
-        journal = quittance.journal
-        if not journal:
-            try:
-                journal = Journal.objects.get(code='JV')
-            except Journal.DoesNotExist:
-                return Response({'error': 'Journal introuvable.'}, status=400)
-
-        with atomic_etablissement():
-            from apps.comptabilite.audit_helper import get_creator_display_name
-            ecriture = EcritureComptable.objects.create(
-                date_ecriture=quittance.date_creation.date(),
-                libelle=f"Encaissement quittance {quittance.numero} — {quittance.motif}",
-                journal=journal,
-                exercice=quittance.exercice,
-                statut='validee',
-                piece_justificative=quittance.numero,
-                quittance_id=quittance.id,
-                date_validation=timezone.now(),
-                created_by_nom=get_creator_display_name(request),
-            )
-            # Débit trésorerie
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=compte_tresorerie,
-                libelle=f"Encaissement {quittance.numero}",
-                montant_debit=quittance.montant,
-                montant_credit=None,
-            )
-            # Crédit produit
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=compte_produit,
-                libelle=f"Recette {quittance.type_recette} — {quittance.numero}",
-                montant_debit=None,
-                montant_credit=quittance.montant,
-            )
-            quittance.est_comptabilisee = True
-            quittance.save()
+        # Moteur d'écritures (1.1) : équilibre, exercice ouvert, numéro de pièce.
+        nom = get_creator_display_name(request)
+        try:
+            with atomic_etablissement():
+                ecriture = moteur.enregistrer_ecriture(
+                    journal=journal,
+                    date_ecriture=quittance.date_creation.date(),
+                    exercice=quittance.exercice,
+                    libelle=f"Encaissement quittance {quittance.numero} — {quittance.motif}",
+                    piece_justificative=quittance.numero,
+                    quittance_id=quittance.id,
+                    created_by_nom=nom,
+                    lignes=[
+                        moteur.debit(compte_tresorerie, quittance.montant, f"Encaissement {quittance.numero}"),
+                        moteur.credit(compte_produit, quittance.montant,
+                                      f"Recette {quittance.type_recette} — {quittance.numero}"),
+                    ],
+                )
+                quittance.est_comptabilisee = True
+                quittance.save()
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=400)
 
         from apps.comptabilite.audit_helper import audit_action
         audit_action(
             request, 'validation', 'ecriture',
-            f'Comptabilisation quittance {quittance.numero} — écriture {ecriture.numero_ecriture}',
-            objet_id=ecriture.id, objet_reference=ecriture.numero_ecriture,
+            f'Comptabilisation quittance {quittance.numero} — écriture {ecriture.reference}',
+            objet_id=ecriture.id, objet_reference=ecriture.reference,
             donnees_apres={'quittance': quittance.numero, 'montant': float(quittance.montant or 0)},
         )
 
         return Response({
             'message': 'Écriture générée avec succès.',
             'numero_ecriture': ecriture.numero_ecriture,
+            'numero_piece': ecriture.numero_piece,
             'quittance': quittance.numero,
         }, status=status.HTTP_201_CREATED)
 
@@ -831,57 +810,35 @@ def _generer_ecriture_depense_menue(depense):
     Débit compte de charge (classe 6, dérivé de la catégorie de sortie),
     Crédit 571 (espèces caisse). Journal de caisse (JC). Idempotent.
     """
-    from apps.comptabilite.models import (
-        EcritureComptable, LigneEcriture, CompteComptable, Journal, ExerciceComptable,
-    )
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from apps.comptabilite import moteur, parametrage
+    from apps.comptabilite.models import EcritureComptable
 
     if EcritureComptable.objects.filter(depense_menue_id=depense.id).exists():
         return True, None
 
-    # Compte de charge : celui rattaché à la catégorie de sortie, sinon fallback classe 6.
-    compte_charge = None
-    if depense.categorie_sortie_id and depense.categorie_sortie.compte_comptable_id:
-        compte_charge = depense.categorie_sortie.compte_comptable
-    if compte_charge is None:
-        compte_charge = CompteComptable.objects.filter(numero_compte__startswith='6').first()
-
-    compte_tres = CompteComptable.objects.filter(numero_compte__startswith='571').first()
-
     try:
-        journal = Journal.objects.get(code='JC')
-    except Journal.DoesNotExist:
-        journal = Journal.objects.first()
-
-    exercice = ExerciceComptable.objects.filter(statut='ouvert').first()
-
-    if not compte_charge or not compte_tres or not journal:
-        return False, "Plan comptable incomplet : compte de charge (classe 6) ou caisse (571) introuvable."
-
-    montant = Decimal(str(depense.montant))
-    ecriture = EcritureComptable.objects.create(
-        date_ecriture=timezone.now().date(),
-        libelle=f"Dépense menue — {depense.motif}",
-        journal=journal,
-        exercice=exercice,
-        statut='validee',
-        piece_justificative=f"DM-{depense.id}",
-        depense_menue_id=depense.id,
-        date_validation=timezone.now(),
-    )
-    LigneEcriture.objects.create(
-        ecriture=ecriture,
-        compte=compte_charge,
-        libelle=f"Charge — {depense.motif}",
-        montant_debit=montant,
-        montant_credit=None,
-    )
-    LigneEcriture.objects.create(
-        ecriture=ecriture,
-        compte=compte_tres,
-        libelle=f"Sortie de caisse (espèces) — {depense.motif}",
-        montant_debit=None,
-        montant_credit=montant,
-    )
+        # Compte de charge : celui rattaché à la catégorie de sortie, sinon le
+        # rôle « charges diverses » du paramétrage (feuille de route 1.5).
+        compte_charge = None
+        if depense.categorie_sortie_id and depense.categorie_sortie.compte_comptable_id:
+            compte_charge = depense.categorie_sortie.compte_comptable
+        if compte_charge is None:
+            compte_charge = parametrage.compte('charges_diverses')
+        moteur.enregistrer_ecriture(
+            journal=parametrage.journal('caisse'),
+            date_ecriture=timezone.now().date(),
+            libelle=f"Dépense menue — {depense.motif}",
+            piece_justificative=f"DM-{depense.id}",
+            depense_menue_id=depense.id,
+            lignes=[
+                moteur.debit(compte_charge, depense.montant, f"Charge — {depense.motif}"),
+                moteur.credit(parametrage.compte('caisse'), depense.montant,
+                              f"Sortie de caisse (espèces) — {depense.motif}"),
+            ],
+        )
+    except DjangoValidationError as exc:
+        return False, exc.messages[0]
     return True, None
 
 

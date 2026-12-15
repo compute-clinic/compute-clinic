@@ -1,17 +1,43 @@
 """
 Modèles EcritureComptable et LigneEcriture — Écritures en partie double.
 App: comptabilite | Responsable: Passo
+
+Intangibilité (feuille de route 1.1, écart API-1) : une écriture validée ne
+peut plus être modifiée ni supprimée, et ses lignes non plus. La seule
+correction possible est la contre-passation (voir apps/comptabilite/moteur.py).
 """
 from django.db import models
 from django.core.exceptions import ValidationError
 from datetime import datetime
 
 
+class EcritureIntangibleError(ValidationError):
+    """Tentative de modifier ou de supprimer une écriture déjà validée."""
+
+
+MESSAGE_INTANGIBLE = (
+    "L'écriture {numero} est validée : elle ne peut plus être modifiée ni supprimée. "
+    "Pour la corriger, utilisez la contre-passation."
+)
+
+
+def _statut_en_base(ecriture_id, using=None):
+    """Statut enregistré en base (et non celui, peut-être modifié, de l'objet en mémoire)."""
+    if not ecriture_id:
+        return None
+    manager = EcritureComptable._default_manager
+    if using:
+        manager = manager.using(using)
+    return manager.filter(pk=ecriture_id).values_list('statut', flat=True).first()
+
+
 class EcritureComptable(models.Model):
     """
     Écriture comptable en partie double.
     Chaque écriture contient au minimum 2 lignes (débit et crédit).
-    Auto-numérotation : EC-YYYY-NNNNN.
+    Identifiant interne : EC-YYYY-NNNNN (à la création).
+    Numéro de pièce : <JOURNAL>-<EXERCICE>-NNNNNN, attribué à la validation,
+    continu par journal et par exercice (feuille de route 1.3).
     """
 
     STATUT_CHOICES = [
@@ -85,6 +111,34 @@ class EcritureComptable(models.Model):
         null=True, blank=True,
         verbose_name="Date de validation"
     )
+    # ── Numérotation continue (feuille de route 1.3) ──────────────────
+    numero_piece = models.CharField(
+        max_length=30, unique=True, null=True, blank=True, editable=False,
+        verbose_name="Numéro de pièce",
+        help_text="Attribué à la validation : <JOURNAL>-<EXERCICE>-NNNNNN, sans trou ni doublon"
+    )
+    # ── Traçabilité (principes de conception) ─────────────────────────
+    valide_par_nom = models.CharField(
+        max_length=200, blank=True, null=True,
+        verbose_name="Validée par (nom)"
+    )
+    # ── Contre-passation (feuille de route 1.4) ───────────────────────
+    # OneToOne : une écriture ne peut être contre-passée qu'une seule fois,
+    # garanti par la base elle-même (contrainte d'unicité).
+    # RESTRICT : l'écriture d'origine ne peut pas disparaître tant que sa
+    # contre-passation existe (sauf si les deux sont supprimées ensemble).
+    contre_passation_de = models.OneToOneField(
+        'self',
+        on_delete=models.RESTRICT,
+        null=True, blank=True,
+        related_name='contre_passation',
+        verbose_name="Contre-passation de",
+        help_text="Écriture d'origine que cette écriture annule"
+    )
+    motif_contre_passation = models.TextField(
+        blank=True, null=True,
+        verbose_name="Motif de la contre-passation"
+    )
 
     class Meta:
         verbose_name = "Écriture Comptable"
@@ -94,10 +148,30 @@ class EcritureComptable(models.Model):
     def __str__(self):
         return f"{self.numero_ecriture} — {self.libelle} ({self.statut})"
 
+    @property
+    def reference(self):
+        """Référence à afficher : le numéro de pièce s'il existe, sinon l'identifiant interne."""
+        return self.numero_piece or self.numero_ecriture
+
+    @property
+    def est_contre_passee(self):
+        """Vrai si une écriture de contre-passation annule celle-ci."""
+        try:
+            return self.contre_passation is not None
+        except EcritureComptable.DoesNotExist:
+            return False
+
     def save(self, *args, **kwargs):
+        if self.pk and _statut_en_base(self.pk, kwargs.get('using')) == 'validee':
+            raise EcritureIntangibleError(MESSAGE_INTANGIBLE.format(numero=self.reference))
         if not self.numero_ecriture:
             self.numero_ecriture = self._generer_numero()
         super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if _statut_en_base(self.pk, kwargs.get('using')) == 'validee':
+            raise EcritureIntangibleError(MESSAGE_INTANGIBLE.format(numero=self.reference))
+        return super().delete(*args, **kwargs)
 
     def _generer_numero(self):
         """Génère le numéro d'écriture : EC-YYYY-NNNNN."""
@@ -173,6 +247,23 @@ class LigneEcriture(models.Model):
         direction = "D" if self.montant_debit else "C"
         montant = self.montant_debit or self.montant_credit or 0
         return f"{self.compte} | {direction} {montant}"
+
+    def _refuser_si_ecriture_validee(self, using=None):
+        if _statut_en_base(self.ecriture_id, using) == 'validee':
+            numero = (
+                EcritureComptable._default_manager.filter(pk=self.ecriture_id)
+                .values_list('numero_piece', 'numero_ecriture').first()
+            )
+            reference = (numero[0] or numero[1]) if numero else self.ecriture_id
+            raise EcritureIntangibleError(MESSAGE_INTANGIBLE.format(numero=reference))
+
+    def save(self, *args, **kwargs):
+        self._refuser_si_ecriture_validee(kwargs.get('using'))
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self._refuser_si_ecriture_validee(kwargs.get('using'))
+        return super().delete(*args, **kwargs)
 
     def clean(self):
         """Valide qu'une ligne n'a pas simultanément un débit ET un crédit."""

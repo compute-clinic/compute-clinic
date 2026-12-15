@@ -142,31 +142,27 @@ def generer_report_nouveau(exercice_cloture):
         # solde négatif du net des classes 1-5 → contrepartie qui équilibre.
         lignes_report.append({'compte': compte_ran, 'solde': -total_solde})
 
-    ecriture = EcritureComptable.objects.create(
-        date_ecriture=exercice_suivant.date_debut,
-        libelle=f"Report à nouveau — Exercice {exercice_cloture.annee}",
-        journal=journal_jrn,
-        exercice=exercice_suivant,
-        statut='validee',
-        date_validation=timezone.now(),
-    )
-    for item in lignes_report:
-        if item['solde'] > 0:
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=item['compte'],
-                libelle=f"Report {item['compte'].numero_compte}",
-                montant_debit=item['solde'],
-                montant_credit=None,
-            )
-        else:
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=item['compte'],
-                libelle=f"Report {item['compte'].numero_compte}",
-                montant_debit=None,
-                montant_credit=abs(item['solde']),
-            )
+    # Moteur d'écritures (feuille de route 1.1) : l'écriture d'ouverture est
+    # contrôlée (équilibre, exercice ouvert) et numérotée dans le journal JRN.
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from apps.comptabilite import moteur
+
+    lignes = [
+        moteur.debit(item['compte'], item['solde'], f"Report {item['compte'].numero_compte}")
+        if item['solde'] > 0 else
+        moteur.credit(item['compte'], abs(item['solde']), f"Report {item['compte'].numero_compte}")
+        for item in lignes_report
+    ]
+    try:
+        ecriture = moteur.enregistrer_ecriture(
+            journal=journal_jrn,
+            date_ecriture=exercice_suivant.date_debut,
+            exercice=exercice_suivant,
+            libelle=f"Report à nouveau — Exercice {exercice_cloture.annee}",
+            lignes=lignes,
+        )
+    except DjangoValidationError as exc:
+        return {'error': exc.messages[0]}
 
     # Trésorerie reportée (classe 5 uniquement) pour information
     tres_report = sum(

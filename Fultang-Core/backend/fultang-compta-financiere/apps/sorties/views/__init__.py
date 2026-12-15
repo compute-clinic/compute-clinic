@@ -231,75 +231,51 @@ class FactureViewSet(viewsets.ModelViewSet):
         if facture.est_comptabilisee:
             return Response({'error': 'Cette facture est déjà comptabilisée.'}, status=400)
 
-        # Compte de charge (classe 6) : choix optionnel, sinon 601 (Achats de médicaments)
-        compte_charge_id = request.data.get('compte_charge_id')
-        compte_charge = None
-        if compte_charge_id:
-            compte_charge = CompteComptable.objects.filter(id=compte_charge_id, classe='6').first()
-        if not compte_charge:
-            compte_charge = CompteComptable.objects.filter(
-                numero_compte__startswith='601', actif=True
-            ).first() or CompteComptable.objects.filter(classe='6', actif=True).order_by('numero_compte').first()
-
-        # Compte fournisseur (401) : sous-compte du fournisseur si disponible, sinon 401 générique
-        compte_fournisseur = getattr(facture.fournisseur, 'compte_comptable', None)
-        if not (compte_fournisseur and str(compte_fournisseur.numero_compte).startswith('40')):
-            compte_fournisseur = CompteComptable.objects.filter(
-                numero_compte='401', actif=True
-            ).first() or CompteComptable.objects.filter(
-                numero_compte__startswith='401', actif=True
-            ).order_by('numero_compte').first()
-
-        if not compte_charge or not compte_fournisseur:
-            return Response(
-                {'error': "Plan comptable incomplet : compte de charge (classe 6) ou fournisseur (401) manquant."},
-                status=400,
-            )
-
-        try:
-            journal = Journal.objects.get(code='JA')
-        except Journal.DoesNotExist:
-            journal = Journal.objects.first()
-        exercice = ExerciceComptable.objects.filter(statut='ouvert').first()
-        if not journal or not exercice:
-            return Response({'error': "Journal des achats ou exercice ouvert introuvable."}, status=400)
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur, parametrage
+        from apps.comptabilite.audit_helper import get_creator_display_name
 
         montant = Decimal(str(facture.montant_ttc))
         nom_fourn = facture.fournisseur.raison_sociale if facture.fournisseur else 'Fournisseur'
 
-        with atomic_etablissement():
-            from apps.comptabilite.audit_helper import get_creator_display_name
-            ecriture = EcritureComptable.objects.create(
-                date_ecriture=timezone.now().date(),
-                libelle=f"Facture fournisseur {facture.numero_facture} — {nom_fourn}",
-                journal=journal,
-                exercice=exercice,
-                statut='validee',
-                piece_justificative=facture.numero_facture,
-                date_validation=timezone.now(),
-                created_by_nom=get_creator_display_name(request),
-            )
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=compte_charge,
-                libelle=f"Achat {facture.numero_facture} — {nom_fourn}",
-                montant_debit=montant,
-                montant_credit=None,
-            )
-            LigneEcriture.objects.create(
-                ecriture=ecriture,
-                compte=compte_fournisseur,
-                libelle=f"Dette fournisseur {facture.numero_facture} — {nom_fourn}",
-                montant_debit=None,
-                montant_credit=montant,
-            )
-            facture.est_comptabilisee = True
-            facture.save(update_fields=['est_comptabilisee'])
+        try:
+            # Compte de charge (classe 6) : choix du comptable, sinon le rôle
+            # « achats » du paramétrage (feuille de route 1.5).
+            compte_charge = None
+            compte_charge_id = request.data.get('compte_charge_id')
+            if compte_charge_id:
+                compte_charge = CompteComptable.objects.filter(id=compte_charge_id, classe='6').first()
+            if not compte_charge:
+                compte_charge = parametrage.compte('achats')
+
+            # Compte fournisseur : sous-compte 40x du fournisseur s'il existe,
+            # sinon le rôle « fournisseurs » du paramétrage.
+            compte_fournisseur = getattr(facture.fournisseur, 'compte_comptable', None)
+            if not (compte_fournisseur and str(compte_fournisseur.numero_compte).startswith('40')):
+                compte_fournisseur = parametrage.compte('fournisseurs')
+
+            with atomic_etablissement():
+                ecriture = moteur.enregistrer_ecriture(
+                    journal=parametrage.journal('achats'),
+                    date_ecriture=timezone.now().date(),
+                    libelle=f"Facture fournisseur {facture.numero_facture} — {nom_fourn}",
+                    piece_justificative=facture.numero_facture,
+                    created_by_nom=get_creator_display_name(request),
+                    lignes=[
+                        moteur.debit(compte_charge, montant, f"Achat {facture.numero_facture} — {nom_fourn}"),
+                        moteur.credit(compte_fournisseur, montant,
+                                      f"Dette fournisseur {facture.numero_facture} — {nom_fourn}"),
+                    ],
+                )
+                facture.est_comptabilisee = True
+                facture.save(update_fields=['est_comptabilisee'])
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=400)
 
         from apps.comptabilite.audit_helper import audit_action
         audit_action(
             request, 'validation', 'facture',
-            f'Comptabilisation facture {facture.numero_facture} — écriture {ecriture.numero_ecriture}',
+            f'Comptabilisation facture {facture.numero_facture} — écriture {ecriture.reference}',
             objet_id=facture.id, objet_reference=facture.numero_facture,
             donnees_apres={'montant_ttc': float(montant), 'ecriture_id': ecriture.id},
         )
@@ -321,64 +297,30 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
             op.save(update_fields=['est_comptabilise'])
         return True, None
 
-    mapping_charge = {
-        'fournisseur': '401',
-        'salaire': '641',
-        'remboursement': '411',
-        'charge': '62',
-    }
-    mapping_tresorerie = {
-        'caisse': '571',
-        'cheque': '521',
-        'virement': '521',
-    }
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from apps.comptabilite import moteur, parametrage
 
-    num_charge = mapping_charge.get(op.type_sortie, '62')
-    num_tres = mapping_tresorerie.get(op.mode_paiement, '521')
-
-    compte_charge = CompteComptable.objects.filter(
-        numero_compte__startswith=num_charge
-    ).first()
-    compte_tres = CompteComptable.objects.filter(
-        numero_compte__startswith=num_tres
-    ).first()
-
+    # Comptes lus dans le paramétrage de l'établissement (feuille de route 1.5).
+    role_charge = parametrage.CHARGE_PAR_TYPE_SORTIE.get(op.type_sortie, 'charges_diverses')
+    role_tres = parametrage.TRESORERIE_PAR_MODE_DECAISSEMENT.get(op.mode_paiement, 'banque')
     try:
-        journal = Journal.objects.get(code='JA')
-    except Journal.DoesNotExist:
-        journal = Journal.objects.first()
-
-    exercice = ExerciceComptable.objects.filter(statut='ouvert').first()
-
-    if not compte_charge or not compte_tres or not journal:
-        return False, "Plan comptable incomplet : compte de charge ou trésorerie introuvable."
-
-    ecriture = EcritureComptable.objects.create(
-        date_ecriture=timezone.now().date(),
-        libelle=f"Décaissement OP {op.numero} — {op.beneficiaire}",
-        journal=journal,
-        exercice=exercice,
-        statut='validee',
-        piece_justificative=op.numero,
-        ordre_paiement_id=op.id,
-        date_validation=timezone.now(),
-        created_by_nom=created_by_nom,
-    )
-    montant = Decimal(str(op.montant))
-    LigneEcriture.objects.create(
-        ecriture=ecriture,
-        compte=compte_charge,
-        libelle=f"Charge {op.type_sortie} — {op.beneficiaire}",
-        montant_debit=montant,
-        montant_credit=None,
-    )
-    LigneEcriture.objects.create(
-        ecriture=ecriture,
-        compte=compte_tres,
-        libelle=f"Sortie trésorerie {op.mode_paiement} — {op.numero}",
-        montant_debit=None,
-        montant_credit=montant,
-    )
+        ecriture = moteur.enregistrer_ecriture(
+            journal=parametrage.journal('achats'),
+            date_ecriture=timezone.now().date(),
+            libelle=f"Décaissement OP {op.numero} — {op.beneficiaire}",
+            piece_justificative=op.numero,
+            ordre_paiement_id=op.id,
+            created_by_nom=created_by_nom,
+            lignes=[
+                moteur.debit(parametrage.compte(role_charge), op.montant,
+                             f"Charge {op.type_sortie} — {op.beneficiaire}"),
+                moteur.credit(parametrage.compte(role_tres), op.montant,
+                              f"Sortie trésorerie {op.mode_paiement} — {op.numero}"),
+            ],
+        )
+    except DjangoValidationError as exc:
+        return False, exc.messages[0]
+    exercice = ecriture.exercice
     op.est_comptabilise = True
     op.save(update_fields=['est_comptabilise'])
 

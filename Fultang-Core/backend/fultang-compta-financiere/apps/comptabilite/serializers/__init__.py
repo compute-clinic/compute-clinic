@@ -98,8 +98,35 @@ class LigneEcritureSerializer(serializers.ModelSerializer):
         ]
 
 
-class EcritureComptableSerializer(serializers.ModelSerializer):
-    """Serializer complet pour EcritureComptable avec lignes imbriquées."""
+class _ReferenceEcritureMixin:
+    """Champs communs : numéro de pièce, statut de contre-passation, liens."""
+
+    def get_contre_passation_de_reference(self, obj):
+        origine = obj.contre_passation_de
+        return origine.reference if origine else None
+
+    def get_contre_passation(self, obj):
+        try:
+            inverse = obj.contre_passation
+        except EcritureComptable.DoesNotExist:
+            return None
+        return {
+            'id': inverse.id,
+            'reference': inverse.reference,
+            'motif': inverse.motif_contre_passation,
+            'date_validation': inverse.date_validation,
+            'valide_par_nom': inverse.valide_par_nom,
+        }
+
+
+class EcritureComptableSerializer(_ReferenceEcritureMixin, serializers.ModelSerializer):
+    """
+    Serializer complet pour EcritureComptable avec lignes imbriquées.
+
+    La création passe par le moteur d'écritures (apps/comptabilite/moteur.py) :
+    une écriture est toujours créée en brouillon, puis validée par l'action
+    « valider ». Le statut et le numéro de pièce ne se saisissent jamais.
+    """
     lignes = LigneEcritureSerializer(many=True)
     journal_detail = JournalListSerializer(source='journal', read_only=True)
     journal_code = serializers.CharField(source='journal.code', read_only=True)
@@ -108,65 +135,116 @@ class EcritureComptableSerializer(serializers.ModelSerializer):
     total_debit = serializers.ReadOnlyField()
     total_credit = serializers.ReadOnlyField()
     est_equilibree = serializers.ReadOnlyField()
+    reference = serializers.ReadOnlyField()
+    est_contre_passee = serializers.ReadOnlyField()
+    contre_passation_de_reference = serializers.SerializerMethodField()
+    contre_passation = serializers.SerializerMethodField()
 
     class Meta:
         model = EcritureComptable
         fields = [
-            'id', 'numero_ecriture', 'date_ecriture', 'libelle',
+            'id', 'numero_ecriture', 'numero_piece', 'reference', 'date_ecriture', 'libelle',
             'journal', 'journal_detail', 'journal_code', 'journal_libelle',
             'exercice', 'statut',
             'piece_justificative', 'quittance_id', 'bon_commande_id',
             'ordre_paiement_id', 'created_by', 'created_by_nom', 'comptable_nom',
-            'date_creation', 'date_validation',
+            'date_creation', 'date_validation', 'valide_par_nom',
             'total_debit', 'total_credit', 'est_equilibree',
+            'contre_passation_de', 'contre_passation_de_reference', 'motif_contre_passation',
+            'est_contre_passee', 'contre_passation',
             'lignes',
         ]
-        read_only_fields = ['id', 'numero_ecriture', 'date_creation', 'date_validation', 'comptable_nom']
+        read_only_fields = [
+            'id', 'numero_ecriture', 'numero_piece', 'statut', 'date_creation', 'date_validation',
+            'valide_par_nom', 'comptable_nom', 'contre_passation_de', 'motif_contre_passation',
+        ]
 
-    def create(self, validated_data):
-        lignes_data = validated_data.pop('lignes')
-        ecriture = EcritureComptable.objects.create(**validated_data)
-        for ligne_data in lignes_data:
-            LigneEcriture.objects.create(ecriture=ecriture, **ligne_data)
-        return ecriture
+    @staticmethod
+    def _lignes_prevues(lignes_data):
+        from apps.comptabilite import moteur
+        return [
+            moteur.LignePrevue(
+                compte=l.get('compte'),
+                debit=l.get('montant_debit'),
+                credit=l.get('montant_credit'),
+                libelle=l.get('libelle') or '',
+            )
+            for l in lignes_data
+        ]
 
     def validate_lignes(self, lignes):
-        if len(lignes) < 2:
-            raise serializers.ValidationError(
-                "Une écriture doit contenir au minimum 2 lignes (débit et crédit)."
-            )
-        total_debit = sum(l.get('montant_debit') or 0 for l in lignes)
-        total_credit = sum(l.get('montant_credit') or 0 for l in lignes)
-        if abs(total_debit - total_credit) >= 0.01:
-            raise serializers.ValidationError(
-                f"L'écriture n'est pas équilibrée : débit={total_debit}, crédit={total_credit}."
-            )
-        for ligne in lignes:
-            if ligne.get('montant_debit') and ligne.get('montant_credit'):
-                raise serializers.ValidationError(
-                    "Une ligne ne peut pas avoir simultanément un débit ET un crédit."
-                )
-            if not ligne.get('montant_debit') and not ligne.get('montant_credit'):
-                raise serializers.ValidationError(
-                    "Chaque ligne doit avoir un montant au débit OU au crédit."
-                )
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur
+        try:
+            moteur.controler_lignes(self._lignes_prevues(lignes))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
         return lignes
 
+    def create(self, validated_data):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur
+        lignes_data = validated_data.pop('lignes')
+        try:
+            return moteur.enregistrer_ecriture(
+                journal=validated_data.pop('journal'),
+                date_ecriture=validated_data.pop('date_ecriture'),
+                libelle=validated_data.pop('libelle'),
+                exercice=validated_data.pop('exercice', None),
+                piece_justificative=validated_data.pop('piece_justificative', None),
+                created_by_nom=validated_data.pop('created_by_nom', None),
+                lignes=self._lignes_prevues(lignes_data),
+                valider=False,
+                **{k: v for k, v in validated_data.items() if k in moteur.LIENS_AUTORISES},
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({'error': exc.messages[0]})
 
-class EcritureComptableListSerializer(serializers.ModelSerializer):
-    """Serializer léger pour la liste des écritures."""
+    def update(self, instance, validated_data):
+        """Seule une écriture en brouillon se modifie ; ses lignes sont alors remplacées."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur
+        from config.tenant_routing.transactions import atomic_etablissement
+
+        lignes_data = validated_data.pop('lignes', None)
+        try:
+            with atomic_etablissement():
+                for champ, valeur in validated_data.items():
+                    setattr(instance, champ, valeur)
+                moteur.exercice_pour(instance.date_ecriture, instance.exercice)
+                instance.save()
+                if lignes_data is not None:
+                    instance.lignes.all().delete()
+                    for ligne in lignes_data:
+                        LigneEcriture.objects.create(ecriture=instance, **ligne)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({'error': exc.messages[0]})
+        return instance
+
+
+class EcritureComptableListSerializer(_ReferenceEcritureMixin, serializers.ModelSerializer):
+    """Serializer léger pour la liste des écritures (avec les lignes, pour le détail)."""
     journal_code = serializers.CharField(source='journal.code', read_only=True)
     journal_libelle = serializers.CharField(source='journal.libelle', read_only=True)
     comptable_nom = serializers.CharField(source='created_by_nom', read_only=True)
     total_debit = serializers.ReadOnlyField()
     total_credit = serializers.ReadOnlyField()
+    reference = serializers.ReadOnlyField()
+    est_contre_passee = serializers.ReadOnlyField()
+    contre_passation_de_reference = serializers.SerializerMethodField()
+    contre_passation = serializers.SerializerMethodField()
+    lignes = LigneEcritureSerializer(many=True, read_only=True)
 
     class Meta:
         model = EcritureComptable
         fields = [
-            'id', 'numero_ecriture', 'date_ecriture', 'libelle',
+            'id', 'numero_ecriture', 'numero_piece', 'reference', 'date_ecriture', 'libelle',
             'journal_code', 'journal_libelle', 'piece_justificative',
             'comptable_nom', 'statut', 'total_debit', 'total_credit',
+            'date_validation', 'valide_par_nom',
+            'contre_passation_de', 'contre_passation_de_reference', 'motif_contre_passation',
+            'est_contre_passee', 'contre_passation',
+            'lignes',
         ]
 
 

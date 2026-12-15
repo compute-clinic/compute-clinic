@@ -76,11 +76,14 @@ class Command(BaseCommand):
             OrdrePaiement, Facture, LigneFacture, BonCommande,
             DemandeAchat, Fournisseur, CategorieSortie
         )
-        from apps.comptabilite.models import Journal, CompteComptable
+        from apps.comptabilite.models import Journal, CompteComptable, SequencePiece, ParametreCompte
 
+        # Vidage d'une base de DÉMONSTRATION : seul cas où des écritures validées
+        # disparaissent (QuerySet.delete ne passe pas par la garde d'intangibilité
+        # de EcritureComptable.delete). Jamais sur une base réelle.
         for model in [
             DepenseMenue, InventaireCaisse, CaisseJournaliere,
-            LigneEcriture, EcritureComptable,
+            LigneEcriture, EcritureComptable, SequencePiece, ParametreCompte,
             Quittance,
             BudgetPrevisionnel,
             OrdrePaiement, LigneFacture, Facture, BonCommande, DemandeAchat,
@@ -423,34 +426,23 @@ class Command(BaseCommand):
         if not comptabiliser:
             return qt, None
 
-        # 2. Générer l'écriture comptable (comptable génère)
-        ecriture = EcritureComptable.objects.create(
-            date_ecriture=jour,
-            libelle=f"Encaissement {qt.numero} — {motif}",
+        # 2. Générer l'écriture comptable (comptable génère), par le moteur
+        #    d'écritures : contrôle d'équilibre et numéro de pièce continu.
+        from apps.comptabilite import moteur
+        ecriture = moteur.enregistrer_ecriture(
             journal=journal,
+            date_ecriture=jour,
             exercice=ex,
-            statut='validee',
+            libelle=f"Encaissement {qt.numero} — {motif}",
             piece_justificative=qt.numero,
             quittance_id=qt.id,
             date_validation=timezone.make_aware(
                 timezone.datetime(jour.year, jour.month, jour.day, 10, 0, 0)
             ),
-        )
-        # Débit trésorerie
-        LigneEcriture.objects.create(
-            ecriture=ecriture,
-            compte=compte_tresorerie,
-            libelle=f"Encaissement {qt.numero}",
-            montant_debit=Decimal(str(montant)),
-            montant_credit=None,
-        )
-        # Crédit produit
-        LigneEcriture.objects.create(
-            ecriture=ecriture,
-            compte=compte_produit,
-            libelle=f"Recette {type_recette} — {qt.numero}",
-            montant_debit=None,
-            montant_credit=Decimal(str(montant)),
+            lignes=[
+                moteur.debit(compte_tresorerie, montant, f"Encaissement {qt.numero}"),
+                moteur.credit(compte_produit, montant, f"Recette {type_recette} — {qt.numero}"),
+            ],
         )
 
         # Marquer la quittance comme comptabilisée
@@ -468,27 +460,20 @@ class Command(BaseCommand):
         compte_tres = comptes.get(compte_tresorerie_num)
         journal = journaux.get('JA')
 
-        ecriture = EcritureComptable.objects.create(
-            date_ecriture=jour,
-            libelle=libelle,
+        from apps.comptabilite import moteur
+        return moteur.enregistrer_ecriture(
             journal=journal,
+            date_ecriture=jour,
             exercice=ex,
-            statut='validee',
+            libelle=libelle,
             date_validation=timezone.make_aware(
                 timezone.datetime(jour.year, jour.month, jour.day, 14, 0, 0)
             ),
+            lignes=[
+                moteur.debit(compte_charge, montant, libelle),
+                moteur.credit(compte_tres, montant, libelle),
+            ],
         )
-        LigneEcriture.objects.create(
-            ecriture=ecriture, compte=compte_charge,
-            libelle=libelle,
-            montant_debit=Decimal(str(montant)), montant_credit=None,
-        )
-        LigneEcriture.objects.create(
-            ecriture=ecriture, compte=compte_tres,
-            libelle=libelle,
-            montant_debit=None, montant_credit=Decimal(str(montant)),
-        )
-        return ecriture
 
     # ─────────────────────────────────────────────────────────────────
     def _seed_exercice_2025_historique(self, ex2025, comptes, journaux):

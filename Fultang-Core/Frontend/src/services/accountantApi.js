@@ -220,6 +220,34 @@ export const validerEcriture = async (id) => {
     return response.data;
 };
 
+/**
+ * Contre-passer une écriture validée (écriture inverse, motif obligatoire)
+ * @param {number} id - Entry ID
+ * @param {string} motif - Reason for the reversal
+ * @returns {Promise} The reversing entry
+ */
+export const contrePasserEcriture = async (id, motif) => {
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.ecrituresContrePasser(id), { motif });
+    return response.data;
+};
+
+/**
+ * Contrôle de continuité de la numérotation des pièces
+ * @param {Object} filters - { exercice, journal }
+ * @returns {Promise} Séries, numéros manquants, conformité
+ */
+export const getControleContinuite = async (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.exercice) params.append('exercice', filters.exercice);
+    if (filters.journal) params.append('journal', filters.journal);
+    const query = params.toString();
+    const url = query
+        ? `${ROUTES.comptaFinanciere.ecrituresControleContinuite}?${query}`
+        : ROUTES.comptaFinanciere.ecrituresControleContinuite;
+    const response = await axiosInstanceCompta.get(url);
+    return response.data;
+};
+
 
 /**
  * Get écritures statistics

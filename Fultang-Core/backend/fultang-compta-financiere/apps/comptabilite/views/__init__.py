@@ -194,7 +194,11 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
     - GET       /api/ecritures/statistiques/       — Stats
     """
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE')]
-    queryset = EcritureComptable.objects.prefetch_related('lignes', 'lignes__compte', 'journal')
+    queryset = (
+        EcritureComptable.objects
+        .select_related('journal', 'contre_passation_de', 'contre_passation')
+        .prefetch_related('lignes', 'lignes__compte')
+    )
     serializer_class = EcritureComptableSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['statut', 'journal', 'exercice']
@@ -226,31 +230,114 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
             objet_id=ecriture.id, objet_reference=ecriture.numero_ecriture,
         )
 
-    @action(detail=True, methods=['patch'], url_path='valider')
-    def valider(self, request, pk=None):
-        """Valider une écriture brouillon."""
+    # ── Intangibilité (feuille de route 1.1, écart API-1) ─────────────
+    # Une écriture validée ne se modifie ni ne se supprime, par aucune voie
+    # de l'API. Réponse 409 (conflit avec l'état de la ressource) et un
+    # message qui indique la seule correction possible.
+
+    @staticmethod
+    def _refus_intangible(ecriture):
+        from apps.comptabilite.models.ecriture_comptable import MESSAGE_INTANGIBLE
+        return Response(
+            {'error': MESSAGE_INTANGIBLE.format(numero=ecriture.reference), 'code': 'ecriture_intangible'},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    def update(self, request, *args, **kwargs):
         ecriture = self.get_object()
-        if ecriture.statut != 'brouillon':
-            return Response(
-                {'error': f"Impossible de valider : statut actuel = '{ecriture.statut}'"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        if not ecriture.est_equilibree:
-            return Response(
-                {'error': f"L'écriture n'est pas équilibrée : "
-                          f"débit={ecriture.total_debit}, crédit={ecriture.total_credit}"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        ecriture.statut = 'validee'
-        ecriture.date_validation = timezone.now()
-        ecriture.save()
+        if ecriture.statut == 'validee':
+            return self._refus_intangible(ecriture)
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        ecriture = self.get_object()
+        if ecriture.statut == 'validee':
+            return self._refus_intangible(ecriture)
         from apps.comptabilite.audit_helper import audit_action
         audit_action(
-            request, 'validation', 'ecriture',
-            f'Validation écriture {ecriture.numero_ecriture} — {ecriture.libelle}',
+            request, 'suppression', 'ecriture',
+            f'Suppression du brouillon {ecriture.numero_ecriture} — {ecriture.libelle}',
             objet_id=ecriture.id, objet_reference=ecriture.numero_ecriture,
         )
-        return Response(EcritureComptableSerializer(ecriture).data)
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=['patch'], url_path='valider')
+    def valider(self, request, pk=None):
+        """Valider une écriture brouillon : contrôle d'équilibre et d'exercice, numéro de pièce."""
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+
+        ecriture = self.get_object()
+        try:
+            ecriture = moteur.valider_ecriture(ecriture, valide_par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+        audit_action(
+            request, 'validation', 'ecriture',
+            f'Validation écriture {ecriture.numero_piece} — {ecriture.libelle}',
+            objet_id=ecriture.id, objet_reference=ecriture.numero_piece,
+        )
+        return Response(EcritureComptableSerializer(self.queryset.get(pk=ecriture.pk)).data)
+
+    @action(detail=True, methods=['post'], url_path='contre-passer')
+    def contre_passer(self, request, pk=None):
+        """
+        Contre-passation (feuille de route 1.4) : annule l'écriture validée par
+        l'écriture inverse, avec un motif obligatoire, une seule fois.
+        Corps : {"motif": "…"}.
+        """
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from apps.comptabilite import moteur
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+
+        origine = self.get_object()
+        motif = request.data.get('motif', '')
+        try:
+            inverse = moteur.contre_passer(origine, motif=motif, par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+        audit_action(
+            request, 'annulation', 'ecriture',
+            f'Contre-passation de {origine.reference} par {inverse.reference} — motif : {inverse.motif_contre_passation}',
+            objet_id=origine.id, objet_reference=origine.reference,
+            donnees_apres={
+                'ecriture_contre_passation': inverse.reference,
+                'motif': inverse.motif_contre_passation,
+            },
+        )
+        return Response(
+            EcritureComptableSerializer(self.queryset.get(pk=inverse.pk)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=['get'], url_path='controle-continuite')
+    def controle_continuite(self, request):
+        """
+        Contrôle de continuité de la numérotation (feuille de route 1.3) :
+        pour chaque journal et exercice, les numéros de pièce manquants.
+        Filtres facultatifs : ?exercice=<id>&journal=<code>.
+        """
+        from apps.comptabilite import moteur
+
+        exercice = None
+        if request.query_params.get('exercice'):
+            exercice = ExerciceComptable.objects.filter(pk=request.query_params['exercice']).first()
+            if exercice is None:
+                return Response({'error': 'Exercice introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+        journal = None
+        if request.query_params.get('journal'):
+            journal = Journal.objects.filter(code=request.query_params['journal']).first()
+            if journal is None:
+                return Response({'error': 'Journal introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(moteur.controle_continuite(exercice=exercice, journal=journal))
+
+    @action(detail=False, methods=['get'], url_path='conformite-plan')
+    def conformite_plan(self, request):
+        """État de conformité du paramétrage des comptes (feuille de route 1.5)."""
+        from apps.comptabilite import parametrage
+        roles = parametrage.etat_de_conformite()
+        return Response({'conforme': all(r['conforme'] for r in roles), 'roles': roles})
 
     @action(detail=False, methods=['get'], url_path='grand-livre/(?P<compte_id>[0-9]+)')
     def grand_livre(self, request, compte_id=None):
