@@ -141,18 +141,46 @@ class VisiteViewSet(viewsets.ModelViewSet):
         reglages = en_vigueur(self.request)
         extra['reglages'] = reglages['valeurs']
         extra['reglages_version'] = reglages['version']
+        extra['reglages_surcharges'] = reglages.get('surcharges') or {}
         medecin_id = data.get('medecin_oriente_id')
         if medecin_id not in (None, ''):
             try:
                 extra['medecin_oriente_id'] = uuid_lib.UUID(str(medecin_id))
             except (TypeError, ValueError):
                 pass
+        self._appliquer_regles_du_parcours(serializer, extra)
         visite = serializer.save(**extra)
         # Consultation payée encore valable (réglages « consultation.validite » et « .portee ») :
         # la visite ne repasse pas par la caisse.
         if visite.reprendre_consultation_valable() is not None:
             visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id',
                                        'consultation_reprise_de'])
+
+    def _appliquer_regles_du_parcours(self, serializer, extra):
+        """Réglages de l'établissement, du service et du médecin à l'ouverture (document de l'Axe 1).
+
+        Refuse la visite si le médecin ne consulte pas ce jour-là ou ne reçoit que sur
+        rendez-vous ; dispense des paramètres selon « parametres.regle ».
+        """
+        from rest_framework.exceptions import ValidationError
+        from .personnel_names import agent
+        from .regles_parcours import (
+            jour_refuse, parametres_requis, rendez_vous_manquant, resoudre,
+        )
+        urgence = bool(serializer.validated_data.get('mode_urgence'))
+        medecin_id = extra.get('medecin_oriente_id')
+        valeurs = resoudre(extra['reglages'], extra['reglages_surcharges'],
+                           service_id=extra.get('service_id'), praticien_id=medecin_id)
+        fiche = agent(medecin_id, self.request) if medecin_id else None
+        if medecin_id and not urgence:
+            patient = serializer.validated_data.get('patient')
+            message = (jour_refuse(valeurs, timezone.now(), fiche)
+                       or rendez_vous_manquant(valeurs, getattr(patient, 'pk', None), medecin_id, fiche))
+            if message:
+                raise ValidationError({'detail': message, 'code': 'MEDECIN_INDISPONIBLE'})
+        if not parametres_requis(valeurs, fiche, urgence=urgence):
+            extra['parametres_dispenses'] = True
+            extra['parametres_complets'] = True
 
     def _exiger_paiement(self, visite):
         """Bloque l'accès soins tant que la règle Visite.acces_soins_autorise() n'est pas satisfaite."""

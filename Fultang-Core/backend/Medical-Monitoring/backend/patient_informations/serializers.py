@@ -93,11 +93,13 @@ class RendezVousSerializer(serializers.ModelSerializer):
                 attrs['personnel_id'] = uuid_lib.UUID(str(concerne).strip())
             except ValueError:
                 pass  # ancien format « nom » : pas de contrôle possible sans identifiant
-        if os.getenv('RDV_CONTROLE_CRENEAU', '1') != '1':
-            return attrs
         personnel_id = attrs.get('personnel_id', getattr(self.instance, 'personnel_id', None))
         date_heure = attrs.get('date_heure', getattr(self.instance, 'date_heure', None))
         statut = attrs.get('statut', getattr(self.instance, 'statut', StatutRDV.PROGRAMME))
+        if personnel_id and date_heure and statut == StatutRDV.PROGRAMME:
+            self._controler_jour_du_medecin(personnel_id, date_heure)
+        if os.getenv('RDV_CONTROLE_CRENEAU', '1') != '1':
+            return attrs
         if personnel_id and date_heure and statut == StatutRDV.PROGRAMME:
             duree = timedelta(minutes=int(os.getenv('RDV_DUREE_MINUTES', '30')))
             conflits = RendezVous.objects.filter(
@@ -112,6 +114,23 @@ class RendezVousSerializer(serializers.ModelSerializer):
                     'code': 'CRENEAU_PRIS',
                 })
         return attrs
+
+    def _controler_jour_du_medecin(self, personnel_id, date_heure):
+        """Réglage « planning.jours_medecin » (établissement, puis médecin) : pas de rendez-vous
+        un jour où le médecin ne consulte pas."""
+        from core.interne.parametres import en_vigueur
+        from medical_workflow.personnel_names import agent
+        from medical_workflow.regles_parcours import jour_refuse, resoudre
+        requete = self.context.get('request')
+        config = en_vigueur(requete)
+        valeurs = resoudre(config['valeurs'], config.get('surcharges'), praticien_id=personnel_id)
+        if not isinstance(valeurs.get('planning.jours_medecin'), list):
+            return
+        message = jour_refuse(valeurs, date_heure, None)
+        if message:
+            fiche = agent(personnel_id, requete)
+            message = jour_refuse(valeurs, date_heure, fiche)
+            raise serializers.ValidationError({'date_heure': [message], 'code': 'JOUR_SANS_CONSULTATION'})
 
     def get_patient_details(self, rendez_vous):
         patient = rendez_vous.patient

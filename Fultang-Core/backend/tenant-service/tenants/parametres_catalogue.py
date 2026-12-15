@@ -77,7 +77,9 @@ CATALOGUE = {
     "parametres.regle": _r(
         1, "Prise des paramètres", CHOIX, "toujours",
         "Quand l'infirmier prend les paramètres : toujours, jamais, selon le médecin consulté, ou "
-        "selon le type de consultation.", "E1, E4", niveaux=(ETABLISSEMENT, PRATICIEN),
+        "selon le type de consultation (systématique pour le généraliste, absente pour le spécialiste). "
+        "« Jamais » : la visite va du paiement au médecin. En urgence, les paramètres sont toujours pris.",
+        "E1, E4", applique=True, niveaux=(ETABLISSEMENT, PRATICIEN),
         choix=["toujours", "jamais", "selon_medecin", "par_type_consultation"],
         libelles_choix={"toujours": "Toujours", "jamais": "Jamais", "selon_medecin": "Selon le médecin",
                         "par_type_consultation": "Selon le type de consultation"}),
@@ -155,12 +157,14 @@ CATALOGUE = {
     # ------------------------------------------------ 3. Praticiens et rendez-vous
     "planning.jours_medecin": _r(
         3, "Jours de consultation", LISTE, list(JOURS),
-        "Jours de consultation ; se règle surtout médecin par médecin.", "E3, E4",
-        niveaux=(ETABLISSEMENT, PRATICIEN), choix=list(JOURS),
+        "Jours de consultation ; se règle surtout médecin par médecin. Un autre jour, l'accueil ne peut ni "
+        "orienter un patient vers ce médecin ni lui prendre rendez-vous (sauf urgence).", "E3, E4",
+        applique=True, niveaux=(ETABLISSEMENT, PRATICIEN), choix=list(JOURS),
         libelles_choix={j: j.capitalize() for j in JOURS}),
     "planning.rdv_obligatoire": _r(
         3, "Rendez-vous obligatoire", BOOLEEN, False,
-        "Le médecin ne reçoit que sur rendez-vous.", "E3", niveaux=(ETABLISSEMENT, PRATICIEN)),
+        "Le médecin ne reçoit que sur rendez-vous : sans rendez-vous du jour avec lui, l'accueil ne peut pas "
+        "lui orienter le patient (sauf urgence).", "E3", applique=True, niveaux=(ETABLISSEMENT, PRATICIEN)),
     "planning.disponibilite_avant_paiement": _r(
         3, "Présence du médecin vérifiée avant paiement", BOOLEEN, True,
         "La caisse vérifie que le médecin est présent avant d'encaisser.", "E3, E4"),
@@ -191,7 +195,7 @@ CATALOGUE = {
     "urgences.entretien_facture": _r(
         5, "Entretien facturé aux urgences", BOOLEEN, True,
         "L'entretien d'un patient admis (avec la famille s'il est inconscient) compte comme une "
-        "consultation payée.", "U"),
+        "consultation payée ; sinon la caisse ne la facture pas.", "U", applique=True),
     "urgences.duree_max": _r(
         5, "Séjour maximal aux urgences (jours)", ENTIER, 2,
         "Durée sur les lits des urgences avant le transfert en chambre.", "U", minimum=0, unite="jours"),

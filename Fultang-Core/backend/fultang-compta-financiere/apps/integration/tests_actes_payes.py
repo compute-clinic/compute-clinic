@@ -89,3 +89,27 @@ class CaissePerimeeTests(DansUnEtablissement):
         aujourd_hui = CaisseJournaliere(date=date.today())
         self.assertTrue(hier.est_perimee())
         self.assertFalse(aujourd_hui.est_perimee())
+
+
+@patch('apps.integration.medical_client._tarif_consultation', return_value=10000)
+class EntretienDesUrgencesTests(DansUnEtablissement):
+    """Réglage « urgences.entretien_facture » (document de l'Axe 1), lu dans la copie de la visite."""
+
+    def prestations(self, reglages, urgence=True):
+        visite = {'id': 'v1', 'patient': 'p1', 'statut': 'EN_COURS', 'mode_urgence': urgence,
+                  'motif_visite': 'Accident', 'reglages': reglages, 'date_heure': '2026-12-15T08:00:00Z'}
+        snapshot = {'consultation_to_patient': {}, 'consultation_meta': {}, 'visite_dates': {}, 'examens': [],
+                    'visites': [visite], 'hospitalisations': [], 'medicaments': [], 'prescriptions': []}
+        return [p for p in mc._collect_patient_prestations('p1', snapshot) if p['type'] == 'visite']
+
+    def test_entretien_facture_par_defaut(self, _t):
+        self.assertEqual(self.prestations({})[0]['montant'], 10000)
+        self.assertEqual(self.prestations({'urgences.entretien_facture': True})[0]['montant'], 10000)
+
+    def test_entretien_non_facture_si_l_etablissement_le_regle(self, _t):
+        p = self.prestations({'urgences.entretien_facture': False})[0]
+        self.assertEqual(p['montant'], 0)
+        self.assertIn('non facturé', p['libelle'])
+
+    def test_hors_urgence_la_consultation_reste_due(self, _t):
+        self.assertEqual(self.prestations({'urgences.entretien_facture': False}, urgence=False)[0]['montant'], 10000)

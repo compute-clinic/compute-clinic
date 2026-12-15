@@ -96,6 +96,14 @@ class Visite(models.Model):
         blank=True,
         verbose_name=_("Quittance qui a payé la consultation"),
     )
+    parametres_dispenses = models.BooleanField(
+        default=False,
+        help_text="Paramètres non requis pour cette visite (réglage parametres.regle) : elle va du paiement au médecin.",
+    )
+    reglages_surcharges = models.JSONField(
+        default=dict, blank=True,
+        help_text="Valeurs propres à un service ou à un médecin en vigueur à l'ouverture (troisième niveau de réglage).",
+    )
     consultation_reprise_de = models.UUIDField(
         null=True, blank=True,
         help_text="Visite dont la consultation payée, encore valable, couvre celle-ci (réglage consultation.validite).",

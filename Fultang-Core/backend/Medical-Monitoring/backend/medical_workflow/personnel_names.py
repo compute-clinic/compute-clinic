@@ -38,6 +38,8 @@ def agent(personnel_id, request=None):
         "prenom": d.get("prenom") or "",
         "service": d.get("service") or d.get("service_id"),
         "service_nom": d.get("service_nom") or "",
+        "poste": d.get("poste") or "",
+        "specialite": d.get("specialite") or "",
     }
     _CACHE[cle] = (time.monotonic() + DUREE_CACHE, fiche)
     return fiche

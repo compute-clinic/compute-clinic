@@ -23,6 +23,9 @@ DEFAUTS = {
     "urgences.paiement": "selon_gravite",
     "sortie.solde_exige": False,
     "produits.fournis_par": "famille",
+    "parametres.regle": "toujours",
+    "planning.jours_medecin": ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
+    "planning.rdv_obligatoire": False,
 }
 
 # Règles du code avant l'arrivée des réglages (commit cb807a5). Une visite
@@ -34,6 +37,7 @@ REGLES_HISTORIQUES = {
     "urgences.paiement": "soins_d_abord",
     "sortie.solde_exige": False,
     "produits.fournis_par": "pharmacie",
+    "parametres.regle": "toujours",
 }
 
 _CACHE = {}

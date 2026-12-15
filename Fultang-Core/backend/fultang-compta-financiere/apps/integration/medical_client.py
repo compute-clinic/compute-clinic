@@ -552,9 +552,14 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
         # est sans frais. Payée ou non : ce sont les quittances qui le disent, plus
         # un montant mis à 0 (CLO-4).
         sans_frais = visite.get('paiement_requis', True) is False and not urgence
-        montant_visite = 0 if sans_frais else _tarif_consultation()
+        # Réglage « urgences.entretien_facture » (document de l'Axe 1, copié dans la visite) :
+        # l'entretien d'un patient admis aux urgences compte, ou non, comme une consultation.
+        entretien_offert = urgence and (visite.get('reglages') or {}).get('urgences.entretien_facture') is False
+        montant_visite = 0 if (sans_frais or entretien_offert) else _tarif_consultation()
         motif = visite.get('motif_visite', '') or 'passage'
-        if sans_frais:
+        if entretien_offert:
+            libelle = f"Urgence — entretien non facturé — {motif}"
+        elif sans_frais:
             libelle = f"Visite sans frais — {motif}"
         elif urgence:
             libelle = 'Consultation médicale (urgence, à régulariser)'
