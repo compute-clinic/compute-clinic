@@ -37,3 +37,26 @@ def test_sans_reglage_ancien_comportement():
     r, client = resolveur("")
     assert asyncio.run(r.resolve("localhost")) is None
     client.get.assert_not_called()
+
+
+PLATEFORME = {"tenant_id": None, "roles": ["PLATFORM_ADMIN"]}
+
+
+def test_l_administrateur_de_la_plateforme_n_est_pas_rattache_a_l_etablissement_par_defaut():
+    r, _ = resolveur("fultang")
+    contexte = asyncio.run(r.resolve("essai.cc"))
+    assert r.contexte_pour_le_jeton("essai.cc", contexte, PLATEFORME) is None
+
+
+def test_un_agent_garde_l_etablissement_par_defaut():
+    r, _ = resolveur("fultang")
+    contexte = asyncio.run(r.resolve("essai.cc"))
+    agent = {"tenant_id": FULTANG["id"], "roles": ["Admin"]}
+    assert r.contexte_pour_le_jeton("essai.cc", contexte, agent) is contexte
+    assert r.contexte_pour_le_jeton("essai.cc", contexte, {"tenant_id": None, "roles": ["Admin"]}) is contexte
+
+
+def test_un_vrai_sous_domaine_reste_controle_pour_la_plateforme():
+    r, _ = resolveur("fultang")
+    contexte = asyncio.run(r.resolve("clinique-paix.localhost"))
+    assert r.contexte_pour_le_jeton("clinique-paix.localhost", contexte, PLATEFORME) is contexte

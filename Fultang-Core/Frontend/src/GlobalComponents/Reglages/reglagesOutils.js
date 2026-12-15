@@ -25,7 +25,9 @@ export function valeurLisible(entree, valeur, etablissements = []) {
             return valeur.map((v) => noms[v] || v).join(', ');
         }
         case 'entier':
-            return entree.unite ? `${Number(valeur).toLocaleString('fr-FR')} ${entree.unite}` : String(valeur);
+            if (!entree.unite) return String(valeur);
+            // « 1 jour », « 0 jour », mais « 3 jours »
+            return `${Number(valeur).toLocaleString('fr-FR')} ${entree.unite === 'jours' && Math.abs(valeur) < 2 ? 'jour' : entree.unite}`;
         default:
             return String(valeur);
     }

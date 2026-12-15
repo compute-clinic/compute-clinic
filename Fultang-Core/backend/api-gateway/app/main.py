@@ -959,6 +959,8 @@ async def proxy_catch_all(path: str, request: Request):
     # X-User-*. Un payload absent (pas de token, ou invalide/expiré) ne
     # bloque rien ici — c'est le rôle de l'authentification en aval.
     user_payload = _decode_bearer_token(request)
+    tenant_context = tenant_resolver.contexte_pour_le_jeton(hostname, tenant_context, user_payload)
+    request.state.tenant_context = tenant_context
     if tenant_context is not None and user_payload is not None:
         if user_payload.get("tenant_id") != tenant_context.tenant_id:
             raise HTTPException(

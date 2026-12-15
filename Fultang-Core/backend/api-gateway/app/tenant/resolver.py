@@ -114,6 +114,23 @@ class TenantResolver:
 
         return identifier
 
+    def vient_du_defaut(self, hostname: str) -> bool:
+        """Vrai si l'établissement de cette adresse est celui par défaut (pas de sous-domaine)."""
+        return bool(self._default_identifier) and self.extract_identifier(hostname) is None
+
+    def contexte_pour_le_jeton(self, hostname: str, contexte: Optional[TenantContext], payload: Optional[dict]):
+        """Établissement à appliquer à la requête, compte tenu du jeton.
+
+        L'administrateur de la plateforme n'appartient à aucun établissement : sur une
+        adresse sans sous-domaine, l'établissement par défaut ne s'applique pas à lui
+        (sinon son jeton, sans établissement, serait refusé). Un vrai sous-domaine
+        d'établissement reste comparé à son jeton comme pour tout le monde.
+        """
+        if (contexte is not None and payload is not None and not payload.get("tenant_id")
+                and "PLATFORM_ADMIN" in (payload.get("roles") or []) and self.vient_du_defaut(hostname)):
+            return None
+        return contexte
+
     async def resolve(self, hostname: str) -> Optional[TenantContext]:
         """
         Résout un hostname vers son TenantContext.
