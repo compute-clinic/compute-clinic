@@ -272,6 +272,8 @@ export const ROUTES = {
     tenants: {
         adminLogs: '/admin-logs/',
         functionalServices: '/functional-services/',
+        parametresMine: '/tenants/parametres/mine/',
+        parametresMineHistorique: '/tenants/parametres/mine/historique/',
         platformServices: '/platform-services/',
         tenantDatabases: '/tenant-databases/',
         tenants: '/tenants/',

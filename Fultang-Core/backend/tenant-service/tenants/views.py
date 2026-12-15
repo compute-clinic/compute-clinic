@@ -753,6 +753,29 @@ class TenantViewSet(mixins.CreateModelMixin,
             return self._modifier_parametres(request, tenant)
         return Response(dict(parametres.en_vigueur(tenant), catalogue=parametres.catalogue_public()))
 
+    @action(
+        detail=False, methods=['get'], url_path='parametres/mine/historique',
+        permission_classes=[IsAuthenticated],
+    )
+    def my_parametres_historique(self, request):
+        """
+        GET /tenants/parametres/mine/historique/ : versions des réglages de SON établissement
+        (qui, quand, pourquoi, ce qui a changé), pour l'administrateur ou le directeur.
+        """
+        from . import parametres
+        tenant_id = getattr(request.user, 'tenant_id', None)
+        if not tenant_id:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        roles = getattr(request.user, 'roles', None) or []
+        if not any(r in roles for r in self.ROLES_REGLAGES_ETABLISSEMENT):
+            return Response({'detail': "Seul l'administrateur ou le directeur de l'établissement peut "
+                                       "consulter l'historique des réglages."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            tenant = self.service.get_tenant(tenant_id)
+        except (Tenant.DoesNotExist, ValueError, ValidationError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(parametres.historique(tenant))
+
     @action(detail=True, methods=['get', 'patch'], url_path='parametres')
     def parametres_etablissement(self, request, id=None):
         """GET/PATCH /tenants/{id}/parametres/ : réglages d'un établissement (administrateur de la plateforme)."""

@@ -301,3 +301,18 @@ J'ai corrigé le stock de départ des produits de démonstration : il était sai
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0004_rapport_materiel_code_materiel_lignelivraison.py`
   - `backend/fultang-compta-financiere/apps/comptabilite/management/commands/seed_demo.py`
   - `backend/Gestion-Infrastructures/seed_infrastructure.py`
+
+## 17. Écran des réglages de l'établissement
+
+J'ai ajouté l'écran « Réglages » pour l'administrateur et le directeur de l'établissement : chaque réglage est affiché avec son libellé, son explication et sa valeur par défaut ; un enregistrement exige un motif, se confirme et crée une nouvelle version ; l'historique montre qui a changé quoi, quand et pourquoi.
+
+J'ai corrigé l'enregistrement d'une version identique à celle en vigueur : il est refusé au lieu de créer une version vide.
+
+J'ai corrigé l'affichage des réglages qu'aucun service n'applique encore (garant, assurance, remises, caution) : ils sont montrés comme « pas encore pris en compte » et ne peuvent pas être modifiés, au lieu de laisser croire qu'ils ont un effet.
+
+- **Ajouté** : `Frontend/src/Pages/AdminViews/AdminReglagesPage.jsx`
+- **Modifiés** :
+  - `backend/tenant-service/tenants/` : `parametres.py`, `parametres_catalogue.py`, `views.py`, `tests_parametres.py`
+  - `Frontend/src/services/tenantConfigApi.js`, `Frontend/src/constants/apiRoutes.js`
+  - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
+  - `Frontend/src/Pages/AdminViews/newAdminNavLink.js`, `Frontend/src/Pages/Director/DirectorNavLink.js`

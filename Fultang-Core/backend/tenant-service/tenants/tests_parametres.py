@@ -83,3 +83,47 @@ class ParametresTests(APITestCase):
                               {'valeurs': {'urgences.paiement': 'selon_gravite'}}, format='json')
         self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
         self.assertEqual(r.data['valeurs']['urgences.paiement'], 'selon_gravite')
+
+    def test_une_valeur_deja_en_vigueur_ne_cree_pas_de_version(self):
+        self._connecter('Directeur')
+        r = self.client.patch('/api/tenants/parametres/mine/',
+                              {'valeurs': {'consultation.validite_heures': 24}}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.get('/api/tenants/parametres/mine/').data['version'], 0)
+
+    def test_historique_des_versions(self):
+        self._connecter('Directeur')
+        self.client.patch('/api/tenants/parametres/mine/',
+                          {'valeurs': {'consultation.validite_heures': 336}, 'motif': 'décision du conseil'},
+                          format='json')
+        self.client.patch('/api/tenants/parametres/mine/',
+                          {'valeurs': {'sortie.solde_exige': True, 'consultation.validite_heures': 336}},
+                          format='json')
+        r = self.client.get('/api/tenants/parametres/mine/historique/')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual([v['version'] for v in r.data], [2, 1])
+        self.assertEqual(r.data[1]['motif'], 'décision du conseil')
+        self.assertEqual(r.data[1]['changements'],
+                         [{'cle': 'consultation.validite_heures', 'avant': 24, 'apres': 336}])
+        self.assertEqual(r.data[0]['changements'],
+                         [{'cle': 'sortie.solde_exige', 'avant': False, 'apres': True}])
+
+    def test_historique_reserve_a_la_direction(self):
+        self._connecter('Medecin')
+        r = self.client.get('/api/tenants/parametres/mine/historique/')
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_chaque_reglage_a_un_libelle_pour_l_ecran(self):
+        self._connecter('Directeur')
+        for entree in self.client.get('/api/tenants/parametres/mine/').data['catalogue']:
+            self.assertTrue(entree['libelle'], entree['cle'])
+            self.assertIn('applique', entree)
+            if entree['type'] == 'choix':
+                self.assertEqual(set(entree['libelles_choix']), set(entree['choix']), entree['cle'])
+
+    def test_un_reglage_pas_encore_applique_ne_se_modifie_pas(self):
+        self._connecter('Directeur')
+        r = self.client.patch('/api/tenants/parametres/mine/',
+                              {'valeurs': {'garant.obligatoire': True}}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("pas encore pris en compte", r.data['detail'])

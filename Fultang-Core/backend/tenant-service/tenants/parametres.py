@@ -47,6 +47,8 @@ def modifier(tenant, changements, auteur='', motif=''):
         try:
             with transaction.atomic():
                 actuel = en_vigueur(tenant)
+                if all(actuel['valeurs'].get(cle) == valeur for cle, valeur in valides.items()):
+                    raise ValueError("Ces réglages sont déjà en vigueur : aucune nouvelle version n'est créée.")
                 nouvelles = dict(actuel['valeurs'], **valides)
                 conf = ConfigurationParametres.objects.create(
                     tenant=tenant, version=actuel['version'] + 1, valeurs=nouvelles,
@@ -60,4 +62,24 @@ def modifier(tenant, changements, auteur='', motif=''):
 
 def catalogue_public():
     """Catalogue pour l'écran des réglages (description, type, choix, défaut)."""
-    return [dict(cle=cle, **{k: v for k, v in d.items()}) for cle, d in CATALOGUE.items()]
+    return [{'cle': cle, 'applique': True, **d} for cle, d in CATALOGUE.items()]
+
+
+def historique(tenant):
+    """Versions de la plus récente à la plus ancienne, avec les réglages changés par chacune."""
+    versions = list(ConfigurationParametres.objects.filter(tenant=tenant).order_by('version'))
+    precedentes = valeurs_par_defaut()
+    lignes = []
+    for conf in versions:
+        valeurs = _completer(conf.valeurs)
+        changements = [
+            {'cle': cle, 'avant': precedentes.get(cle), 'apres': valeurs[cle]}
+            for cle in CATALOGUE if precedentes.get(cle) != valeurs.get(cle)
+        ]
+        lignes.append({
+            'version': conf.version, 'cree_le': conf.cree_le, 'cree_par': conf.cree_par,
+            'motif': conf.motif, 'changements': changements,
+        })
+        precedentes = valeurs
+    lignes.reverse()
+    return lignes

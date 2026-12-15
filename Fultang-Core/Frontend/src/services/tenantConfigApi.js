@@ -51,3 +51,33 @@ export const getPublicTenantInfo = async (identifier) => {
     });
     return response.data;
 };
+
+/**
+ * Réglages métier de l'établissement de l'utilisateur courant (version en vigueur
+ * et catalogue avec libellés) : GET /tenants/tenants/parametres/mine/.
+ * @returns {Promise<{version: number, valeurs: Object, catalogue: Array}>}
+ */
+export const getMesReglages = async () => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.parametresMine));
+    return response.data;
+};
+
+/**
+ * Enregistre une nouvelle version des réglages (administrateur ou directeur ;
+ * le serveur refuse les autres) : PATCH /tenants/tenants/parametres/mine/.
+ * @param {Object} valeurs réglages modifiés seulement
+ * @param {string} motif raison de la modification
+ */
+export const modifierMesReglages = async (valeurs, motif) => {
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.parametresMine), { valeurs, motif });
+    return response.data;
+};
+
+/**
+ * Versions des réglages (qui, quand, pourquoi, ce qui a changé), la plus récente
+ * d'abord : GET /tenants/tenants/parametres/mine/historique/.
+ */
+export const getHistoriqueReglages = async () => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.parametresMineHistorique));
+    return response.data;
+};

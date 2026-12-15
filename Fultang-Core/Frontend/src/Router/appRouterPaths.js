@@ -10,6 +10,7 @@ export const AppRoutesPaths = {
     infrastructureRhPersonnel: "/infrastructure/rh/personnel",
     infrastructureRhServices: "/infrastructure/rh/services",
     adminChambresPage: "/admin/chambres",
+    adminReglagesPage: "/admin/reglages",
     welcomePage: "/",
     // Nouvelle proposition de landing page (présentation) — indépendante,
     // ne remplace pas welcomePage. Voir Pages/LandingPage/LandingPageV2.jsx.

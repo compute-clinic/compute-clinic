@@ -1,6 +1,6 @@
 import { FaHome } from "react-icons/fa";
 import { AppRoutesPaths as appRoutes } from "../../Router/appRouterPaths.js";
-import { Building2, Stethoscope, FilePlus2 } from "lucide-react";
+import { Building2, Stethoscope, FilePlus2, SlidersHorizontal } from "lucide-react";
 
 /**
  * Configuration de la navigation pour le dashboard administrateur.
@@ -26,5 +26,10 @@ export const newAdminNavLink = [
         name: "Infrastructures",
         icon: Stethoscope,
         link: appRoutes.adminChambresPage,
+    },
+    {
+        name: "Réglages",
+        icon: SlidersHorizontal,
+        link: appRoutes.adminReglagesPage,
     },
 ];
