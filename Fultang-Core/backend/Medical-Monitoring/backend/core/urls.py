@@ -23,7 +23,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 
 from medical_workflow.views_interne import ActesPaiementConfirmeView, PaiementVisiteConfirmeView
 from core.views import (
-    ProvisionDatabaseView, FunctionalServiceInvalidateView,
+    ProvisionDatabaseView, FunctionalServiceInvalidateView, ParametresInvalidateView,
     ArchiveTenantDataView, DeprovisionTenantDataView,
 )
 
@@ -48,6 +48,11 @@ urlpatterns = [
         'api/medical-monitoring/internal/functional-services/invalidate/',
         FunctionalServiceInvalidateView.as_view(),
         name='internal-functional-services-invalidate',
+    ),
+    path(
+        'api/medical-monitoring/internal/parametres/invalidate/',
+        ParametresInvalidateView.as_view(),
+        name='internal-parametres-invalidate',
     ),
     path(
         'api/medical-monitoring/internal/archive-tenant-data/',

@@ -147,7 +147,12 @@ class VisiteViewSet(viewsets.ModelViewSet):
                 extra['medecin_oriente_id'] = uuid_lib.UUID(str(medecin_id))
             except (TypeError, ValueError):
                 pass
-        serializer.save(**extra)
+        visite = serializer.save(**extra)
+        # Consultation payée encore valable (réglages « consultation.validite » et « .portee ») :
+        # la visite ne repasse pas par la caisse.
+        if visite.reprendre_consultation_valable() is not None:
+            visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id',
+                                       'consultation_reprise_de'])
 
     def _exiger_paiement(self, visite):
         """Bloque l'accès soins tant que la règle Visite.acces_soins_autorise() n'est pas satisfaite."""

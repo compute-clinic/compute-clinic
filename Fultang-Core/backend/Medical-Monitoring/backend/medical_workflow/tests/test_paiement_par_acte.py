@@ -65,7 +65,8 @@ class PaiementParActeTests(DansUnEtablissementMixin, APITestCase):
         self.assertEqual(r.data['actes'], {f'examen-{self.examen.id}': 'deja_paye', 'inconnu-1': 'ignore'})
 
     def test_urgence_soins_d_abord_sans_paiement(self, _f):
-        Visite.objects.filter(pk=self.visite.pk).update(mode_urgence=True)
+        Visite.objects.filter(pk=self.visite.pk).update(
+            mode_urgence=True, reglages=dict(DEFAUTS, **{'urgences.paiement': 'soins_d_abord'}))
         r = self.client.post(f'{URL}/examens/{self.examen.id}/prelevement/', {}, format='json', **entetes('Laborantin'))
         self.assertNotEqual(r.status_code, 402)
 

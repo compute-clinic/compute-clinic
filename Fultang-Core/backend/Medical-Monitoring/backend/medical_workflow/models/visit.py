@@ -96,6 +96,10 @@ class Visite(models.Model):
         blank=True,
         verbose_name=_("Quittance qui a payé la consultation"),
     )
+    consultation_reprise_de = models.UUIDField(
+        null=True, blank=True,
+        help_text="Visite dont la consultation payée, encore valable, couvre celle-ci (réglage consultation.validite).",
+    )
     reglages_version = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -129,8 +133,18 @@ class Visite(models.Model):
         return REGLES_HISTORIQUES[cle]
 
     @property
-    def delai_validite_heures(self):
-        return int(self.regle('consultation.validite_heures'))
+    def delai_validite(self):
+        """Durée de validité d'une consultation payée, ou None si elle vaut pour toute la visite.
+
+        Réglage « consultation.validite » en jours (0 : chaque visite est payée, sans
+        expiration pendant la visite) ; une copie ancienne porte encore des heures.
+        """
+        if self.reglages and 'consultation.validite' in self.reglages:
+            jours = int(self.reglages['consultation.validite'])
+            return timedelta(days=jours) if jours > 0 else None
+        if self.reglages and 'consultation.validite_heures' in self.reglages:
+            return timedelta(hours=int(self.reglages['consultation.validite_heures']))
+        return timedelta(hours=int(self.regle('consultation.validite_heures')))
 
     def urgence_passe_avant_paiement(self):
         """En urgence, les soins passent-ils avant le paiement ? (réglage « urgences.paiement »)."""
@@ -147,8 +161,9 @@ class Visite(models.Model):
         """RG-CF-001 + CORR-A2-002 : paiement valide dans le délai imparti."""
         if not self.paiement_valide or not self.date_paiement:
             return False
-        expiration = self.date_paiement + timedelta(hours=self.delai_validite_heures)
-        return timezone.now() <= expiration
+        if self.delai_validite is None:
+            return True
+        return timezone.now() <= self.date_paiement + self.delai_validite
 
     def acces_soins_autorise(self):
         """
@@ -192,6 +207,41 @@ class Visite(models.Model):
 
     @property
     def paiement_expire_le(self):
-        if not self.date_paiement:
+        if not self.date_paiement or self.delai_validite is None:
             return None
-        return self.date_paiement + timedelta(hours=self.delai_validite_heures)
+        return self.date_paiement + self.delai_validite
+
+    def reprendre_consultation_valable(self):
+        """Document de l'Axe 1, socle n° 6 : une consultation payée reste valable un certain
+        temps pour revoir le médecin sans repayer.
+
+        À l'ouverture, si le patient a payé une consultation encore valable dans la
+        portée réglée (même médecin, même service ou tout l'établissement), la visite
+        est marquée payée par ce même paiement, qui garde sa date d'expiration.
+        Rien en urgence ni pour une visite sans caisse. Renvoie la visite reprise, ou None.
+        """
+        if self.mode_urgence or not self.paiement_requis or self.paiement_valide:
+            return None
+        delai = self.delai_validite
+        if delai is None:  # 0 jour : chaque visite est payée
+            return None
+        candidats = (Visite.objects.filter(patient_id=self.patient_id, paiement_valide=True,
+                                           date_paiement__gte=timezone.now() - delai)
+                     .exclude(pk=self.pk).order_by('-date_paiement'))
+        portee = self.regle('consultation.portee')
+        if portee == 'medecin':
+            if not self.medecin_oriente_id:
+                return None
+            candidats = candidats.filter(medecin_oriente_id=self.medecin_oriente_id)
+        elif portee == 'service':
+            if self.service_id is None:
+                return None
+            candidats = candidats.filter(service_id=self.service_id)
+        source = candidats.first()
+        if source is None:
+            return None
+        self.paiement_valide = True
+        self.date_paiement = source.date_paiement
+        self.quittance_id = source.quittance_id
+        self.consultation_reprise_de = source.pk
+        return source
