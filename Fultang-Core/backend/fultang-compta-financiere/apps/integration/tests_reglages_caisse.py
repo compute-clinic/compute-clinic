@@ -90,3 +90,10 @@ class PrestationsDuLot2Tests(DansUnEtablissement):
         snap = self.snapshot(self.visite(reglages={'hospitalisation.prix_journee': grille}), [self.hospitalisation()],
                              salles={'12': {'id': 12, 'type_nom': 'Salle commune'}})
         self.assertEqual(self.par_type(snap, 'hospitalisation')[0]['montant'], 35000)
+
+    def test_sejour_facture_en_cours_de_sortie(self, _t):
+        hosp = dict(self.hospitalisation(), statut='EN_SORTIE')
+        p = self.par_type(self.snapshot(self.visite(), [hosp]), 'hospitalisation')
+        self.assertEqual(len(p), 1)
+        hosp_paye = dict(hosp, paiement_valide=True)
+        self.assertEqual(self.par_type(self.snapshot(self.visite(), [hosp_paye]), 'hospitalisation')[0]['paye_hors_quittance'], True)

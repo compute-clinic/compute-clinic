@@ -44,6 +44,10 @@ class Hospitalisation(models.Model):
     validation_medicale = models.BooleanField(default=False, verbose_name=_("Sortie médicale validée"))
     date_validation_medicale = models.DateTimeField(null=True, blank=True)
     validation_financiere = models.BooleanField(default=False, verbose_name=_("Sortie financière validée"))
+    # Séjour payé à la caisse (quittance « hospitalisation-<id> », table d'envoi).
+    paiement_valide = models.BooleanField(default=False, verbose_name=_("Séjour payé à la caisse"))
+    date_paiement = models.DateTimeField(null=True, blank=True)
+    quittance_id = models.CharField(max_length=64, null=True, blank=True)
     date_validation_financiere = models.DateTimeField(null=True, blank=True)
     type_sortie = models.CharField(
         max_length=20,

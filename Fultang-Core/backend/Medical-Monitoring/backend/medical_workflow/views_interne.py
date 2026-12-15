@@ -76,7 +76,9 @@ class ActesPaiementConfirmeView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         set_tenant_context(tenant_id)
         from .models import SoinAdministre
-        modeles = {'visite': Visite, 'examen': Examen, 'medicament': MedicamentPrescrit, 'soin': SoinAdministre}
+        from .models import Hospitalisation
+        modeles = {'visite': Visite, 'examen': Examen, 'medicament': MedicamentPrescrit, 'soin': SoinAdministre,
+                   'hospitalisation': Hospitalisation}
         resultats = {}
         for ident in prestations:
             genre, _, pk = str(ident).partition('-')

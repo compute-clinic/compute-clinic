@@ -286,10 +286,12 @@ class HospitalisationSerializer(serializers.ModelSerializer):
             'validation_medicale', 'date_validation_medicale',
             'validation_financiere', 'date_validation_financiere',
             'type_sortie', 'notes_sortie',
+            'paiement_valide', 'date_paiement', 'quittance_id',
             'patient_details', 'medecin_details',
         ]
         read_only_fields = (
             'id', 'date_demande', 'infirmier_validation_id', 'date_validation_infirmier', 'motif_refus',
+            'paiement_valide', 'date_paiement', 'quittance_id',
         )
 
     def validate(self, attrs):

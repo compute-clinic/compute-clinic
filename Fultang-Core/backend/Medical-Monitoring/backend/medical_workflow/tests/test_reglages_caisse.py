@@ -130,3 +130,49 @@ class TicketDuJourTests(DansUnEtablissementMixin, APITestCase):
     def test_pas_de_ticket_en_urgence_ni_sans_le_reglage(self, _f):
         self.assertIsNone(self.ouvrir(self.patients[0], config(accueil__ticket_file=True), urgence=True)['ticket_numero'])
         self.assertIsNone(self.ouvrir(self.patients[1], config())['ticket_numero'])
+
+
+@override_settings(TENANT_SERVICE_INTERNAL_TOKEN=JETON)
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class SejourPayeALaSortieTests(DansUnEtablissementMixin, APITestCase):
+    """Le séjour reste dû jusqu'à la sortie ; la caisse le marque payé (bogue de la version de référence)."""
+
+    def setUp(self):
+        super().setUp()
+        from medical_workflow.models import Hospitalisation
+        from medical_workflow.models.choices import StatutHospitalisation
+        self.patient = Patient.objects.create(nom="Sejour", sexe="M", date_naissance="1970-01-01",
+                                              statut_matrimonial="MARIE", numero_securite_sociale="SSN-SEJ-1")
+
+        def visite(solde):
+            return Visite.objects.create(patient=self.patient, motif_visite="Paludisme", service_id=SERVICE,
+                                         paiement_valide=True, reglages=dict(DEFAUTS, **{'sortie.solde_exige': solde}))
+        self.visite = visite
+        self.hospi = lambda v: Hospitalisation.objects.create(
+            patient=self.patient, visite=v, motif="Surveillance", statut=StatutHospitalisation.EN_SORTIE,
+            validation_medicale=True)
+
+    def test_sejour_du_en_cours_de_sortie(self, _f):
+        v = self.visite(False)
+        self.hospi(v)
+        self.assertIn("l'hospitalisation", actes_impayes_visite(v))
+
+    def test_sortie_financiere_refusee_si_solde_exige_puis_acceptee_une_fois_paye(self, _f):
+        v = self.visite(True)
+        h = self.hospi(v)
+        r = self.client.post(f"{URL}/hospitalisations/{h.id}/valider-sortie-financiere/", {}, format='json',
+                             **entetes('Caissier'))
+        self.assertEqual(r.status_code, 402)
+        r = self.client.post(f'{URL}/internal/actes/paiement-confirme/', {'quittance_id': 'q-h', 'prestations': [
+            f'hospitalisation-{h.id}']}, format='json', HTTP_X_INTERNAL_SERVICE_TOKEN=JETON, HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
+        self.assertEqual(r.data['actes'][f'hospitalisation-{h.id}'], 'paye')
+        self.assertNotIn("l'hospitalisation", actes_impayes_visite(v))
+        r = self.client.post(f"{URL}/hospitalisations/{h.id}/valider-sortie-financiere/", {}, format='json',
+                             **entetes('Caissier'))
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_solde_non_exige_la_sortie_reste_possible(self, _f):
+        h = self.hospi(self.visite(False))
+        r = self.client.post(f"{URL}/hospitalisations/{h.id}/valider-sortie-financiere/", {}, format='json',
+                             **entetes('Caissier'))
+        self.assertEqual(r.status_code, 200, r.data)

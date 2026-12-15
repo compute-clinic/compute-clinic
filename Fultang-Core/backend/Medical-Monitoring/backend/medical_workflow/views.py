@@ -86,6 +86,11 @@ def actes_impayes_visite(visite):
             restes.append(f"le médicament « {m.nom} »")
     if visite.carnet_montant and not visite.carnet_paye:
         restes.append('le carnet')
+    # Un séjour commencé (lit confirmé) est dû, jusqu'à sa sortie comprise.
+    from .models.choices import StatutHospitalisation
+    if visite.hospitalisations.filter(paiement_valide=False, statut__in=[
+            StatutHospitalisation.EN_COURS, StatutHospitalisation.EN_SORTIE, StatutHospitalisation.TERMINE]).exists():
+        restes.append("l'hospitalisation")
     for s in visite.soins.filter(facture=True, paiement_valide=False):
         restes.append(f"le soin « {s.nom} »")
     return restes
@@ -937,6 +942,11 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
                 {'error': 'La validation médicale de sortie est requise avant le règlement.'},
                 status=400,
             )
+        # Réglage « sortie.solde_exige » : la sortie financière attend le paiement du séjour.
+        if not hosp.paiement_valide and hosp.visite is not None and hosp.visite.regle('sortie.solde_exige'):
+            return Response({'error': "Le séjour n'est pas encore payé : encaissez l'hospitalisation avant de "
+                                      "valider la sortie.", 'code': 'SEJOUR_IMPAYE'},
+                            status=status.HTTP_402_PAYMENT_REQUIRED)
         hosp.validation_financiere = True
         hosp.date_validation_financiere = timezone.now()
         hosp.statut = StatutHospitalisation.TERMINE

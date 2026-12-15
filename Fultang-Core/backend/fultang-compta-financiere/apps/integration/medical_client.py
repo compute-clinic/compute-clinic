@@ -551,7 +551,9 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
     for hosp in snapshot['hospitalisations']:
         if str(hosp.get('patient', '')) != pid:
             continue
-        if hosp.get('statut') not in ('EN_COURS', 'TERMINE'):
+        # Le séjour est dû dès le lit confirmé, et jusqu'à la sortie comprise (« en cours de sortie » :
+        # c'est justement le moment où le patient paie).
+        if hosp.get('statut') not in ('EN_COURS', 'EN_SORTIE', 'TERMINE'):
             continue
         visite_id = str(hosp.get('visite') or '')
         date_tri = visite_dates.get(visite_id, '')
@@ -568,6 +570,7 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'libelle': libelle,
             'motif': hosp.get('motif', ''),
             'montant': montant_hosp,
+            'paye_hors_quittance': bool(hosp.get('paiement_valide')),
             'statut_medical': hosp.get('statut'),
             'service': hosp.get('service') or 'hospitalisation',
             'type_recette': 'hospitalisation',
