@@ -31,6 +31,7 @@ DEFAUTS = {
     "patient.carnet": 0,
     "soins.actes_factures": True,
     "examens.paiement_differe": False,
+    "accueil.ticket_file": False,
 }
 
 # Règles du code avant l'arrivée des réglages (commit cb807a5). Une visite
@@ -48,6 +49,7 @@ REGLES_HISTORIQUES = {
     "patient.carnet": 0,
     "soins.actes_factures": False,
     "examens.paiement_differe": False,
+    "accueil.ticket_file": False,
 }
 
 _CACHE = {}

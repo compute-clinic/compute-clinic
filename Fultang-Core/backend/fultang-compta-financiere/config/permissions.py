@@ -84,3 +84,29 @@ class HasFunctionalServiceEnabled(BasePermission):
                 'message': "Ce service n'existe pas pour cet établissement.",
             })
         return True
+
+
+class PeutEncaisser(BasePermission):
+    """
+    Qui encaisse (réglage « accueil.encaissement » du document de l'Axe 1).
+
+    La lecture reste ouverte comme avant. Créer, modifier ou annuler une quittance, ouvrir
+    ou clôturer la caisse : le caissier, le comptable financier et l'administrateur ;
+    l'accueil seulement si l'établissement le fait encaisser (« accueil »). Avant, aucun
+    rôle n'était contrôlé : n'importe quel agent connecté pouvait encaisser.
+    Réglages illisibles : l'accueil garde la possibilité qu'il avait.
+    """
+    message = "Vous n'encaissez pas dans cet établissement : le paiement se fait à la caisse."
+    ROLES_CAISSE = {'Caissier', 'ComptableFinancier', 'Admin'}
+
+    def has_permission(self, request, view):
+        if request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return True
+        roles = set(getattr(request.user, 'roles', None) or [])
+        if roles & self.ROLES_CAISSE:
+            return True
+        if 'Receptionniste' in roles:
+            from apps.integration.reglages import en_vigueur
+            valeurs = en_vigueur()
+            return valeurs is None or valeurs.get('accueil.encaissement') == 'accueil'
+        return False

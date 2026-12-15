@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled
+from config.permissions import HasFunctionalServiceEnabled, PeutEncaisser
 
 from apps.caisse.models import (
     Quittance, Cheque, PaiementMobile, PaiementCarte, VirementBancaire,
@@ -36,7 +36,7 @@ def _derniere_caisse_fermee():
 # ─────────────────────────────────────────────────────────────────────
 
 class QuittanceViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE')]
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser]
     queryset = Quittance.objects.select_related('journal', 'exercice', 'compte_tiers')
     serializer_class = QuittanceSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -638,7 +638,7 @@ class ChequeViewSet(viewsets.ModelViewSet):
 # ─────────────────────────────────────────────────────────────────────
 
 class CaisseJournaliereViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE')]
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser]
     queryset = CaisseJournaliere.objects.all()
     serializer_class = CaisseJournaliereSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]

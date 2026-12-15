@@ -878,6 +878,8 @@ def fetch_patients_en_attente(auth_header: str | None = None) -> list[dict]:
         entry['nb_impayes_anciens'] = profile.get('nb_impayes_anciens', 0)
         entry['alerte_impayes_anciens'] = profile.get('alerte_impayes_anciens', False)
         entry['montant_restant_total'] = montant_restant
+        # Réglage « accueil.ticket_file » : numéro de ticket de la visite ouverte, donné par l'accueil.
+        entry['ticket_numero'] = _ticket_du_jour(pid, snapshot)
         result.append(entry)
         from apps.messaging.patient_cache import upsert_patient
         upsert_patient({
@@ -887,7 +889,18 @@ def fetch_patients_en_attente(auth_header: str | None = None) -> list[dict]:
             'matricule': patient.get('matricule', ''),
         })
 
+    # Avec des tickets, la caisse sert dans l'ordre des numéros ; les autres patients ensuite.
+    result.sort(key=lambda e: (e.get('ticket_numero') is None, e.get('ticket_numero') or 0))
     return result
+
+
+def _ticket_du_jour(patient_id: str, snapshot: dict) -> int | None:
+    """Numéro de ticket de la visite en cours du patient, s'il en a un (réglage « accueil.ticket_file »)."""
+    for visite in snapshot.get('visites') or []:
+        if str(visite.get('patient', '')) == str(patient_id) and visite.get('statut') == 'EN_COURS' \
+                and visite.get('ticket_numero'):
+            return int(visite['ticket_numero'])
+    return None
 
 
 def search_patients(query: str, auth_header: str | None = None) -> list[dict]:

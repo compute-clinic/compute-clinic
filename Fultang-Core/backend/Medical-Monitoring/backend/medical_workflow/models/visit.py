@@ -98,6 +98,9 @@ class Visite(models.Model):
     )
     # Carnet (« dossier malade ») vendu à l'inscription : réglage « patient.carnet », dû une
     # fois, à la première visite du patient.
+    # Ticket numéroté avant la caisse (réglage « accueil.ticket_file ») : un numéro par jour.
+    ticket_jour = models.DateField(null=True, blank=True)
+    ticket_numero = models.PositiveIntegerField(null=True, blank=True)
     carnet_montant = models.PositiveIntegerField(default=0, help_text="Prix du carnet dû à cette visite (FCFA).")
     carnet_paye = models.BooleanField(default=False)
     parametres_dispenses = models.BooleanField(
@@ -129,6 +132,9 @@ class Visite(models.Model):
         verbose_name = _("Visite")
         verbose_name_plural = _("Visites")
         ordering = ['-date_heure']
+        constraints = [
+            models.UniqueConstraint(fields=['ticket_jour', 'ticket_numero'], name='visite_ticket_unique_par_jour'),
+        ]
 
     def __str__(self):
         return f"Visite de {self.patient.nom} - {self.date_heure.strftime('%d/%m/%Y')}"

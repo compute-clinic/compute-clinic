@@ -138,7 +138,7 @@ class VisiteSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement',
                             'reglages', 'reglages_version', 'quittance_id', 'soins_termines',
                             'reglages_surcharges', 'parametres_dispenses', 'consultation_reprise_de',
-                            'carnet_montant', 'carnet_paye')
+                            'carnet_montant', 'carnet_paye', 'ticket_jour', 'ticket_numero')
 
     def validate(self, attrs):
         """Un patient n'a qu'une seule visite ouverte à la fois (RG-PP-02, VIS-3).

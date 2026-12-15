@@ -162,11 +162,36 @@ class VisiteViewSet(viewsets.ModelViewSet):
         if carnet > 0 and patient is not None and not Visite.objects.filter(patient=patient).exists():
             extra['carnet_montant'] = carnet
         visite = serializer.save(**extra)
+        self._donner_ticket(visite)
         # Consultation payée encore valable (réglages « consultation.validite » et « .portee ») :
         # la visite ne repasse pas par la caisse.
         if visite.reprendre_consultation_valable() is not None:
             visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id',
                                        'consultation_reprise_de'])
+
+    @staticmethod
+    def _donner_ticket(visite):
+        """Réglage « accueil.ticket_file » : ticket numéroté du jour, pour passer à la caisse dans l'ordre.
+
+        Rien en urgence ni pour une visite qui ne passe pas par la caisse. Deux accueils qui
+        ouvrent une visite au même instant ne reçoivent jamais le même numéro (contrainte
+        d'unicité, nouvel essai).
+        """
+        from django.db import IntegrityError, transaction
+        from django.db.models import Max
+        if not visite.regle('accueil.ticket_file') or visite.mode_urgence or not visite.paiement_requis:
+            return
+        jour = timezone.localdate()
+        base = visite._state.db
+        for _ in range(5):
+            try:
+                with transaction.atomic(using=base):
+                    dernier = Visite.objects.using(base).filter(ticket_jour=jour).aggregate(n=Max('ticket_numero'))['n']
+                    visite.ticket_jour, visite.ticket_numero = jour, (dernier or 0) + 1
+                    visite.save(using=base, update_fields=['ticket_jour', 'ticket_numero'])
+                return
+            except IntegrityError:
+                continue
 
     def _appliquer_regles_du_parcours(self, serializer, extra):
         """Réglages de l'établissement, du service et du médecin à l'ouverture (document de l'Axe 1).

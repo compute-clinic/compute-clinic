@@ -104,3 +104,29 @@ class ReglagesCaisseCoteMedicalTests(DansUnEtablissementMixin, APITestCase):
                              format='json', **entetes('Laborantin'))
         self.assertEqual(r.status_code, 201, r.data)
         self.assertIn("l'examen « NFS »", actes_impayes_visite(differe.consultation.visite))
+
+
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class TicketDuJourTests(DansUnEtablissementMixin, APITestCase):
+    """Réglage « accueil.ticket_file » : ticket numéroté du jour avant la caisse."""
+
+    def setUp(self):
+        super().setUp()
+        self.patients = [Patient.objects.create(nom=f"Ticket{i}", sexe="F", date_naissance="1990-01-01",
+                                                statut_matrimonial="CELIBATAIRE", numero_securite_sociale=f"SSN-TIC-{i}")
+                         for i in range(3)]
+
+    def ouvrir(self, patient, conf, urgence=False):
+        with patch("core.interne.parametres.en_vigueur", return_value=conf):
+            r = self.client.post(f"{URL}/visites/", {"patient": str(patient.pk), "motif_visite": "Fièvre",
+                                                     "mode_urgence": urgence}, format="json", **entetes("Receptionniste"))
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data
+
+    def test_tickets_numerotes_dans_l_ordre(self, _f):
+        conf = config(accueil__ticket_file=True)
+        self.assertEqual([self.ouvrir(p, conf)['ticket_numero'] for p in self.patients[:2]], [1, 2])
+
+    def test_pas_de_ticket_en_urgence_ni_sans_le_reglage(self, _f):
+        self.assertIsNone(self.ouvrir(self.patients[0], config(accueil__ticket_file=True), urgence=True)['ticket_numero'])
+        self.assertIsNone(self.ouvrir(self.patients[1], config())['ticket_numero'])

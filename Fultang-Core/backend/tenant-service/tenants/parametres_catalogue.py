@@ -57,12 +57,14 @@ CATALOGUE = {
     # ------------------------------------------------ 1. Accueil et circuit du patient
     "accueil.encaissement": _r(
         1, "Point d'encaissement", CHOIX, "caisse",
-        "Qui encaisse : une caisse distincte après l'accueil, ou l'accueil lui-même.",
-        "E1, E5 / E2, E3", choix=["caisse", "accueil"],
+        "Qui encaisse : une caisse distincte après l'accueil, ou l'accueil lui-même (il a alors sa page "
+        "« Encaissement » et sa caisse du jour). Les soignants n'encaissent jamais.",
+        "E1, E5 / E2, E3", applique=True, choix=["caisse", "accueil"],
         libelles_choix={"caisse": "Caisse distincte", "accueil": "L'accueil encaisse"}),
     "accueil.ticket_file": _r(
         1, "Ticket numéroté avant la caisse", BOOLEEN, False,
-        "Le patient prend un ticket numéroté avant de passer à la caisse.", "E3"),
+        "À l'ouverture de la visite, l'accueil donne un ticket numéroté du jour ; la caisse sert dans "
+        "l'ordre des tickets (pas en urgence).", "E3", applique=True),
     "accueil.par_service": _r(
         1, "Accueil propre au service", BOOLEEN, False,
         "Un second accueil, tenu par l'infirmière du service, reçoit le patient.", "E3",
