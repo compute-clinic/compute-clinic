@@ -316,3 +316,14 @@ J'ai corrigé l'affichage des réglages qu'aucun service n'applique encore (gara
   - `Frontend/src/services/tenantConfigApi.js`, `Frontend/src/constants/apiRoutes.js`
   - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
   - `Frontend/src/Pages/AdminViews/newAdminNavLink.js`, `Frontend/src/Pages/Director/DirectorNavLink.js`
+
+## 18. Talla rangé parmi les caissiers
+
+J'ai corrigé le compte de démonstration de Paul Talla : il est caissier mais était enregistré comme comptable financier, et son rôle était corrigé à la main par son adresse e-mail à trois endroits. Il est maintenant dans la table des caissiers, avec le même identifiant (ses quittances et sa caisse restent à son nom), et le rôle vient toujours de la table du poste, jamais de l'adresse.
+
+J'ai corrigé le changement de poste au chargement des comptes : il garde l'identifiant de l'agent au lieu de le supprimer puis le recréer, et il se fait d'un seul bloc (l'ancienne fiche ne disparaît que si la nouvelle est créée).
+
+- **Modifiés** :
+  - `backend/service-personnel/service_personnel/seed_data.py`, `backend/service-personnel/service_personnel/api/views.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/audit_helper.py`
+  - `Frontend/src/Utils/Provider.jsx`

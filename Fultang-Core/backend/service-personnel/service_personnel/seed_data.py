@@ -13,9 +13,10 @@ django.setup()
 
 from datetime import date
 from django.contrib.auth.hashers import make_password
+from django.db import transaction
 from api.models import (
     Service, Medecin, MedecinGeneraliste, Infirmiere, Receptionniste,
-    ComptableFinancier, ComptableMatiere, Laborantin, Pharmacien, Directeur, Admin,
+    ComptableFinancier, ComptableMatiere, Caissier, Laborantin, Pharmacien, Directeur, Admin,
     ResponsableRH, DocumentPersonnel, TypeDocumentPersonnel,
 )
 
@@ -42,8 +43,8 @@ PERSONNEL = [
    {'langues_parlees': ['FRANCAIS', 'ANGLAIS']}, 'Consultation générale', PWD_DEFAULT),
   ('nelly@recept.com', 'REC002', 'Nkomo', 'Nelly', 'receptionniste',
    {'langues_parlees': ['FRANCAIS']}, 'Urgences', PWD_DEFAULT),
-  ('paul.talla@fultang.local', 'CF001', 'Talla', 'Paul', 'comptable_financier',
-   {'niveau_accreditation': 'CADRE_COMPTABLE'}, 'Administration', PWD_DEFAULT),
+  ('paul.talla@fultang.local', 'CAI001', 'Talla', 'Paul', 'caissier',
+   {}, 'Administration', PWD_DEFAULT),
   ('i.njoya@fultang.local', 'CF002', 'Njoya', 'Isabelle', 'comptable_financier',
    {'niveau_accreditation': 'CADRE_COMPTABLE'}, 'Administration', PWD_DEFAULT),
   ('a.matiere@fultang.local', 'CM001', 'Manga', 'Alice', 'comptable_matiere',
@@ -171,22 +172,31 @@ def upsert_person(model_cls, email, matricule, defaults):
 
 
 def ensure_person_role(email, target_model, matricule, defaults):
-    """Supprime l'ancien profil multi-table si l'email change de rôle."""
+    """Range le compte dans la table de son poste, en gardant son identifiant.
+
+    Un compte rangé dans une autre table (ancien chargement) y est retiré. Son
+    identifiant est repris : quittances, caisses, primes et papiers le désignent
+    par cet identifiant et restent donc rattachés à la même personne.
+    """
     ROLE_MODELS = (
-        ComptableFinancier, ComptableMatiere, Receptionniste, Infirmiere,
+        ComptableFinancier, ComptableMatiere, Caissier, Receptionniste, Infirmiere,
         Laborantin, Pharmacien, Medecin, MedecinGeneraliste, Directeur, Admin,
         ResponsableRH,
     )
-    for model_cls in ROLE_MODELS:
-        if model_cls is target_model:
-            continue
-        try:
-            old = model_cls.objects.get(email=email)
+    with transaction.atomic():  # l'ancienne fiche ne disparaît que si la nouvelle est créée
+        identifiant = None
+        for model_cls in ROLE_MODELS:
+            if model_cls is target_model:
+                continue
+            old = model_cls.objects.filter(email=email).first()
+            if old is None:
+                continue
+            identifiant = identifiant or old.id_personnel
             old.delete()
-            print(f"  ! migration rôle: {email} → {target_model.__name__}")
-        except model_cls.DoesNotExist:
-            continue
-    return upsert_person(target_model, email, matricule, defaults)
+            print(f"  ! changement de poste : {email} → {target_model.__name__}")
+        if identifiant and not target_model.objects.filter(email=email).exists():
+            defaults = dict(defaults, id_personnel=identifiant)
+        return upsert_person(target_model, email, matricule, defaults)
 
 
 def seed_personnel(services):
@@ -209,6 +219,8 @@ def seed_personnel(services):
             _, is_new = ensure_person_role(email, ComptableFinancier, matricule, {**base, **extra})
         elif role == 'comptable_matiere':
             _, is_new = ensure_person_role(email, ComptableMatiere, matricule, {**base, **extra})
+        elif role == 'caissier':
+            _, is_new = ensure_person_role(email, Caissier, matricule, {**base, **extra})
         elif role == 'infirmiere':
             _, is_new = upsert_person(Infirmiere, email, matricule, {**base, **extra})
         elif role == 'laborantin':

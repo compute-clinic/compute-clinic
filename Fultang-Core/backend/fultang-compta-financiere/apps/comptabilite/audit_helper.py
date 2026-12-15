@@ -9,12 +9,6 @@ ROLE_LABELS = {
     'Caissier': 'caissier',
 }
 
-EMAIL_ROLE_OVERRIDE = {
-    'paul.talla@fultang.local': 'caissier',
-    'i.njoya@fultang.local': 'comptable_financier',
-    'dg@fultang.local': 'directeur',
-}
-
 ROLE_DISPLAY = {
     'caissier': 'Caissier',
     'comptable_financier': 'Comptable financier',
@@ -38,7 +32,7 @@ def get_user_from_request(request):
         primary_role = roles[0] if roles else ''
         email = (getattr(user, 'email', None) or '').lower()
 
-        role_utilisateur = EMAIL_ROLE_OVERRIDE.get(email) or ROLE_LABELS.get(
+        role_utilisateur = ROLE_LABELS.get(
             primary_role, primary_role.lower() if primary_role else ''
         )
 

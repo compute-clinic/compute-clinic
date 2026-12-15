@@ -452,16 +452,6 @@ class AuthVerifyView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # Rôles canoniques pour les comptes de démo (évite les doublons multi-tables)
-            CANONICAL_ROLES = {
-                'i.njoya@fultang.local': 'ComptableFinancier',
-                'paul.talla@fultang.local': 'ComptableFinancier',
-                'a.matiere@fultang.local': 'ComptableMatiere',
-            }
-            canonical = CANONICAL_ROLES.get((email or username or '').lower())
-            if canonical:
-                user_role = canonical
-
             svc = getattr(user, 'service', None)
             return Response({
                 "id": user.id_personnel,

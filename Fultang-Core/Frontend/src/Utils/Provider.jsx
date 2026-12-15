@@ -119,15 +119,10 @@ function useLogin() {
           'ResponsableRH': 'rh',
         };
 
-        // Override par email : Paul = caissier, Njoya = comptabilité financière
-        const EMAIL_ROLE_OVERRIDE = {
-          'paul.talla@fultang.local': 'caissier',
-          'i.njoya@fultang.local': 'comptable_financier',
-        };
-
         const mappedRole = ROLE_MAP[primaryRole] || primaryRole.toLowerCase();
         const email = (gatewayUser.email || data.email || '').toLowerCase();
-        const effectiveRole = EMAIL_ROLE_OVERRIDE[email] || mappedRole;
+        // Le rôle vient de la table du poste de l'agent (service du personnel), jamais de son adresse.
+        const effectiveRole = mappedRole;
 
         console.log('=== DÉTERMINATION DU RÔLE ===');
         console.log('Rôles Gateway:', roles);
