@@ -193,9 +193,11 @@ class ExamenSerializer(serializers.ModelSerializer):
             'resultat', 'prelevements', 'medecin_prescripteur_id', 'medecin_prescripteur_nom',
             'medecin', 'date_prescription', 'patient', 'patient_info',
             'paiement_valide', 'date_paiement', 'quittance_id', 'urgence',
+            'remis_au_patient_le', 'remis_par',
         ]
         # Le paiement est enregistré par la caisse (table d'envoi), jamais par l'interface.
-        read_only_fields = ('id', 'medecin_prescripteur_nom', 'paiement_valide', 'date_paiement', 'quittance_id')
+        read_only_fields = ('id', 'medecin_prescripteur_nom', 'paiement_valide', 'date_paiement', 'quittance_id',
+                            'remis_au_patient_le', 'remis_par')
         extra_kwargs = {'categorie': {'required': True}}
 
     urgence = serializers.SerializerMethodField()

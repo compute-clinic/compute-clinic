@@ -27,6 +27,10 @@ class Examen(models.Model):
     # le laboratoire et la pharmacie travaillent sur présentation du reçu (sauf urgence,
     # selon le réglage de l'établissement). Marqué payé par la caisse (table d'envoi).
     paiement_valide = models.BooleanField(default=False, verbose_name=_("Payé à la caisse"))
+    # Remise des résultats au patient (réglages « resultats.remise_externe » et
+    # « resultats.remise_hospitalise » du document de l'Axe 1).
+    remis_au_patient_le = models.DateTimeField(null=True, blank=True, verbose_name=_("Résultats remis au patient le"))
+    remis_par = models.CharField(max_length=100, blank=True, default='', verbose_name=_("Remis par"))
     date_paiement = models.DateTimeField(null=True, blank=True, verbose_name=_("Date du paiement"))
     quittance_id = models.CharField(max_length=64, null=True, blank=True, verbose_name=_("Quittance"))
     medecin_prescripteur_nom = models.CharField(

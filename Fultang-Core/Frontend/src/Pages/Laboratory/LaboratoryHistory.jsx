@@ -2,13 +2,18 @@ import React, { useState } from 'react';
 import { LaboratoryDashboard } from "./Components/LaboratoryDashboard.jsx";
 import { LaboratoryHeader } from "./Components/LaboratoryHeader.jsx";
 import { LaboratoryNavLink } from "./LaboratoryNavLink.js";
-import { Filter, Clock } from "lucide-react";
+import { Filter, Clock, FileCheck2 } from "lucide-react";
+import { message } from 'antd';
+import { remettreResultatsAuPatient } from '../../services/laboratoryApi.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 import { useLaboratoryData } from "../../hooks/useLaboratoryData";
 import './LaboratoryStyles.css';
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 
 export const LaboratoryHistory = () => {
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [remis, setRemis] = useState({}); // examen -> date de remise au patient
+  const [remiseEnCours, setRemiseEnCours] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
@@ -43,6 +48,21 @@ export const LaboratoryHistory = () => {
   const currentItems = filteredPatients.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
   const endItem = Math.min(currentPage * itemsPerPage, totalItems);
+
+  // Remise des résultats au patient : le serveur applique les réglages de l'établissement
+  // (au laboratoire, sur reçu, par le médecin ; patient hospitalisé : au médecin seulement).
+  const remettre = async (exam, patientData) => {
+    setRemiseEnCours(exam.id);
+    try {
+      const r = await remettreResultatsAuPatient(exam.id);
+      setRemis((prev) => ({ ...prev, [exam.id]: r.remis_au_patient_le }));
+      imprimerBon(exam, patientData, r.remis_au_patient_le);
+    } catch (e) {
+      message.error(formatApiError(e, "Les résultats n'ont pas pu être remis au patient."));
+    } finally {
+      setRemiseEnCours(null);
+    }
+  };
 
   return (
     <LaboratoryDashboard linkList={LaboratoryNavLink} requiredRole="laboratory-assistant" requiredFunctionalService="LABORATOIRE">
@@ -289,6 +309,21 @@ export const LaboratoryHistory = () => {
                                     résultats : {exam.resultats || 'N/A'} · interprétation : {exam.interpretation || 'N/A'} · médecin en charge : {exam.medecin || 'N/A'}
                                   </p>
                                 </div>
+                                {exam.status === 'valide' && (
+                                  <div className="shrink-0 flex flex-col items-end gap-1">
+                                    {(remis[exam.id] || exam.remisLe) && (
+                                      <span className="text-[11px] text-slate-500">
+                                        Remis le {new Date(remis[exam.id] || exam.remisLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                                      </span>
+                                    )}
+                                    <button type="button" disabled={remiseEnCours === exam.id}
+                                      onClick={() => remettre(exam, patientData)}
+                                      className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-white disabled:opacity-40">
+                                      <FileCheck2 className="w-4 h-4" />
+                                      {(remis[exam.id] || exam.remisLe) ? 'Réimprimer' : 'Remettre au patient'}
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -310,3 +345,27 @@ export const LaboratoryHistory = () => {
 };
 
 export default LaboratoryHistory;
+
+/** Bon de résultats imprimé pour le patient (noir et blanc, une page). */
+function imprimerBon(exam, patientData, remisLe) {
+  const fenetre = window.open('', '_blank', 'width=720,height=900');
+  if (!fenetre) {
+    message.warning("L'impression est bloquée par le navigateur : autorisez les fenêtres pour ce site.");
+    return;
+  }
+  const echapper = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  fenetre.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Résultats d'examen</title>
+<style>body{font-family:Arial,sans-serif;color:#000;margin:40px}h1{font-size:20px}td{padding:6px 10px;vertical-align:top}
+td:first-child{font-weight:bold;width:180px}table{border-collapse:collapse;width:100%}tr{border-bottom:1px solid #999}</style></head>
+<body><h1>Résultats d'examen</h1><table>
+<tr><td>Patient</td><td>${echapper(patientData?.fullName)} ${patientData?.mat ? '· ' + echapper(patientData.mat) : ''}</td></tr>
+<tr><td>Examen</td><td>${echapper(exam.name)}</td></tr>
+<tr><td>Médecin</td><td>${echapper(exam.medecin)}</td></tr>
+<tr><td>Résultats</td><td>${echapper(exam.resultats)}</td></tr>
+<tr><td>Interprétation</td><td>${echapper(exam.interpretation)}</td></tr>
+<tr><td>Remis le</td><td>${echapper(new Date(remisLe).toLocaleString('fr-FR'))}</td></tr>
+</table></body></html>`);
+  fenetre.document.close();
+  fenetre.focus();
+  fenetre.print();
+}

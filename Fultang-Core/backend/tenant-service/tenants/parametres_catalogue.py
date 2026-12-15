@@ -175,14 +175,15 @@ CATALOGUE = {
     # ------------------------------------------------ 4. Examens et résultats
     "resultats.remise_externe": _r(
         4, "Remise des résultats", CHOIX, "laboratoire_sur_recu",
-        "Où le patient récupère ses résultats.", "E1, E2, E3",
+        "Où le patient récupère ses résultats : au laboratoire, au laboratoire sur présentation du reçu "
+        "(examen payé), ou chez le médecin (le laboratoire ne les remet pas).", "E1, E2, E3", applique=True,
         choix=["laboratoire", "laboratoire_sur_recu", "medecin"],
         libelles_choix={"laboratoire": "Au laboratoire", "laboratoire_sur_recu": "Au laboratoire, sur reçu",
                         "medecin": "Chez le médecin"}),
     "resultats.remise_hospitalise": _r(
         4, "Résultats d'un patient hospitalisé", CHOIX, "medecin_seulement",
         "Les résultats d'un patient hospitalisé ou aux urgences vont au médecin seulement, ou aussi au "
-        "patient.", "U", choix=["medecin_seulement", "patient"],
+        "patient.", "U", applique=True, choix=["medecin_seulement", "patient"],
         libelles_choix={"medecin_seulement": "Au médecin seulement", "patient": "Aussi au patient"}),
     # ------------------------------------------------ 5. Urgences, maternité et hospitalisation
     "urgences.paiement": _r(

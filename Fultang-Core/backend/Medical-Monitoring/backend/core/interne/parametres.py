@@ -26,6 +26,8 @@ DEFAUTS = {
     "parametres.regle": "toujours",
     "planning.jours_medecin": ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
     "planning.rdv_obligatoire": False,
+    "resultats.remise_externe": "laboratoire_sur_recu",
+    "resultats.remise_hospitalise": "medecin_seulement",
 }
 
 # Règles du code avant l'arrivée des réglages (commit cb807a5). Une visite
@@ -38,6 +40,8 @@ REGLES_HISTORIQUES = {
     "sortie.solde_exige": False,
     "produits.fournis_par": "pharmacie",
     "parametres.regle": "toujours",
+    "resultats.remise_externe": "laboratoire_sur_recu",
+    "resultats.remise_hospitalise": "medecin_seulement",
 }
 
 _CACHE = {}

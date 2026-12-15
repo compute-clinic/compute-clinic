@@ -157,6 +157,8 @@ export const useLaboratoryData = () => {
           validateur: exam.resultat?.validateur || '',
           estValide: exam.resultat?.est_valide || false,
           dateValidation: exam.resultat?.date_validation || '',
+          // Remise des résultats au patient (réglages de l'établissement)
+          remisLe: exam.remis_au_patient_le || null,
           // Valeur critique
           isWarn: exam.resultat?.valeur_critique || false,
           isDanger: exam.resultat?.valeur_critique || false,

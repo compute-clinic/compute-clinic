@@ -44,6 +44,7 @@ export const ROUTES = {
         examensResultat: (examenId) => `/examens/${examenId}/resultat/`,
         examensSignalerCritique: (examId) => `/examens/${examId}/signaler-critique/`,
         examensValider: (examId) => `/examens/${examId}/valider/`,
+        examensRemettreAuPatient: (examId) => `/examens/${examId}/remettre-au-patient/`,
         hospitalisations: '/hospitalisations/',
         hospitalisationsAssignerChambre: (id) => `/hospitalisations/${id}/assigner-chambre/`,
         hospitalisationsConfirmer: (id) => `/hospitalisations/${id}/confirmer/`,

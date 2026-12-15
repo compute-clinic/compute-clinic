@@ -631,6 +631,51 @@ class ExamenViewSet(viewsets.ModelViewSet):
         examen.save()
         return Response({"status": "Examen validé avec succès"}, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['post'], url_path='remettre-au-patient')
+    def remettre_au_patient(self, request, pk=None):
+        """Remise des résultats validés au patient, selon les réglages de l'établissement.
+
+        Document de l'Axe 1 : « resultats.remise_hospitalise » (patient hospitalisé ou aux
+        urgences : au médecin seulement, ou aussi au patient) et « resultats.remise_externe »
+        (au laboratoire, au laboratoire sur présentation du reçu, ou chez le médecin).
+        Les règles sont celles copiées dans la visite à son ouverture.
+        """
+        from .models.choices import StatutHospitalisation
+        examen = self.get_object()
+        roles = request_roles(request)
+        est_medecin_appelant = est_medecin(roles)
+        if not (est_medecin_appelant or 'Laborantin' in roles):
+            return Response({'detail': "Seuls le laboratoire et le médecin remettent des résultats."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if examen.statut != StatutExamen.VALIDE:
+            return Response({'detail': "Les résultats doivent être validés avant d'être remis au patient."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        visite = examen.consultation.visite if examen.consultation_id else None
+        from core.interne.parametres import DEFAUTS
+        regle = visite.regle if visite else DEFAUTS.get
+        hospitalise = bool(visite) and (visite.mode_urgence or visite.hospitalisations.filter(statut__in=[
+            StatutHospitalisation.EN_ATTENTE_LIT, StatutHospitalisation.EN_COURS, StatutHospitalisation.EN_SORTIE,
+        ]).exists())
+        if hospitalise:
+            if regle('resultats.remise_hospitalise') == 'medecin_seulement':
+                return Response({'detail': "Patient hospitalisé ou aux urgences : les résultats sont remis au "
+                                           "médecin seulement.", 'code': 'RESULTATS_MEDECIN_SEULEMENT'},
+                                status=status.HTTP_403_FORBIDDEN)
+        else:
+            mode = regle('resultats.remise_externe')
+            if mode == 'medecin' and not est_medecin_appelant:
+                return Response({'detail': "Dans cet établissement, les résultats sont remis par le médecin.",
+                                 'code': 'RESULTATS_PAR_LE_MEDECIN'}, status=status.HTTP_403_FORBIDDEN)
+            if mode == 'laboratoire_sur_recu' and not examen.paiement_valide:
+                return Response({'detail': "Résultats remis sur présentation du reçu : cet examen n'est pas "
+                                           "payé.", 'code': 'RECU_EXIGE'}, status=status.HTTP_402_PAYMENT_REQUIRED)
+        if not examen.remis_au_patient_le:
+            from .scope import request_user_id
+            examen.remis_au_patient_le = timezone.now()
+            examen.remis_par = str(request_user_id(request) or '')[:100]
+            examen.save(update_fields=['remis_au_patient_le', 'remis_par'])
+        return Response({'remis_au_patient_le': examen.remis_au_patient_le, 'remis_par': examen.remis_par})
+
     @action(detail=True, methods=['post'], url_path='signaler-critique')
     def signaler_critique(self, request, pk=None):
         from .serializers import ValeurCritiqueSerializer

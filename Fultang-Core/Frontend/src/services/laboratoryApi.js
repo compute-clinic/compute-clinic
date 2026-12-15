@@ -112,3 +112,13 @@ export const signalerValeurCritique = async (examId, commentaire = '', data = {}
 
 // Rétro-compatibilité
 export const validateExam = enregistrerResultat;
+
+/**
+ * Remet au patient les résultats validés d'un examen. Le serveur applique les réglages de
+ * l'établissement (au laboratoire, sur reçu, par le médecin ; patient hospitalisé : au
+ * médecin seulement) et refuse avec un message clair sinon.
+ */
+export const remettreResultatsAuPatient = async (examId) => {
+    const response = await axiosInstance.post(ROUTES.medical.examensRemettreAuPatient(examId), {});
+    return response.data;
+};
