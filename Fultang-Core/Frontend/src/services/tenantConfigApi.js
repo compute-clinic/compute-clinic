@@ -68,8 +68,10 @@ export const getMesReglages = async () => {
  * @param {Object} valeurs réglages modifiés seulement
  * @param {string} motif raison de la modification
  */
-export const modifierMesReglages = async (valeurs, motif) => {
-    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.parametresMine), { valeurs, motif });
+export const modifierMesReglages = async (valeurs, motif, surcharges) => {
+    const corps = { valeurs, motif };
+    if (surcharges !== undefined) corps.surcharges = surcharges;
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.parametresMine), corps);
     return response.data;
 };
 

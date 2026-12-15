@@ -12,15 +12,19 @@ import {
     provisionTenant,
     provisionTenantAdmin,
     bulkSetTenantFunctionalServices,
+    initialiserReglagesEtablissement,
 } from "../../../services/platformAdminApi.js";
 import { ProgressSteps } from "./ProgressSteps.jsx";
 import { Step1BasicInfo } from "./Step1BasicInfo.jsx";
+import { StepFonctionnement } from "./StepFonctionnement.jsx";
 import { Step2TechnicalConfig } from "./Step2TechnicalConfig.jsx";
 import { Step3ServicesConfig } from "./Step3ServicesConfig.jsx";
 import { ProvisioningResultsSummary } from "./ProvisioningResultsSummary.jsx";
 
 const STEPS = [
     { key: "basic-info", label: "Informations de base" },
+    // Document de l'Axe 1, section 5.3 : « Fonctionnement » juste après les informations de base.
+    { key: "fonctionnement", label: "Fonctionnement" },
     { key: "technical-config", label: "Configuration technique" },
     { key: "services", label: "Services" },
 ];
@@ -41,6 +45,7 @@ const INITIAL_FORM_DATA = {
     allowClinicalAgentExport: false,
     clinicalDataSharingPolicyAccepted: false,
     services: [],
+    fonctionnement: { modele: undefined, valeurs: {} },
 };
 
 function extractFieldErrors(error) {
@@ -52,7 +57,8 @@ function extractFieldErrors(error) {
 }
 
 /**
- * Assistant de création d'un tenant — conteneur en 3 étapes.
+ * Assistant de création d'un tenant — conteneur en 4 étapes (dont « Fonctionnement »,
+ * document de l'Axe 1, section 5.3).
  *
  * Conserve l'intégralité des données saisies dans son propre state (jamais
  * dans les sous-composants d'étape), afin qu'un retour en arrière ne fasse
@@ -213,6 +219,18 @@ export function CreateTenantWizard() {
             incompleteReason = incompleteReason || "La configuration des services fonctionnels n'a pas pu être enregistrée.";
         }
 
+        // Réglages métier : première version, préremplie par le modèle choisi (après les services,
+        // dont dépendent les vérifications de cohérence).
+        try {
+            const { modele, valeurs } = formData.fonctionnement;
+            await initialiserReglagesEtablissement(tenant.id, modele && modele !== "aucun" ? modele : null, valeurs);
+        } catch (error) {
+            console.error("Erreur lors de l'enregistrement des réglages de fonctionnement:", error);
+            incomplete = true;
+            incompleteReason = incompleteReason || `Les réglages de fonctionnement n'ont pas pu être enregistrés : ${
+                error?.response?.data?.detail || "erreur du serveur"}. Ils restent modifiables depuis la fiche de l'établissement.`;
+        }
+
         setResult({
             tenant,
             provisioningResults,
@@ -224,7 +242,7 @@ export function CreateTenantWizard() {
             emailDetail,
         });
         setSubmitting(false);
-        advanceToStep(3);
+        advanceToStep(4);
     };
 
     return (
@@ -284,21 +302,29 @@ export function CreateTenantWizard() {
                                     />
                                 )}
                                 {currentStep === 2 && (
-                                    <Step2TechnicalConfig
-                                        allowClinicalAgentExport={formData.allowClinicalAgentExport}
-                                        policyAccepted={formData.clinicalDataSharingPolicyAccepted}
-                                        onChange={(value) => updateFormData({ allowClinicalAgentExport: value })}
-                                        onPolicyAcceptedChange={(value) => updateFormData({ clinicalDataSharingPolicyAccepted: value })}
+                                    <StepFonctionnement
+                                        value={formData.fonctionnement}
+                                        onChange={(fonctionnement) => updateFormData({ fonctionnement })}
                                         onNext={() => advanceToStep(3)}
                                         onBack={() => goToStep(1)}
                                     />
                                 )}
                                 {currentStep === 3 && (
+                                    <Step2TechnicalConfig
+                                        allowClinicalAgentExport={formData.allowClinicalAgentExport}
+                                        policyAccepted={formData.clinicalDataSharingPolicyAccepted}
+                                        onChange={(value) => updateFormData({ allowClinicalAgentExport: value })}
+                                        onPolicyAcceptedChange={(value) => updateFormData({ clinicalDataSharingPolicyAccepted: value })}
+                                        onNext={() => advanceToStep(4)}
+                                        onBack={() => goToStep(2)}
+                                    />
+                                )}
+                                {currentStep === 4 && (
                                     <Step3ServicesConfig
                                         services={formData.services}
                                         onServicesChange={(services) => updateFormData({ services })}
                                         onSubmit={handleSubmit}
-                                        onBack={() => goToStep(2)}
+                                        onBack={() => goToStep(3)}
                                         submitting={submitting}
                                         submitError={submitError}
                                     />

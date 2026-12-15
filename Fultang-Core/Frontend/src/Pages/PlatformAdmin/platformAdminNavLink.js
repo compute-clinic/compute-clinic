@@ -1,4 +1,4 @@
-import { LayoutDashboard, Building2, PlusCircle, ScrollText } from "lucide-react";
+import { LayoutDashboard, Building2, PlusCircle, ScrollText, LayoutTemplate } from "lucide-react";
 import { AppRoutesPaths as appRoutes } from "../../Router/appRouterPaths.js";
 
 /**
@@ -19,6 +19,11 @@ export const platformAdminNavLink = [
         name: "Établissements",
         link: appRoutes.platformAdminEstablishmentsPage,
         icon: Building2,
+    },
+    {
+        name: "Modèles d'établissement",
+        link: appRoutes.platformAdminModelesPage,
+        icon: LayoutTemplate,
     },
     {
         name: "Logs",

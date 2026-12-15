@@ -29,6 +29,7 @@ export const AppRoutesPaths = {
     platformAdminCreateTenantPage: "/platform-admin/establishments/new",
     platformAdminTenantDetailPage: "/platform-admin/establishments/:tenantId",
     platformAdminLogsPage: "/platform-admin/logs",
+    platformAdminModelesPage: "/platform-admin/modeles-etablissement",
 
     doctorPage: "/doctor/waiting-room",
     laboratoryAssistantPage: "/laboratory-assistant/analyse",

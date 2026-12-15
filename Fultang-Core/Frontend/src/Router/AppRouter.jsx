@@ -16,6 +16,7 @@ export function AppRoute() {
     const PlatformAdminTenantDetailPage = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/Establishments/EstablishmentDetailPage.jsx")).EstablishmentDetailPage }));
     const PlatformAdminCreateTenantPage = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/CreateTenant/CreateTenantWizard.jsx")).CreateTenantWizard }));
     const PlatformAdminLogsPage = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/Logs/AdminLogsPage.jsx")).AdminLogsPage }));
+    const PlatformAdminModelesPage = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/Modeles/ModelesEtablissementPage.jsx")).ModelesEtablissementPage }));
     const ForgottenPage = React.lazy(async () => ({ default: (await import("../Pages/Authentication/ForgottenPassword.jsx")).ForgottenPassword }));
     const LandingPage = React.lazy(async () => ({ default: (await import("../Pages/LandingPage/LandingPage.jsx")).LandingPage }));
     const LandingPageV2 = React.lazy(async () => ({ default: (await import("../Pages/LandingPage/LandingPageV2.jsx")).LandingPageV2 }));
@@ -163,6 +164,7 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.platformAdminCreateTenantPage} element={<PlatformAdminCreateTenantPage />} />
                 <Route path={AppRoutesPaths.platformAdminTenantDetailPage} element={<PlatformAdminTenantDetailPage />} />
                 <Route path={AppRoutesPaths.platformAdminLogsPage} element={<PlatformAdminLogsPage />} />
+                <Route path={AppRoutesPaths.platformAdminModelesPage} element={<PlatformAdminModelesPage />} />
                 <Route path={AppRoutesPaths.platformAdminServiceDemandes} element={<PlatformAdminServiceDemandes />} />
                 <Route path={AppRoutesPaths.nursePage} element={<NurseWaitingRoomPage />} />
                 <Route path={AppRoutesPaths.nurseWaitingRoomPage} element={<NurseWaitingRoomPage />} />

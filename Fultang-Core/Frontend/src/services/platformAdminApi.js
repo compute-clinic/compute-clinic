@@ -242,3 +242,55 @@ export const getAdminLogs = async (params = {}) => {
     const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.adminLogs), { params });
     return response.data;
 };
+
+// ---------------------------------------------------------------- réglages métier (document de l'Axe 1)
+
+/** Catalogue des réglages, catégories et réglages demandés à la création (sans établissement). */
+export const getCatalogueReglages = async () => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.modelesEtablissementCatalogue));
+    return response.data;
+};
+
+/** Réglages d'un établissement : version en vigueur, catalogue, catégories. */
+export const getReglagesEtablissement = async (id) => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsParametres(id)));
+    return response.data;
+};
+
+/** Nouvelle version des réglages d'un établissement. */
+export const modifierReglagesEtablissement = async (id, valeurs, motif) => {
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.tenantsParametres(id)), { valeurs, motif });
+    return response.data;
+};
+
+export const getHistoriqueReglagesEtablissement = async (id) => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.tenantsParametresHistorique(id)));
+    return response.data;
+};
+
+/** Étape « Fonctionnement » de la création : première version préremplie par un modèle. */
+export const initialiserReglagesEtablissement = async (id, modele, valeurs) => {
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.tenantsParametresInitialiser(id)), { modele, valeurs });
+    return response.data;
+};
+
+const _liste = (data) => (Array.isArray(data) ? data : data?.results || []);
+
+export const getModelesEtablissement = async () => {
+    const response = await axiosInstance.get(urlPasserelle('tenants', ROUTES.tenants.modelesEtablissement));
+    return _liste(response.data);
+};
+
+export const modifierModeleEtablissement = async (id, donnees) => {
+    const response = await axiosInstance.patch(urlPasserelle('tenants', ROUTES.tenants.modelesEtablissementParId(id)), donnees);
+    return response.data;
+};
+
+export const dupliquerModeleEtablissement = async (id, nom) => {
+    const response = await axiosInstance.post(urlPasserelle('tenants', ROUTES.tenants.modelesEtablissementDupliquer(id)), { nom });
+    return response.data;
+};
+
+export const supprimerModeleEtablissement = async (id) => {
+    await axiosInstance.delete(urlPasserelle('tenants', ROUTES.tenants.modelesEtablissementParId(id)));
+};
