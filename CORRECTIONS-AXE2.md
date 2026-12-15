@@ -430,3 +430,22 @@ J'ai ajouté le ticket numéroté du jour : donné à l'ouverture de la visite (
   - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `medical_workflow/models/visit.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/tests/test_reglages_caisse.py`
   - `backend/tenant-service/tenants/parametres_catalogue.py`
   - `Frontend/src/GlobalComponents/DashBoard.jsx`, `Frontend/src/Pages/Receptionist/` : `receptionistNavLink.js`, `CreateVisitModal.jsx`, `VisitesEnCours.jsx`, `Frontend/src/Pages/Cashier/PatientsList.jsx`, `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
+
+## 24. Hospitalisation facturée jusqu'à la sortie
+
+J'ai corrigé la facturation du séjour : quand le médecin demandait la sortie, l'hospitalisation passait « en cours de sortie » et disparaissait de la caisse, si bien que la sortie financière était validée et le patient partait sans payer son séjour. Le séjour est maintenant facturé jusqu'à la sortie comprise, compté dans le reste dû de la visite, et la sortie financière est refusée tant qu'il n'est pas payé quand l'établissement exige le solde.
+
+- **Ajouté** : `backend/Medical-Monitoring/backend/medical_workflow/migrations/0027_hospitalisation_paiement.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `models/hospitalization.py`, `views.py`, `views_interne.py`, `serializers.py`, `tests/test_reglages_caisse.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
+
+## 25. Orientation vers un spécialiste suivie jusqu'à l'accueil
+
+J'ai corrigé l'orientation vers un spécialiste : le médecin l'enregistrait, mais aucun écran ne la lisait. L'accueil voit maintenant, dans « Visites en cours », les orientations à organiser, et ouvre la visite chez le spécialiste en un clic ; la visite est reliée à l'orientation, qui ne peut être ouverte qu'une fois. Le réglage de l'Axe 1 « orientation payante » agit : s'il est désactivé, la visite chez le spécialiste est couverte par le paiement de la visite d'origine.
+
+- **Ajouté** : `backend/Medical-Monitoring/backend/medical_workflow/migrations/0028_orientation_visite_creee.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/` : `core/api.py`, `core/interne/parametres.py`, `medical_workflow/models/consultation.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/tests/test_regles_parcours.py`
+  - `backend/tenant-service/tenants/parametres_catalogue.py`
+  - `Frontend/src/Pages/Receptionist/` : `VisitesEnCours.jsx`, `CreateVisitModal.jsx`, `Frontend/src/constants/apiRoutes.js`
