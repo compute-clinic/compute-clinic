@@ -327,3 +327,34 @@ J'ai corrigé le changement de poste au chargement des comptes : il garde l'iden
   - `backend/service-personnel/service_personnel/seed_data.py`, `backend/service-personnel/service_personnel/api/views.py`
   - `backend/fultang-compta-financiere/apps/comptabilite/audit_helper.py`
   - `Frontend/src/Utils/Provider.jsx`
+
+## 19. Réglages du document de l'Axe 1
+
+J'ai repris le catalogue complet du document de l'Axe 1 (« analyse des workflows », tableau 3) : 41 réglages en 7 domaines, avec les valeurs par défaut observées sur le terrain. Ceux qu'aucun service n'applique encore sont signalés à l'écran ; leur valeur est enregistrée et prendra effet quand le service concerné les lira.
+
+J'ai corrigé les droits sur les réglages selon la section 5.1 : l'administrateur de la plateforme règle l'établissement à sa création, l'administrateur de l'établissement en exploitation ; le directeur consulte les réglages et leur historique sans les modifier.
+
+J'ai ajouté le troisième niveau de réglage (section 5.1) : des valeurs propres à un service ou à un médecin, gardées dans chaque version.
+
+J'ai ajouté les quatre modèles d'établissement de la section 5.2 (hôpital public, hôpital privé, clinique, petit hôpital ou centre de santé), que l'administrateur de la plateforme peut dupliquer et adapter, et l'étape « Fonctionnement » de l'assistant de création (section 5.3).
+
+J'ai ajouté les vérifications de cohérence de la section 5.4 à l'enregistrement, le journal de chaque modification (section 5.5) et l'invalidation du cache des réglages au service médical (section 6).
+
+J'ai corrigé la validité d'une consultation payée (socle n° 6) : elle se règle en jours (0 : chaque visite est payée) et, à son retour, le patient dont la consultation est encore valable ne repasse pas par la caisse, dans la portée réglée (même médecin, même service ou tout l'établissement).
+
+J'ai gardé le fonctionnement en place de l'hôpital principal par une version explicite, pour que les nouveaux défauts ne le changent pas sans décision.
+
+- **Ajoutés** :
+  - `backend/tenant-service/tenants/migrations/0014_parametres_surcharges_et_modeles.py`, `0015_modeles_et_reglages_hopital_principal.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0022_visite_consultation_reprise.py`
+  - `Frontend/src/GlobalComponents/Reglages/` : `ChampReglage.jsx`, `ReglagesFormulaire.jsx`, `SurchargesEditeur.jsx`, `HistoriqueReglages.jsx`, `reglagesOutils.js`
+  - `Frontend/src/Pages/PlatformAdmin/CreateTenant/StepFonctionnement.jsx`
+  - `Frontend/src/Pages/PlatformAdmin/Establishments/ReglagesConfigSection.jsx`
+  - `Frontend/src/Pages/PlatformAdmin/Modeles/ModelesEtablissementPage.jsx`
+- **Modifiés** :
+  - `backend/tenant-service/tenants/` : `parametres_catalogue.py`, `parametres.py`, `models.py`, `views.py`, `serializers.py`, `urls.py`, `tests_parametres.py`
+  - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `core/views.py`, `core/urls.py`, `medical_workflow/models/visit.py`, `medical_workflow/views.py`, `medical_workflow/tests/test_reglages_etablissement.py`, `medical_workflow/tests/test_paiement_par_acte.py`
+  - `Frontend/src/Pages/AdminViews/AdminReglagesPage.jsx`
+  - `Frontend/src/Pages/PlatformAdmin/` : `CreateTenant/CreateTenantWizard.jsx`, `Establishments/configCategories.js`, `platformAdminNavLink.js`
+  - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
+  - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/platformAdminApi.js`, `Frontend/src/services/tenantConfigApi.js`
