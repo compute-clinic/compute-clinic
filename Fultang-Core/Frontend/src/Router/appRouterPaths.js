@@ -62,6 +62,7 @@ export const AppRoutesPaths = {
     receptionistMedicalStaffsPage: "/receptionist/medical-staffs",
     appointmentsPage: "/receptionist/appointments",
     hospitalizedPatientsPage: "/receptionist/hospitalized",
+    receptionistEncaissementPage: "/receptionist/encaissement",
     visitesEnCoursPage: "/receptionist/visites",
     adminPatientListPage: "/admin/patient-list",
     addDrug: "/admin/add-drug",

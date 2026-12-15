@@ -9,6 +9,21 @@ import { Loading } from "./Loading.jsx";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { TenantBrandHeader } from "./TenantBrandHeader.jsx";
 
+// Réglages de l'établissement lus une fois par session pour les menus (voir siReglage).
+let reglagesDuMenu = null;
+function useReglagesDuMenu(linkList) {
+    const besoin = linkList.some((item) => item.siReglage);
+    const [valeurs, setValeurs] = useState(reglagesDuMenu);
+    useEffect(() => {
+        if (!besoin || reglagesDuMenu) return;
+        import('../services/tenantConfigApi.js')
+            .then(({ getMesReglages }) => getMesReglages())
+            .then((r) => { reglagesDuMenu = r?.valeurs || {}; setValeurs(reglagesDuMenu); })
+            .catch(() => setValeurs({}));
+    }, [besoin]);
+    return valeurs;
+}
+
 export function DashBoard({ children, linkList, requiredRole, requiredFunctionalService }) {
     DashBoard.propTypes = {
         children: PropTypes.node.isRequired,
@@ -27,6 +42,11 @@ export function DashBoard({ children, linkList, requiredRole, requiredFunctional
 
     const { isAuthenticated, hasRole } = useAuthentication();
     const [expandedLinks, setExpandedLinks] = useState({});
+    // Une entrée de menu peut dépendre d'un réglage de l'établissement (« siReglage » :
+    // { cle, valeur }) ; elle n'apparaît que si le réglage a cette valeur.
+    const reglages = useReglagesDuMenu(linkList);
+    const liensVisibles = linkList.filter((item) => !item.siReglage
+        || (reglages && reglages[item.siReglage.cle] === item.siReglage.valeur));
     const [isNavigating, setIsNavigating] = useState(true);
     const { checking: checkingService, blocked: serviceBlocked } = useFunctionalServiceGate(requiredFunctionalService);
 
@@ -154,7 +174,7 @@ export function DashBoard({ children, linkList, requiredRole, requiredFunctional
             <div className="w-[19%] fixed h-screen bg-gradient-to-t from-primary-start to-primary-end flex flex-col overflow-y-auto scrollbar">
                 <TenantBrandHeader />
                 <nav className="flex flex-col space-y-1.5 mb-2 ">
-                    {linkList.map((item, index) => renderLink(item, index))}
+                    {liensVisibles.map((item, index) => renderLink(item, index))}
                 </nav>
             </div>
             <div className="flex-1 min-h-screen overflow-x-hidden ml-[19%] flex flex-col">

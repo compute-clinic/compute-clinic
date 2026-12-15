@@ -1,4 +1,4 @@
-import { Calendar, Users, BedDouble, ClipboardList } from "lucide-react";
+import { Calendar, Users, BedDouble, ClipboardList, Wallet } from "lucide-react";
 import { AppRoutesPaths as appRoutes } from "../../Router/appRouterPaths.js";
 import { FaQuestionCircle } from "react-icons/fa";
 
@@ -13,6 +13,13 @@ export const receptionistNavLink = [
         name: 'Visites en cours',
         icon: ClipboardList,
         link: appRoutes.visitesEnCoursPage,
+    },
+    {
+        // Réglage « accueil.encaissement » (document de l'Axe 1) : l'accueil encaisse lui-même.
+        name: 'Encaissement',
+        icon: Wallet,
+        link: appRoutes.receptionistEncaissementPage,
+        siReglage: { cle: 'accueil.encaissement', valeur: 'accueil' },
     },
     {
         name: 'Hospitalisations',

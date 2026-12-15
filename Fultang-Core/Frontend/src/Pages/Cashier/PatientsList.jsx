@@ -232,7 +232,14 @@ export default function PatientsList({ patientsList, onRefresh, chargement = fal
                                             <User className="w-5 h-5 text-blue-600" />
                                         </div>
                                         <div>
-                                            <p className="font-bold">{patient.prenom} {patient.nom}</p>
+                                            <p className="font-bold">
+                                                {patient.ticket_numero && (
+                                                    <span className="mr-2 inline-block rounded-md border border-gray-400 px-2 py-0.5 text-sm font-bold text-gray-800">
+                                                        Ticket {patient.ticket_numero}
+                                                    </span>
+                                                )}
+                                                {patient.prenom} {patient.nom}
+                                            </p>
                                             <p className="text-sm text-gray-500">{patient.matricule}</p>
                                             {renderDueBadge(patient)}
                                             {prestations.length > 0 && (

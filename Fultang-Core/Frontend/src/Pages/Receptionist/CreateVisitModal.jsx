@@ -105,7 +105,10 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                 const medecinNote = selectedDoctor
                     ? ` — orienté Dr. ${selectedDoctor.nom}`
                     : "";
-                const baseMsg = `Visite créée avec succès pour ${patient.nom}${medecinNote} !`;
+                const ticket = response.data?.ticket_numero
+                    ? `\n\nTicket n° ${response.data.ticket_numero} : remettez-le au patient, la caisse appelle dans l'ordre des tickets.`
+                    : "";
+                const baseMsg = `Visite créée avec succès pour ${patient.nom}${medecinNote} !${ticket}`;
                 setSuccessMessage(
                     formData.mode_urgence
                         ? `${baseMsg}\n\nUrgence : le patient est pris en charge tout de suite par l'infirmier ; la caisse régularisera les frais avant la clôture de la visite.`

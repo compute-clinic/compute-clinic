@@ -144,6 +144,11 @@ export const VisitesEnCours = () => {
                                             <div className="flex items-center gap-2 mb-1 flex-wrap">
                                                 <h3 className="font-black text-gray-900 text-lg">{nomPatient(v)}</h3>
                                                 <span className="text-xs text-gray-400 font-bold">{v.patient_info?.matricule}</span>
+                                                {v.ticket_numero && (
+                                                    <span className="px-3 py-1 rounded-full text-[11px] font-bold border border-gray-400 text-gray-800">
+                                                        Ticket {v.ticket_numero}
+                                                    </span>
+                                                )}
                                                 <span className={`px-3 py-1 rounded-full text-[11px] font-bold border ${etape.css}`}>{etape.label}</span>
                                                 {v.mode_urgence && (
                                                     <span className="px-3 py-1 rounded-full text-[11px] font-bold border bg-red-50 text-red-700 border-red-200 flex items-center gap-1">

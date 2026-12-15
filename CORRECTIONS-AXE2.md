@@ -412,3 +412,21 @@ J'ai corrigé le reste dû d'une visite (sortie) : il compte aussi le carnet et 
   - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `medical_workflow/models/visit.py`, `medical_workflow/models/hospitalization.py`, `medical_workflow/views.py`, `medical_workflow/views_interne.py`, `medical_workflow/serializers.py`, `patient/views.py`
   - `backend/tenant-service/tenants/` : `parametres.py`, `parametres_catalogue.py`
   - `Frontend/src/Pages/Cashier/PatientInvoiceModal.jsx`
+
+## 23. Réglages de l'Axe 1, lot 3 : accueil
+
+J'ai corrigé l'encaissement : la caisse ne contrôlait aucun rôle, n'importe quel agent connecté (médecin, infirmier…) pouvait créer une quittance ou ouvrir la caisse. Seuls le caissier, le comptable financier et l'administrateur encaissent ; l'accueil aussi quand l'établissement le fait encaisser (réglage « point d'encaissement »).
+
+J'ai ajouté la page « Encaissement » de l'accueil, visible seulement quand l'accueil encaisse : caisse du jour (ouverture, clôture) et encaissement des patients, avec la même fenêtre que la caisse. Une entrée de menu peut désormais dépendre d'un réglage de l'établissement.
+
+J'ai ajouté le ticket numéroté du jour : donné à l'ouverture de la visite (hors urgence), affiché à l'accueil et à la caisse, qui sert dans l'ordre des tickets.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0026_visite_ticket.py`
+  - `backend/fultang-compta-financiere/apps/caisse/tests_qui_encaisse.py`
+  - `Frontend/src/Pages/Receptionist/Encaissement.jsx`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/` : `config/permissions.py`, `apps/caisse/views/__init__.py`, `apps/integration/medical_client.py`
+  - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `medical_workflow/models/visit.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/tests/test_reglages_caisse.py`
+  - `backend/tenant-service/tenants/parametres_catalogue.py`
+  - `Frontend/src/GlobalComponents/DashBoard.jsx`, `Frontend/src/Pages/Receptionist/` : `receptionistNavLink.js`, `CreateVisitModal.jsx`, `VisitesEnCours.jsx`, `Frontend/src/Pages/Cashier/PatientsList.jsx`, `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
