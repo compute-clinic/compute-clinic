@@ -120,3 +120,56 @@ class ReglesDuParcoursTests(DansUnEtablissementMixin, APITestCase):
             }, format="json", **ENTETES)
         self.assertEqual(r.status_code, 400)
         self.assertIn(f"ne consulte pas le {jour}", r.data["date_heure"][0])
+
+
+class OrientationVersUnSpecialisteTests(DansUnEtablissementMixin, APITestCase):
+    """L'orientation prescrite par le médecin arrive à l'accueil, qui ouvre la visite chez le spécialiste."""
+
+    def setUp(self):
+        super().setUp()
+        from medical_workflow.models import Consultation, OrientationSpecialiste
+        self.patient = Patient.objects.create(nom="Oriente", sexe="F", date_naissance="1985-05-05",
+                                              statut_matrimonial="MARIEE", numero_securite_sociale="SSN-ORI-1")
+        self.source = Visite.objects.create(patient=self.patient, motif_visite="Douleur thoracique", statut="TERMINE",
+                                            paiement_valide=True, date_paiement=timezone.now(), quittance_id="QT-9",
+                                            reglages=dict(DEFAUTS, **{"consultation.validite": 0}))
+        c = Consultation.objects.create(visite=self.source, patient=self.patient, motif="Douleur thoracique")
+        self.orientation = OrientationSpecialiste.objects.create(consultation=c, specialite="Cardiologie",
+                                                                 motif="Avis cardiologique")
+
+    def ouvrir(self, conf, patient=None):
+        corps = {"patient": str((patient or self.patient).pk), "motif_visite": "Avis cardiologique",
+                 "orientation_id": str(self.orientation.id)}
+        with patch("core.interne.parametres.en_vigueur", return_value=conf), \
+                patch("medical_workflow.personnel_names.agent", return_value=None):
+            return self.client.post("/api/medical-monitoring/visites/", corps, format="json", **ENTETES)
+
+    def test_l_accueil_voit_les_orientations_a_organiser(self):
+        r = self.client.get("/api/medical-monitoring/orientations/?a_organiser=1", **ENTETES)
+        self.assertEqual(r.status_code, 200)
+        donnees = r.data.get("results", r.data) if isinstance(r.data, dict) else r.data
+        self.assertEqual([o["specialite"] for o in donnees], ["Cardiologie"])
+        self.assertEqual(donnees[0]["patient_info"]["nom"], "Oriente")
+
+    def test_la_visite_honore_l_orientation_une_seule_fois(self):
+        r = self.ouvrir(config(consultation__validite=0))
+        self.assertEqual(r.status_code, 201, r.content)
+        self.orientation.refresh_from_db()
+        self.assertEqual(str(self.orientation.visite_creee), r.data["id"])
+        self.assertFalse(Visite.objects.get(pk=r.data["id"]).paiement_valide)  # orientation payante (défaut)
+        Visite.objects.filter(pk=r.data["id"]).update(statut="TERMINE")
+        r = self.ouvrir(config(consultation__validite=0))
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("déjà sa visite", str(r.data))
+
+    def test_orientation_non_payante_couverte_par_la_visite_d_origine(self):
+        r = self.ouvrir(config(consultation__validite=0, consultation__orientation_payante=False))
+        self.assertEqual(r.status_code, 201, r.content)
+        v = Visite.objects.get(pk=r.data["id"])
+        self.assertTrue(v.paiement_valide)
+        self.assertEqual(v.consultation_reprise_de, self.source.pk)
+
+    def test_orientation_d_un_autre_patient_refusee(self):
+        autre = Patient.objects.create(nom="Autre", sexe="M", date_naissance="1980-01-01",
+                                       statut_matrimonial="MARIE", numero_securite_sociale="SSN-ORI-2")
+        self.assertEqual(self.ouvrir(config(), patient=autre).status_code, 400)

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { DashBoard } from '../../GlobalComponents/DashBoard';
 import { ReceptionistNavBar } from './ReceptionistNavBar';
 import { receptionistNavLink } from './receptionistNavLink';
-import { ClipboardList, Search, Clock, LogOut, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ClipboardList, Search, Clock, LogOut, AlertTriangle, RefreshCw, ArrowRightCircle } from 'lucide-react';
+import { CreateVisitModal } from './CreateVisitModal.jsx';
 import { Alert, Modal } from 'antd';
 import dayjs from 'dayjs';
 import axiosInstance from "../../Utils/axiosInstance.js";
@@ -49,7 +50,19 @@ export const VisitesEnCours = () => {
         }
     }, []);
 
-    useEffect(() => { charger(); }, [charger]);
+    // Orientations vers un spécialiste prescrites par les médecins, sans visite encore ouverte.
+    const [orientations, setOrientations] = useState([]);
+    const [orientationChoisie, setOrientationChoisie] = useState(null);
+    const chargerOrientations = useCallback(async () => {
+        try {
+            const r = await axiosInstance.get(ROUTES.medical.orientations, { params: { a_organiser: 1 } });
+            setOrientations(Array.isArray(r.data) ? r.data : (r.data.results || []));
+        } catch {
+            setOrientations([]);
+        }
+    }, []);
+
+    useEffect(() => { charger(); chargerOrientations(); }, [charger, chargerOrientations]);
 
     const nomPatient = (v) => {
         const p = v.patient_info || {};
@@ -109,6 +122,36 @@ export const VisitesEnCours = () => {
                             <RefreshCw className="w-4 h-4" /> Actualiser
                         </button>
                     </div>
+
+                    {orientations.length > 0 && (
+                        <div className="mb-8 bg-white rounded-[2rem] border border-amber-200 p-5">
+                            <h3 className="font-black text-gray-800 mb-3 flex items-center gap-2">
+                                <ArrowRightCircle className="w-5 h-5 text-amber-600" />
+                                Orientations vers un spécialiste à organiser ({orientations.length})
+                            </h3>
+                            <ul className="divide-y divide-gray-100">
+                                {orientations.map((o) => (
+                                    <li key={o.id} className="py-3 flex flex-col md:flex-row md:items-center gap-3">
+                                        <div className="flex-1">
+                                            <p className="font-bold text-gray-900">
+                                                {o.patient_info?.nom} {o.patient_info?.prenom}
+                                                <span className="ml-2 text-xs text-gray-400">{o.patient_info?.matricule}</span>
+                                            </p>
+                                            <p className="text-sm text-gray-600">
+                                                {o.specialite} — {o.motif}
+                                                {o.prescripteur ? ` · prescrit par ${o.prescripteur}` : ''}
+                                                {' · '}{dayjs(o.date_heure).format('DD/MM HH:mm')}
+                                            </p>
+                                        </div>
+                                        <button type="button" onClick={() => setOrientationChoisie(o)}
+                                            className="px-4 py-2 rounded-xl text-sm font-bold bg-gray-900 text-white hover:bg-gray-700">
+                                            Ouvrir la visite chez le spécialiste
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
 
                     <div className="relative mb-8">
                         <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
@@ -176,6 +219,14 @@ export const VisitesEnCours = () => {
                     )}
                 </div>
             </ReceptionistNavBar>
+            <CreateVisitModal
+                isOpen={Boolean(orientationChoisie)}
+                onClose={() => { setOrientationChoisie(null); charger(); chargerOrientations(); }}
+                patient={orientationChoisie ? { ...orientationChoisie.patient_info } : null}
+                orientation={orientationChoisie}
+                setSuccessMessage={(m) => Modal.success({ title: 'Visite ouverte', content: <span style={{ whiteSpace: 'pre-line' }}>{m}</span> })}
+                setCanOpenSuccessModal={() => {}}
+            />
         </DashBoard>
     );
 };

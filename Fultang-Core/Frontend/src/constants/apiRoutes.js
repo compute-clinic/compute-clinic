@@ -40,6 +40,7 @@ export const ROUTES = {
         dossiersPatientsParId: (dossierId) => `/dossiers-patients/${dossierId}/`,
         examParId: (id) => `/exam/${id}/`,
         examens: '/examens/',
+        orientations: '/orientations/',
         examensPrelevement: (examId) => `/examens/${examId}/prelevement/`,
         examensResultat: (examenId) => `/examens/${examenId}/resultat/`,
         examensSignalerCritique: (examId) => `/examens/${examId}/signaler-critique/`,

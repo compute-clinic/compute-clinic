@@ -113,7 +113,8 @@ CATALOGUE = {
                         "etablissement": "Tout l'établissement", "etablissements_lies": "Établissements liés"}),
     "consultation.orientation_payante": _r(
         2, "Orientation vers un spécialiste payante", BOOLEEN, True,
-        "L'orientation vers un spécialiste exige une nouvelle consultation.", "E1"),
+        "L'orientation vers un spécialiste exige une nouvelle consultation ; sinon la visite ouverte chez le "
+        "spécialiste est couverte par le paiement de la visite d'origine.", "E1", applique=True),
     "consultation.acces_direct_specialiste": _r(
         2, "Accès direct au spécialiste", BOOLEEN, True,
         "Le patient peut consulter un spécialiste sans passer par le généraliste.", "E1, E3, E9"),

@@ -13,6 +13,7 @@ from medical_workflow.views import (
     VisiteViewSet, ConsultationViewSet, 
     ExamenViewSet,
     HospitalisationViewSet,
+    OrientationSpecialisteViewSet,
     MedicamentPrescritViewSet,
     AnomaliePrescriptionViewSet, DelivranceMedicamentViewSet,
     ConciliationMedicamenteuseViewSet, PrelevementViewSet, ValeurCritiqueViewSet,
@@ -42,6 +43,7 @@ router.register(r'visites', VisiteViewSet, basename='visite')
 router.register(r'consultations', ConsultationViewSet, basename='consultation')
 router.register(r'examens', ExamenViewSet, basename='examen')
 router.register(r'hospitalisations', HospitalisationViewSet, basename='hospitalisation')
+router.register(r'orientations', OrientationSpecialisteViewSet, basename='orientation-specialiste')
 router.register(r'interventions-chirurgicales', InterventionChirurgicaleViewSet, basename='intervention-chirurgicale')
 router.register(r'prescriptions', MedicamentPrescritViewSet, basename='prescription')
 

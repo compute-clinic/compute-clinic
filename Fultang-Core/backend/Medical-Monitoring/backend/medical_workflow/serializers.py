@@ -177,8 +177,20 @@ class VisiteSerializer(serializers.ModelSerializer):
 class OrientationSpecialisteSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrientationSpecialiste
-        fields = ['id', 'consultation', 'specialite', 'motif', 'date_heure']
-        read_only_fields = ('id', 'date_heure')
+        fields = ['id', 'consultation', 'specialite', 'motif', 'date_heure', 'visite_creee', 'patient_info',
+                  'prescripteur']
+        read_only_fields = ('id', 'date_heure', 'visite_creee')
+
+    patient_info = serializers.SerializerMethodField()
+    prescripteur = serializers.SerializerMethodField()
+
+    def get_patient_info(self, obj):
+        p = obj.consultation.patient
+        return {'id': str(p.id), 'nom': p.nom, 'prenom': p.prenom or '', 'matricule': p.matricule}
+
+    def get_prescripteur(self, obj):
+        from .personnel_names import nom_personnel
+        return nom_personnel(obj.consultation.medecin_charge, self.context.get('request')) or ''
 
 
 

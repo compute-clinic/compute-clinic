@@ -8,13 +8,15 @@ import { getToken } from "../../Utils/authToken.js";
 import { formatApiError } from "../../Utils/formatApiError.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
-export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, setCanOpenSuccessModal }) {
+export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, setCanOpenSuccessModal, orientation = null }) {
     CreateVisitModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
         onClose: PropTypes.func.isRequired,
         patient: PropTypes.object,
         setSuccessMessage: PropTypes.func.isRequired,
         setCanOpenSuccessModal: PropTypes.func.isRequired,
+        // Orientation vers un spécialiste que cette visite organise (prescrite par un médecin).
+        orientation: PropTypes.object,
     };
 
     const [formData, setFormData] = useState({
@@ -32,6 +34,9 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
             setFormData({ motif: '', id_medecin: '', mode_urgence: false });
             setError("");
             return;
+        }
+        if (orientation) {
+            setFormData((f) => ({ ...f, motif: f.motif || `${orientation.specialite} — ${orientation.motif}` }));
         }
 
         const fetchDoctors = async () => {
@@ -65,7 +70,7 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
             }
         };
         fetchDoctors();
-    }, [isOpen]);
+    }, [isOpen, orientation]);
 
     const selectedDoctor = doctors.find(
         (d) => String(d.id_personnel || d.id) === String(formData.id_medecin)
@@ -93,6 +98,9 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
             };
             if (formData.id_medecin) {
                 payload.medecin_oriente_id = formData.id_medecin;
+            }
+            if (orientation) {
+                payload.orientation_id = orientation.id;
             }
             const serviceId = selectedDoctor?.service || selectedDoctor?.service_id;
             const serviceNom = selectedDoctor?.service_nom;
@@ -154,6 +162,14 @@ export function CreateVisitModal({ isOpen, onClose, patient, setSuccessMessage, 
                         className="rounded-xl"
                         message="Parcours : accueil → caisse → infirmier (paramètres) → médecin du service. Seule une urgence avérée est prise en charge avant le paiement."
                     />
+                    {orientation && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            className="rounded-xl"
+                            message={`Orientation vers « ${orientation.specialite} »${orientation.prescripteur ? ` prescrite par ${orientation.prescripteur}` : ''} : choisissez le spécialiste.`}
+                        />
+                    )}
                     {doctorsError && (
                         <Alert
                             message={doctorsError}

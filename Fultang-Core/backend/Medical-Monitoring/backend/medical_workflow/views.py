@@ -161,18 +161,52 @@ class VisiteViewSet(viewsets.ModelViewSet):
             except (TypeError, ValueError):
                 pass
         self._appliquer_regles_du_parcours(serializer, extra)
+        orientation = self._orientation_demandee(serializer)
         # Carnet vendu à l'inscription (réglage « patient.carnet ») : dû à la première visite.
         carnet = int(extra['reglages'].get('patient.carnet') or 0)
         patient = serializer.validated_data.get('patient')
         if carnet > 0 and patient is not None and not Visite.objects.filter(patient=patient).exists():
             extra['carnet_montant'] = carnet
         visite = serializer.save(**extra)
+        if orientation is not None:
+            self._honorer_orientation(visite, orientation)
         self._donner_ticket(visite)
         # Consultation payée encore valable (réglages « consultation.validite » et « .portee ») :
         # la visite ne repasse pas par la caisse.
         if visite.reprendre_consultation_valable() is not None:
             visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id',
                                        'consultation_reprise_de'])
+
+    def _orientation_demandee(self, serializer):
+        """Orientation vers un spécialiste que cette visite honore (« orientation_id »), vérifiée."""
+        from rest_framework.exceptions import ValidationError
+        from .models import OrientationSpecialiste
+        ident = self.request.data.get('orientation_id')
+        if not ident:
+            return None
+        orientation = OrientationSpecialiste.objects.select_related('consultation').filter(pk=ident).first()
+        patient = serializer.validated_data.get('patient')
+        if orientation is None or orientation.consultation.patient_id != getattr(patient, 'pk', None):
+            raise ValidationError({'detail': "Orientation introuvable pour ce patient.", 'code': 'ORIENTATION_INCONNUE'})
+        if orientation.visite_creee:
+            raise ValidationError({'detail': "Cette orientation a déjà sa visite chez le spécialiste.",
+                                   'code': 'ORIENTATION_DEJA_OUVERTE'})
+        return orientation
+
+    @staticmethod
+    def _honorer_orientation(visite, orientation):
+        """Relie la visite à l'orientation ; réglage « consultation.orientation_payante » : si
+        l'orientation n'exige pas une nouvelle consultation, le paiement de la visite d'origine la couvre."""
+        orientation.visite_creee = visite.pk
+        orientation.save(update_fields=['visite_creee'])
+        source = orientation.consultation.visite
+        if (visite.regle('consultation.orientation_payante') is False and source is not None
+                and source.paiement_valide and not visite.paiement_valide and not visite.mode_urgence):
+            visite.paiement_valide = True
+            visite.date_paiement = source.date_paiement
+            visite.quittance_id = source.quittance_id
+            visite.consultation_reprise_de = source.pk
+            visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id', 'consultation_reprise_de'])
 
     @staticmethod
     def _donner_ticket(visite):
@@ -1198,4 +1232,21 @@ class ValeurCritiqueViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('LABORATOIRE')]
 
 
+class OrientationSpecialisteViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Orientations vers un spécialiste prescrites par les médecins (lecture) : l'accueil
+    organise celles qui n'ont pas encore de visite (`?a_organiser=1`) et ouvre la visite
+    chez le spécialiste en passant `orientation_id` à la création de la visite.
+    """
+    from .serializers import OrientationSpecialisteSerializer as _S
+    serializer_class = _S
 
+    def get_queryset(self):
+        from .models import OrientationSpecialiste
+        qs = OrientationSpecialiste.objects.select_related('consultation', 'consultation__patient').order_by('-date_heure')
+        if self.request.query_params.get('a_organiser') in ('1', 'true'):
+            qs = qs.filter(visite_creee__isnull=True)
+        patient = self.request.query_params.get('patient')
+        if patient:
+            qs = qs.filter(consultation__patient_id=patient)
+        return qs

@@ -71,6 +71,8 @@ class OrientationSpecialiste(models.Model):
     specialite = models.CharField(max_length=255, verbose_name=_("Spécialité / service"))
     motif = models.TextField(verbose_name=_("Motif de l'orientation"))
     date_heure = models.DateTimeField(auto_now_add=True)
+    # Visite ouverte par l'accueil chez le spécialiste pour cette orientation (vide : à organiser).
+    visite_creee = models.UUIDField(null=True, blank=True, verbose_name=_("Visite ouverte pour cette orientation"))
 
     class Meta:
         verbose_name = _("Orientation spécialiste")

@@ -32,6 +32,7 @@ DEFAUTS = {
     "soins.actes_factures": True,
     "examens.paiement_differe": False,
     "accueil.ticket_file": False,
+    "consultation.orientation_payante": True,
 }
 
 # Règles du code avant l'arrivée des réglages (commit cb807a5). Une visite
@@ -50,6 +51,7 @@ REGLES_HISTORIQUES = {
     "soins.actes_factures": False,
     "examens.paiement_differe": False,
     "accueil.ticket_file": False,
+    "consultation.orientation_payante": True,
 }
 
 _CACHE = {}
