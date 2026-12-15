@@ -16,6 +16,7 @@ import { MOTIFS_QUITTANCE } from '../../constants/motifsCaisse.js';
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 import { confirmVisitePaiement } from '../../services/visiteApi.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
+import { getMesReglages } from '../../services/tenantConfigApi.js';
 
 const formatFcfa = (value) =>
     new Intl.NumberFormat('fr-FR').format(Number(value) || 0);
@@ -114,6 +115,16 @@ export default function PatientInvoiceModal({
             setCaisseLoading(false);
         }
     };
+
+    // Réglage « assurance.active » de l'établissement : sans assurance, ce mode de paiement
+    // n'est pas proposé (le serveur le refuse de toute façon). Réglages illisibles : proposé.
+    const [assuranceActive, setAssuranceActive] = useState(true);
+    useEffect(() => {
+        if (!isOpen) return;
+        getMesReglages()
+            .then((r) => setAssuranceActive(r?.valeurs?.['assurance.active'] !== false))
+            .catch(() => setAssuranceActive(true));
+    }, [isOpen]);
 
     useEffect(() => {
         if (isOpen && patient) {
@@ -551,7 +562,7 @@ export default function PatientInvoiceModal({
                                         <option value="cheque">Chèque</option>
                                         <option value="carte">Carte bancaire</option>
                                         <option value="virement">Virement</option>
-                                        <option value="assurance">Assurance</option>
+                                        {assuranceActive && <option value="assurance">Assurance</option>}
                                     </select>
                                 </div>
                             </div>

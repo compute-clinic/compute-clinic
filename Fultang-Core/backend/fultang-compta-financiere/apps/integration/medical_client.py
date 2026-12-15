@@ -81,12 +81,13 @@ def _tarif_hospitalisation() -> int:
 
 def _tarif_soin(nom: str, type_soin: str) -> int:
     """Prix d'un acte infirmier : prestation de l'établissement au nom du soin ou de son type,
-    sinon la prestation « SOIN ». Aucun prix n'est inventé : sans prestation, 0 (à définir)."""
+    sinon une prestation « SOIN » ou de type Soins. Aucun prix n'est inventé : sans prestation, 0 (à définir)."""
     cache = _load_tarif_cache()
     for cle in ((nom or '').upper(), (type_soin or '').upper()):
         if cle and cle in cache:
             return cache[cle]
-    return cache.get('SOIN', 0)
+    # « SOINS » : toute prestation de type Soins (clé posée par _load_tarif_cache).
+    return cache.get('SOIN', cache.get('SOINS', 0))
 
 
 def _jours_hospitalisation(hosp: dict) -> int:

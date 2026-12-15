@@ -386,3 +386,29 @@ J'ai ajouté la remise des résultats au patient au laboratoire, avec un bon imp
   - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_actes_payes.py`
   - `backend/tenant-service/tenants/parametres_catalogue.py`
   - `Frontend/src/Pages/Laboratory/LaboratoryHistory.jsx`, `Frontend/src/hooks/useLaboratoryData.js`, `Frontend/src/services/laboratoryApi.js`, `Frontend/src/constants/apiRoutes.js`
+
+## 22. Réglages de l'Axe 1, lot 2 : caisse
+
+J'ai fait agir cinq réglages de caisse du document de l'Axe 1 :
+
+J'ai corrigé l'assurance : un établissement qui ne la pratique pas refuse le paiement par assurance, et la caisse ne propose plus ce mode de paiement.
+
+J'ai ajouté le carnet (« dossier malade ») vendu à l'inscription : il est dû à la caisse à la première visite du patient.
+
+J'ai ajouté la facturation à l'unité des actes infirmiers (pansements…), au prix de la prestation du même nom ou de type Soins ; sans prix défini, l'acte est signalé « tarif à définir » au lieu d'un prix inventé. Un soin se rattache à la visite en cours du patient. L'hôpital principal garde ses soins non facturés.
+
+J'ai ajouté le paiement différé des examens : le laboratoire peut faire l'examen avant son paiement, qui reste dû.
+
+J'ai ajouté le prix de la journée d'hospitalisation selon la catégorie de la chambre ; sans grille, le forfait actuel reste appliqué.
+
+J'ai corrigé le reste dû d'une visite (sortie) : il compte aussi le carnet et les soins facturés.
+
+- **Ajoutés** :
+  - `backend/fultang-compta-financiere/apps/integration/reglages.py`, `apps/integration/tests_reglages_caisse.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0025_carnet_et_soins_factures.py`, `medical_workflow/tests/test_reglages_caisse.py`
+  - `backend/tenant-service/tenants/migrations/0016_hopital_principal_soins_non_factures.py`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/` : `apps/integration/medical_client.py`, `apps/integration/routes.py`, `apps/caisse/views/__init__.py`, `apps/caisse/serializers/__init__.py`, `config/views.py`, `config/urls.py`
+  - `backend/Medical-Monitoring/backend/` : `core/interne/parametres.py`, `medical_workflow/models/visit.py`, `medical_workflow/models/hospitalization.py`, `medical_workflow/views.py`, `medical_workflow/views_interne.py`, `medical_workflow/serializers.py`, `patient/views.py`
+  - `backend/tenant-service/tenants/` : `parametres.py`, `parametres_catalogue.py`
+  - `Frontend/src/Pages/Cashier/PatientInvoiceModal.jsx`
