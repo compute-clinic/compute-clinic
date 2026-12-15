@@ -51,7 +51,8 @@ class QuittanceSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'numero', 'date_creation', 'date_modification',
                             'montant_assurance', 'montant_patient', 'caissier_uuid']
 
-    GENRES_ACTES = ('visite', 'examen', 'medicament', 'hospitalisation')
+    # carnet : vendu à l'inscription ; soin : acte infirmier payé à l'unité (réglages de l'Axe 1)
+    GENRES_ACTES = ('visite', 'examen', 'medicament', 'hospitalisation', 'carnet', 'soin')
 
     def validate_prestations(self, valeur):
         import uuid

@@ -1,0 +1,92 @@
+"""Lot 2 des réglages de l'Axe 1, côté caisse : assurance, carnet, actes infirmiers, prix de la journée."""
+from unittest.mock import MagicMock, patch
+
+from rest_framework.exceptions import ValidationError
+
+from apps.caisse.serializers import QuittanceSerializer
+from apps.caisse.views import QuittanceViewSet
+from apps.integration import medical_client as mc
+
+from .tests_actes_payes import DansUnEtablissement
+
+VISITE = '7b1d2f4e-0000-0000-0000-0000000000a1'
+SOIN = '7b1d2f4e-0000-0000-0000-0000000000a2'
+
+
+class AssuranceTests(DansUnEtablissement):
+    def appliquer(self, valeurs):
+        requete = MagicMock()
+        requete.data = {'taux_couverture': '80'}
+        with patch('apps.integration.reglages.en_vigueur', return_value=valeurs):
+            return QuittanceViewSet()._apply_assurance_fields(requete, {'mode_paiement': 'assurance', 'montant': 10000})
+
+    def test_assurance_refusee_si_l_etablissement_ne_la_pratique_pas(self):
+        with self.assertRaises(ValidationError):
+            self.appliquer({'assurance.active': False})
+
+    def test_assurance_acceptee(self):
+        self.assertEqual(self.appliquer({'assurance.active': True})['montant_patient'], 2000)
+
+    def test_reglages_illisibles_comportement_en_place(self):
+        self.assertTrue(self.appliquer(None)['est_assure'])
+
+
+class ActesNouveauxSurLaQuittanceTests(DansUnEtablissement):
+    def test_carnet_et_soin_acceptes(self):
+        s = QuittanceSerializer(data=dict(montant='3000', motif='Carnet et pansement', type_recette='autre',
+                                          mode_paiement='especes', est_validee=True, patient_id='p1',
+                                          prestations=[f'carnet-{VISITE}', f'soin-{SOIN}']))
+        self.assertTrue(s.is_valid(), s.errors)
+
+
+@patch('apps.integration.medical_client._load_tarif_cache',
+       return_value={'CONSULTATION': 10000, 'HOSPITALISATION': 35000, 'PANSEMENT SIMPLE': 2500})
+class PrestationsDuLot2Tests(DansUnEtablissement):
+    def snapshot(self, visite, hospitalisations=(), salles=None):
+        return {'consultation_to_patient': {}, 'consultation_meta': {}, 'visite_dates': {}, 'examens': [],
+                'visites': [visite], 'hospitalisations': list(hospitalisations), 'medicaments': [],
+                'prescriptions': [], 'salles': salles or {}}
+
+    def visite(self, **kw):
+        v = {'id': VISITE, 'patient': 'p1', 'statut': 'EN_COURS', 'motif_visite': 'Plaie', 'reglages': {},
+             'date_heure': '2026-12-15T08:00:00Z'}
+        v.update(kw)
+        return v
+
+    def par_type(self, snapshot, genre):
+        return [p for p in mc._collect_patient_prestations('p1', snapshot) if p['type'] == genre]
+
+    def test_carnet(self, _t):
+        p = self.par_type(self.snapshot(self.visite(carnet_montant=1000)), 'carnet')
+        self.assertEqual((p[0]['id'], p[0]['montant']), (f'carnet-{VISITE}', 1000))
+        self.assertEqual(self.par_type(self.snapshot(self.visite()), 'carnet'), [])
+
+    def test_soins_factures_au_prix_de_la_prestation(self, _t):
+        soins = [{'id': SOIN, 'nom': 'Pansement simple', 'type_soin': 'PANSEMENT', 'paiement_valide': False},
+                 {'id': VISITE, 'nom': 'Injection', 'type_soin': 'INJECTION', 'paiement_valide': False}]
+        p = self.par_type(self.snapshot(self.visite(soins_factures=soins)), 'soin')
+        self.assertEqual(p[0]['montant'], 2500)
+        self.assertEqual(p[1]['montant'], 0)
+        self.assertIn('tarif à définir', p[1]['libelle'])
+
+    def hospitalisation(self, jours=3):
+        return {'id': '7b1d2f4e-0000-0000-0000-0000000000a3', 'patient': 'p1', 'statut': 'EN_COURS',
+                'visite': VISITE, 'room_id': '12', 'service': 'Chirurgie',
+                'date_validation_infirmier': '2026-12-10T08:00:00+00:00',
+                'date_validation_financiere': f'2026-12-{10 + jours:02d}T07:00:00+00:00'}
+
+    def test_prix_de_la_journee_selon_la_categorie(self, _t):
+        grille = [{'categorie': 'Chambre VIP', 'prix': 20000}]
+        snap = self.snapshot(self.visite(reglages={'hospitalisation.prix_journee': grille}), [self.hospitalisation()],
+                             salles={'12': {'id': 12, 'type_nom': 'Chambre VIP'}})
+        p = self.par_type(snap, 'hospitalisation')[0]
+        self.assertEqual(p['montant'], 60000)
+        self.assertIn('3 jour(s)', p['libelle'])
+
+    def test_sans_grille_ou_categorie_inconnue_le_forfait(self, _t):
+        snap = self.snapshot(self.visite(), [self.hospitalisation()], salles={'12': {'id': 12, 'type_nom': 'Salle commune'}})
+        self.assertEqual(self.par_type(snap, 'hospitalisation')[0]['montant'], 35000)
+        grille = [{'categorie': 'Chambre VIP', 'prix': 20000}]
+        snap = self.snapshot(self.visite(reglages={'hospitalisation.prix_journee': grille}), [self.hospitalisation()],
+                             salles={'12': {'id': 12, 'type_nom': 'Salle commune'}})
+        self.assertEqual(self.par_type(snap, 'hospitalisation')[0]['montant'], 35000)

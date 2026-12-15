@@ -75,10 +75,14 @@ class ActesPaiementConfirmeView(APIView):
             return Response({'detail': "X-Tenant-ID, quittance_id et la liste prestations sont requis."},
                             status=status.HTTP_400_BAD_REQUEST)
         set_tenant_context(tenant_id)
-        modeles = {'visite': Visite, 'examen': Examen, 'medicament': MedicamentPrescrit}
+        from .models import SoinAdministre
+        modeles = {'visite': Visite, 'examen': Examen, 'medicament': MedicamentPrescrit, 'soin': SoinAdministre}
         resultats = {}
         for ident in prestations:
             genre, _, pk = str(ident).partition('-')
+            if genre == 'carnet':
+                resultats[ident] = self._carnet_paye(pk)
+                continue
             modele = modeles.get(genre)
             if modele is None or not pk:
                 resultats[ident] = 'ignore'
@@ -104,3 +108,19 @@ class ActesPaiementConfirmeView(APIView):
             acte.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id'])
             resultats[ident] = 'paye'
         return Response({'quittance_id': quittance_id, 'actes': resultats})
+
+    @staticmethod
+    def _carnet_paye(visite_id):
+        """Carnet vendu à l'inscription (« carnet-<visite_id> ») : marqué payé sur la visite."""
+        try:
+            uuid.UUID(visite_id)
+        except ValueError:
+            return 'identifiant_invalide'
+        visite = Visite.objects.filter(pk=visite_id).first()
+        if visite is None or not visite.carnet_montant:
+            return 'introuvable'
+        if visite.carnet_paye:
+            return 'deja_paye'
+        visite.carnet_paye = True
+        visite.save(update_fields=['carnet_paye'])
+        return 'paye'

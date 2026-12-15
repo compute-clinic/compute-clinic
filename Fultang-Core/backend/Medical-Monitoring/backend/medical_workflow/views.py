@@ -55,6 +55,9 @@ def exiger_paiement_acte(acte, quoi):
     visite = _visite_de(acte)
     if acte.paiement_valide or (visite is not None and visite.urgence_passe_avant_paiement()):
         return None
+    # Réglage « examens.paiement_differe » : l'examen peut être fait et payé plus tard (reste dû).
+    if isinstance(acte, Examen) and visite is not None and visite.regle('examens.paiement_differe'):
+        return None
     if visite is not None and not visite.paiement_requis and not visite.mode_urgence:
         return None  # visite ouverte « sans caisse » : rien n'est facturé
     return Response(
@@ -81,6 +84,10 @@ def actes_impayes_visite(visite):
             restes.append(f"l'examen « {e.nom} »")
         for m in c.prescriptions.filter(paiement_valide=False, statut='DELIVREE'):
             restes.append(f"le médicament « {m.nom} »")
+    if visite.carnet_montant and not visite.carnet_paye:
+        restes.append('le carnet')
+    for s in visite.soins.filter(facture=True, paiement_valide=False):
+        restes.append(f"le soin « {s.nom} »")
     return restes
 
 
@@ -149,6 +156,11 @@ class VisiteViewSet(viewsets.ModelViewSet):
             except (TypeError, ValueError):
                 pass
         self._appliquer_regles_du_parcours(serializer, extra)
+        # Carnet vendu à l'inscription (réglage « patient.carnet ») : dû à la première visite.
+        carnet = int(extra['reglages'].get('patient.carnet') or 0)
+        patient = serializer.validated_data.get('patient')
+        if carnet > 0 and patient is not None and not Visite.objects.filter(patient=patient).exists():
+            extra['carnet_montant'] = carnet
         visite = serializer.save(**extra)
         # Consultation payée encore valable (réglages « consultation.validite » et « .portee ») :
         # la visite ne repasse pas par la caisse.

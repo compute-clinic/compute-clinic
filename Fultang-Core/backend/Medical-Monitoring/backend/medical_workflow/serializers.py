@@ -120,10 +120,16 @@ class VisiteSerializer(serializers.ModelSerializer):
     acces_soins_autorise = serializers.SerializerMethodField()
     etape_parcours = serializers.SerializerMethodField()
     patient_info = serializers.SerializerMethodField()
+    soins_factures = serializers.SerializerMethodField()
 
     def get_patient_info(self, obj):
         p = obj.patient
         return {'nom': p.nom, 'prenom': p.prenom or '', 'matricule': p.matricule}
+
+    def get_soins_factures(self, obj):
+        """Actes infirmiers payés à l'unité (réglage « soins.actes_factures ») : lus par la caisse."""
+        return [{'id': str(s.id), 'nom': s.nom, 'type_soin': s.type_soin, 'paiement_valide': s.paiement_valide}
+                for s in obj.soins.all() if s.facture]
 
     class Meta:
         model = Visite
@@ -131,7 +137,8 @@ class VisiteSerializer(serializers.ModelSerializer):
         # Les réglages sont copiés par le serveur à l'ouverture : jamais fixés par l'interface.
         read_only_fields = ('id', 'date_heure', 'paiement_valide', 'date_paiement',
                             'reglages', 'reglages_version', 'quittance_id', 'soins_termines',
-                            'reglages_surcharges', 'parametres_dispenses', 'consultation_reprise_de')
+                            'reglages_surcharges', 'parametres_dispenses', 'consultation_reprise_de',
+                            'carnet_montant', 'carnet_paye')
 
     def validate(self, attrs):
         """Un patient n'a qu'une seule visite ouverte à la fois (RG-PP-02, VIS-3).
@@ -340,7 +347,8 @@ class SoinAdministreSerializer(serializers.ModelSerializer):
     class Meta:
         model = SoinAdministre
         fields = '__all__'
-        read_only_fields = ('id', 'date_heure')
+        # Facturation et paiement : fixés par le serveur et la caisse, jamais par l'interface.
+        read_only_fields = ('id', 'date_heure', 'facture', 'paiement_valide', 'date_paiement', 'quittance_id')
 
 
 class MembreEquipeOperatoireSerializer(serializers.ModelSerializer):

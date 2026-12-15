@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from config.views import (
-    ProvisionDatabaseView, FunctionalServiceInvalidateView,
+    ProvisionDatabaseView, FunctionalServiceInvalidateView, ParametresInvalidateView,
     ArchiveTenantDataView, DeprovisionTenantDataView,
 )
 
@@ -40,6 +40,11 @@ urlpatterns = [
         'api/internal/functional-services/invalidate/',
         FunctionalServiceInvalidateView.as_view(),
         name='internal-functional-services-invalidate',
+    ),
+    path(
+        'api/internal/parametres/invalidate/',
+        ParametresInvalidateView.as_view(),
+        name='internal-parametres-invalidate',
     ),
     path('api/internal/archive-tenant-data/', ArchiveTenantDataView.as_view(), name='internal-archive-tenant-data'),
     path(

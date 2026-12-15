@@ -92,8 +92,8 @@ CATALOGUE = {
                         "frequence_cardiaque": "Fréquence cardiaque"}),
     "patient.carnet": _r(
         1, "Carnet vendu à l'inscription (FCFA)", ENTIER, 0,
-        "Prix du carnet ou « dossier malade » vendu à l'inscription ; 0 : pas de carnet.", "E2, E7",
-        minimum=0, unite="FCFA"),
+        "Prix du carnet ou « dossier malade » vendu à l'inscription ; 0 : pas de carnet. Il est dû à la "
+        "caisse à la première visite du patient.", "E2, E7", applique=True, minimum=0, unite="FCFA"),
     # ------------------------------------------------ 2. Paiement, validité et tarifs
     "consultation.validite": _r(
         2, "Validité d'une consultation payée (jours)", ENTIER, 14,
@@ -122,7 +122,8 @@ CATALOGUE = {
         libelles_choix={"avant_examen": "Avant l'examen", "apres_prescription": "Après la prescription"}),
     "examens.paiement_differe": _r(
         2, "Paiement différé des examens", BOOLEEN, False,
-        "Le patient peut revenir payer plus tard, faute d'argent, sans perdre la prescription.", "E2"),
+        "L'examen peut être fait avant d'être payé ; il reste dû à la caisse (et à la sortie si le solde "
+        "est exigé).", "E2", applique=True),
     "tarifs.grilles": _r(
         2, "Grilles de prix", TABLEAU, [],
         "Un prix par catégorie de payeur (patient, assuré, convention…) et par niveau de praticien "
@@ -141,7 +142,8 @@ CATALOGUE = {
         ]),
     "assurance.active": _r(
         2, "Prise en charge par une assurance", BOOLEEN, False,
-        "La caisse demande si le patient est assuré et applique la part de l'assurance.", "E3"),
+        "La caisse accepte le paiement par assurance et applique la part de l'assurance ; sinon ce mode de "
+        "paiement est refusé.", "E3", applique=True),
     "assurance.pieces": _r(
         2, "Pièces exigées de l'assuré", TEXTE, "",
         "Documents demandés au patient assuré (carte, prise en charge…).", "E3"),
@@ -214,7 +216,8 @@ CATALOGUE = {
         "rendu. 0 : aucune caution.", "E9", minimum=0, unite="FCFA"),
     "hospitalisation.prix_journee": _r(
         5, "Prix de la journée d'hospitalisation", TABLEAU, [],
-        "Prix par catégorie de chambre. Vide : le tarif journalier de chaque salle.", "E9",
+        "Prix par jour selon la catégorie de la chambre (type de salle) ; la caisse facture les jours "
+        "d'hospitalisation. Vide, ou catégorie absente : le forfait d'hospitalisation actuel.", "E9", applique=True,
         colonnes=[
             {"cle": "categorie", "libelle": "Catégorie de chambre", "type": "texte"},
             {"cle": "prix", "libelle": "Prix par jour (FCFA)", "type": "nombre", "minimum": 0},
@@ -243,7 +246,8 @@ CATALOGUE = {
         libelles_choix={"jamais": "Jamais", "urgences": "Aux urgences", "toujours": "Toujours"}),
     "soins.actes_factures": _r(
         5, "Actes infirmiers facturés à l'unité", BOOLEEN, True,
-        "Pansements et autres actes infirmiers payés à l'unité, séries programmées.", "E7"),
+        "Pansements et autres actes infirmiers payés à l'unité, au prix de la prestation du même nom (ou « SOIN »).",
+        "E7", applique=True),
     # ------------------------------------------------ 6. Chirurgie
     "chirurgie.liste_materiel": _r(
         6, "Liste du matériel avant l'opération", BOOLEEN, True,

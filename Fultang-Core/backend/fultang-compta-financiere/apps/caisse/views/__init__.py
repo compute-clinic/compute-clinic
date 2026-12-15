@@ -78,6 +78,15 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     def _apply_assurance_fields(self, request, validated_data):
         if validated_data.get('mode_paiement') != 'assurance':
             return {}
+        # Réglage « assurance.active » de l'établissement (document de l'Axe 1). Réglages
+        # illisibles : le comportement en place (assurance acceptée) est gardé.
+        from rest_framework.exceptions import ValidationError
+        from apps.integration.reglages import en_vigueur
+        valeurs = en_vigueur()
+        if valeurs is not None and valeurs.get('assurance.active') is False:
+            raise ValidationError({'mode_paiement': [
+                "Cet établissement ne pratique pas la prise en charge par une assurance : "
+                "choisissez un autre mode de paiement."]})
         taux = request.data.get('taux_couverture')
         montant = validated_data.get('montant')
         if not taux or not montant:

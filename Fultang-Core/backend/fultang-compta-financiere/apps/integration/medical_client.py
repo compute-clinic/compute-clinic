@@ -79,6 +79,70 @@ def _tarif_hospitalisation() -> int:
     return _load_tarif_cache().get('HOSPITALISATION', TARIFS_ACTES['HOSPITALISATION'])
 
 
+def _tarif_soin(nom: str, type_soin: str) -> int:
+    """Prix d'un acte infirmier : prestation de l'établissement au nom du soin ou de son type,
+    sinon la prestation « SOIN ». Aucun prix n'est inventé : sans prestation, 0 (à définir)."""
+    cache = _load_tarif_cache()
+    for cle in ((nom or '').upper(), (type_soin or '').upper()):
+        if cle and cle in cache:
+            return cache[cle]
+    return cache.get('SOIN', 0)
+
+
+def _jours_hospitalisation(hosp: dict) -> int:
+    """Jours facturés : de l'admission (validation du lit) à la sortie, ou à aujourd'hui."""
+    from datetime import datetime, timezone as tz
+    import math
+
+    def lire(valeur):
+        try:
+            return datetime.fromisoformat(str(valeur).replace('Z', '+00:00')) if valeur else None
+        except ValueError:
+            return None
+    debut = lire(hosp.get('date_validation_infirmier')) or lire(hosp.get('date_demande'))
+    fin = lire(hosp.get('date_validation_financiere')) or lire(hosp.get('date_validation_medicale')) or datetime.now(tz.utc)
+    if debut is None:
+        return 1
+    return max(1, math.ceil((fin - debut).total_seconds() / 86400))
+
+
+def _salles_infrastructure(token: str | None) -> dict[str, dict]:
+    """Salles de l'établissement (id -> {numero, nom, type_nom}), pour la catégorie de chambre."""
+    headers = {'Accept': 'application/json'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    tenant = _tenant_courant()
+    if tenant:
+        headers['X-Tenant-ID'] = tenant
+    url = routes.INFRASTRUCTURE_PASSERELLE.rstrip('/') + routes.ROUTES_INFRASTRUCTURE['salles'] + '?page_size=1000'
+    try:
+        with urlopen(Request(url, headers=headers), timeout=routes.DELAI) as resp:
+            salles = _as_list(json.loads(resp.read().decode('utf-8')))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        logger.warning('[MedicalClient] salles indisponibles: %s', exc)
+        return {}
+    return {str(s.get('id')): s for s in salles if s.get('id') is not None}
+
+
+def prix_hospitalisation(hosp: dict, visite: dict | None, salles: dict[str, dict]) -> tuple[int, str]:
+    """(montant, précision du libellé) d'une hospitalisation.
+
+    Réglage « hospitalisation.prix_journee » (copié dans la visite) : un prix par jour selon la
+    catégorie de la chambre. Grille vide, ou catégorie absente de la grille : le forfait actuel.
+    """
+    from .reglages import de_la_visite
+    grille = de_la_visite(visite, 'hospitalisation.prix_journee', []) or []
+    salle = salles.get(str(hosp.get('room_id') or ''))
+    if grille and salle:
+        categorie = _normaliser_nom(salle.get('type_nom') or '')
+        for ligne in grille:
+            if _normaliser_nom(ligne.get('categorie', '')) == categorie and categorie:
+                jours = _jours_hospitalisation(hosp)
+                prix = int(ligne.get('prix') or 0)
+                return prix * jours, f"{salle.get('type_nom')}, {jours} jour(s) × {prix:,} FCFA".replace(',', ' ')
+    return _tarif_hospitalisation(), ''
+
+
 def _parse_date_part(value) -> str | None:
     if not value:
         return None
@@ -420,6 +484,7 @@ def _fetch_medical_snapshot(token: str | None) -> dict | None:
         'hospitalisations': _as_list(hospitalisations_raw),
         'prescriptions': _as_list(prescriptions_raw),
         'medicaments': _catalogue_pharmacie(token),
+        'salles': _salles_infrastructure(token) if hospitalisations_raw else {},
         'consultation_to_patient': {
             str(c['id']): str(c['patient'])
             for c in consultations if c.get('id') and c.get('patient')
@@ -489,15 +554,19 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             continue
         visite_id = str(hosp.get('visite') or '')
         date_tri = visite_dates.get(visite_id, '')
+        visite_hosp = next((v for v in snapshot['visites'] if str(v.get('id')) == visite_id), None)
+        montant_hosp, precision = prix_hospitalisation(hosp, visite_hosp, snapshot.get('salles') or {})
         libelle = f"Hospitalisation — {hosp.get('service') or 'service'}"
-        if hosp.get('duree_prevue'):
+        if precision:
+            libelle += f" ({precision})"
+        elif hosp.get('duree_prevue'):
             libelle += f" ({hosp.get('duree_prevue')})"
         _append_prestation(bucket, pid, {
             'id': f"hospitalisation-{hosp.get('id', '')}",
             'type': 'hospitalisation',
             'libelle': libelle,
             'motif': hosp.get('motif', ''),
-            'montant': _tarif_hospitalisation(),
+            'montant': montant_hosp,
             'statut_medical': hosp.get('statut'),
             'service': hosp.get('service') or 'hospitalisation',
             'type_recette': 'hospitalisation',
@@ -580,6 +649,29 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'date_tri': date_tri,
             'date_heure': date_tri,
         })
+        visite_id = str(visite.get('id', ''))
+        # Carnet (« dossier malade ») vendu à l'inscription : réglage « patient.carnet ».
+        carnet = int(visite.get('carnet_montant') or 0)
+        if carnet > 0:
+            _append_prestation(bucket, pid, {
+                'id': f"carnet-{visite_id}", 'type': 'carnet', 'libelle': 'Carnet (dossier malade)',
+                'motif': 'Inscription', 'montant': carnet, 'paye_hors_quittance': bool(visite.get('carnet_paye')),
+                'statut_medical': visite.get('statut'), 'service': 'accueil', 'type_recette': 'autre',
+                'categorie': 'carnet', 'visite_id': visite_id, 'date_tri': date_tri, 'date_heure': date_tri,
+            })
+        # Actes infirmiers payés à l'unité : réglage « soins.actes_factures » (copié dans la visite).
+        for soin in visite.get('soins_factures') or []:
+            montant_soin = _tarif_soin(soin.get('nom'), soin.get('type_soin'))
+            libelle_soin = f"Soin — {soin.get('nom') or soin.get('type_soin') or 'acte infirmier'}"
+            if not montant_soin:
+                libelle_soin += " (tarif à définir dans les prestations)"
+            _append_prestation(bucket, pid, {
+                'id': f"soin-{soin.get('id', '')}", 'type': 'soin', 'libelle': libelle_soin,
+                'motif': soin.get('type_soin') or '', 'montant': montant_soin,
+                'paye_hors_quittance': bool(soin.get('paiement_valide')), 'statut_medical': visite.get('statut'),
+                'service': 'soins', 'type_recette': 'autre', 'categorie': 'soin', 'visite_id': visite_id,
+                'date_tri': date_tri, 'date_heure': date_tri,
+            })
 
     return sorted(prestations, key=lambda p: p.get('date_tri') or '')
 

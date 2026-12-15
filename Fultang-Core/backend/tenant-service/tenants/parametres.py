@@ -203,7 +203,7 @@ def invalider_caches(tenant_id):
 
 
 # Services qui lisent les réglages (et gardent un cache).
-LECTEURS_DES_REGLAGES = ("MEDICAL",)
+LECTEURS_DES_REGLAGES = ("MEDICAL", "COMPTA")
 
 
 def initialiser(tenant, modele=None, valeurs=None, auteur="", acteur=None):

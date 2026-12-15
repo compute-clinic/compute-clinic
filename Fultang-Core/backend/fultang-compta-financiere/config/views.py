@@ -174,3 +174,22 @@ class DeprovisionTenantDataView(APIView):
             )
 
         return Response({'dropped': dropped}, status=status.HTTP_200_OK)
+
+
+class ParametresInvalidateView(APIView):
+    """
+    POST /api/internal/parametres/invalidate/ {"tenant_id": "..."} : le service des
+    établissements pousse l'invalidation du cache des réglages juste après une modification
+    (document de l'Axe 1, section 6, point 5 ; même circuit que les services fonctionnels).
+    """
+    authentication_classes = []
+    permission_classes = [IsInternalService]
+
+    def post(self, request):
+        from apps.integration.reglages import vider_cache
+
+        tenant_id = request.data.get('tenant_id')
+        if not tenant_id:
+            return Response({'detail': "Le champ 'tenant_id' est requis."}, status=status.HTTP_400_BAD_REQUEST)
+        vider_cache(tenant_id)
+        return Response({}, status=status.HTTP_200_OK)

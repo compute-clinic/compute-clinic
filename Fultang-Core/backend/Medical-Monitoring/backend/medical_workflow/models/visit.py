@@ -96,6 +96,10 @@ class Visite(models.Model):
         blank=True,
         verbose_name=_("Quittance qui a payé la consultation"),
     )
+    # Carnet (« dossier malade ») vendu à l'inscription : réglage « patient.carnet », dû une
+    # fois, à la première visite du patient.
+    carnet_montant = models.PositiveIntegerField(default=0, help_text="Prix du carnet dû à cette visite (FCFA).")
+    carnet_paye = models.BooleanField(default=False)
     parametres_dispenses = models.BooleanField(
         default=False,
         help_text="Paramètres non requis pour cette visite (réglage parametres.regle) : elle va du paiement au médecin.",

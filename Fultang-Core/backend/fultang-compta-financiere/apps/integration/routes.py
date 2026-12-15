@@ -31,6 +31,12 @@ ROUTES_COMPTA_MATIERE = {
     'materiels': '/materiels-medicaux/',
 }
 
+# Gestion des infrastructures (salles et leur catégorie, pour le prix de la journée), par la passerelle
+INFRASTRUCTURE_PASSERELLE = os.getenv('INFRASTRUCTURE_GATEWAY_URL', 'http://api-gateway:8080/infrastructure')
+ROUTES_INFRASTRUCTURE = {
+    'salles': '/salles/',
+}
+
 DELAI = float(os.getenv('APPEL_INTERNE_DELAI_CAISSE', '8'))
 
 

@@ -28,6 +28,9 @@ DEFAUTS = {
     "planning.rdv_obligatoire": False,
     "resultats.remise_externe": "laboratoire_sur_recu",
     "resultats.remise_hospitalise": "medecin_seulement",
+    "patient.carnet": 0,
+    "soins.actes_factures": True,
+    "examens.paiement_differe": False,
 }
 
 # Règles du code avant l'arrivée des réglages (commit cb807a5). Une visite
@@ -42,6 +45,9 @@ REGLES_HISTORIQUES = {
     "parametres.regle": "toujours",
     "resultats.remise_externe": "laboratoire_sur_recu",
     "resultats.remise_hospitalise": "medecin_seulement",
+    "patient.carnet": 0,
+    "soins.actes_factures": False,
+    "examens.paiement_differe": False,
 }
 
 _CACHE = {}

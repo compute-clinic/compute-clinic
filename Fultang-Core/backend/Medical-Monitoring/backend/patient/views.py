@@ -188,10 +188,19 @@ class PatientViewSet(viewsets.ModelViewSet):
         patient = self.get_object()
         data = request.data.copy()
         data['patient'] = patient.id
-        
+        from medical_workflow.models import Visite
+        from medical_workflow.models.choices import StatutVisite
+        if not data.get('visite'):
+            # Un soin se rattache à la visite en cours du patient (facturation, reste dû).
+            ouverte = Visite.objects.filter(patient=patient, statut=StatutVisite.EN_COURS).order_by('-date_heure').first()
+            if ouverte is not None:
+                data['visite'] = ouverte.id
+
         serializer = SoinAdministreSerializer(data=data)
         if serializer.is_valid():
-            serializer.save()
+            visite = serializer.validated_data.get('visite')
+            # Réglage « soins.actes_factures », tel que copié dans la visite à son ouverture.
+            serializer.save(facture=bool(visite is not None and visite.regle('soins.actes_factures')))
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
