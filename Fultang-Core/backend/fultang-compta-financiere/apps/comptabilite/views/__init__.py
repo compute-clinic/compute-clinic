@@ -203,8 +203,11 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['statut', 'journal', 'exercice']
     search_fields = ['numero_ecriture', 'libelle', 'piece_justificative']
-    ordering_fields = ['date_ecriture', 'numero_ecriture']
-    ordering = ['-date_ecriture']
+    ordering_fields = ['date_ecriture', 'numero_ecriture', 'date_validation']
+    # Plus récente d'abord. À date égale, la dernière validée passe devant ; sans
+    # ce second critère, PostgreSQL rendait les écritures d'un même jour dans un
+    # ordre quelconque (retour de test : nouvelle écriture « pas en premier »).
+    ordering = ['-date_ecriture', '-date_validation', '-id']
 
     def get_queryset(self):
         qs = super().get_queryset()

@@ -346,3 +346,18 @@ J'ai corrigé le filtre par journal de l'écran « Journaux & Écritures », qui
   - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
 
 Tests : 39 nouveaux tests, dans un établissement de test (dont un test de charge de validations simultanées, sur PostgreSQL). Aucun nouvel échec : les 47 échecs restants de la compta financière existaient déjà dans la version des aînés.
+
+Après le premier passage des testeurs :
+
+J'ai corrigé la présentation de l'écran « Journaux & Écritures », qui ne ressemblait pas aux autres pages du comptable et dont le tableau débordait : cartes, boutons et format des montants du thème du comptable, défilement horizontal et largeurs de colonnes fixées, libellé tronqué avec infobulle, icônes à la place des émojis.
+
+J'ai corrigé la confusion entre deux numéros affichés côte à côte : la colonne « N° de pièce » porte le numéro de l'écriture dans son journal (`JB-2026-000002`), la colonne « Pièce » devient « Justificatif » (la quittance d'origine, `QT-…`) ; le numéro interne `EC-…` ne figure plus que dans le détail. La page « Comptabilisation » annonce le numéro de pièce de l'écriture générée.
+
+J'ai corrigé l'ordre du journal : à date égale, la dernière écriture validée passe en premier (serveur et écran).
+
+J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « Tous les journaux » (de même pour le filtre des comptes du grand livre).
+
+- **Modifiés** :
+  - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
+  - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
+  - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`

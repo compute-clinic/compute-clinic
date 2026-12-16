@@ -97,7 +97,7 @@ export const ComptabilisationPage = () => {
             setLoading(true);
             const res = await comptabiliserQuittance(quittance.id, compteId);
             message.success(
-                `Écriture N° ${res.numero_ecriture || 'OK'} générée pour la quittance ${quittance.numero} !`
+                `Écriture ${res.numero_piece || res.numero_ecriture || ''} générée pour la quittance ${quittance.numero}.`
             );
             // Retirer immédiatement la quittance de la liste locale sans attendre le rechargement
             setQuittances(prev => {
