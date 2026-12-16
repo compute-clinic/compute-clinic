@@ -32,3 +32,24 @@ export const allergiesEnConflit = (nomMedicament, allergies) => {
     if (!med || !Array.isArray(allergies)) return [];
     return allergies.filter((a) => motsDe(a.declencheur || a.nom).some((mot) => mot && med.includes(mot)));
 };
+
+/**
+ * Demande au médecin de confirmer une prescription malgré une allergie connue, dans une fenêtre
+ * de l'application (et non une fenêtre du navigateur). Renvoie une promesse : true = prescrire.
+ */
+export const confirmerMalgreAllergie = async (nomMedicament, conflits) => {
+    const { Modal } = await import('antd');
+    const allergenes = conflits.map((a) => a.declencheur || a.nom).join(', ');
+    const manifestation = conflits[0]?.manifestation ? ` (${conflits[0].manifestation})` : '';
+    return new Promise((resolve) => {
+        Modal.confirm({
+            title: 'Alerte allergie',
+            content: `Ce patient est allergique à ${allergenes}${manifestation}. Prescrire « ${nomMedicament} » quand même ?`,
+            okText: 'Prescrire quand même',
+            cancelText: 'Ne pas prescrire',
+            okButtonProps: { danger: true },
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+        });
+    });
+};

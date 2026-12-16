@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { allergiesEnConflit } from "../../Utils/allergies.js";
+import { allergiesEnConflit, confirmerMalgreAllergie } from "../../Utils/allergies.js";
 import { listeAntecedents } from "../../Utils/antecedents.js";
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
@@ -20,7 +20,15 @@ import { getExamPrestations } from "../../services/prestationsApi.js";
 import { getAllServices } from "../../services/servicesApi.js";
 import { getServiceId } from "../../constants/personnelPostes.js";
 
-import { ROUTES } from '../../constants/apiRoutes';
+import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
+
+const STATUTS_HOSPITALISATION = {
+    EN_ATTENTE_LIT: 'En attente du lit',
+    EN_COURS: 'Hospitalisé',
+    EN_SORTIE: 'En cours de sortie',
+    TERMINE: 'Terminée',
+    REFUSEE: "Pas d'hospitalisation",
+};
 export const ConsultationPage = () => {
     const [searchParams] = useSearchParams();
     const patientId = searchParams.get('patient');
@@ -60,9 +68,20 @@ export const ConsultationPage = () => {
 
     useEffect(() => {
         getExamPrestations().then(setExamPrestations).catch(() => setExamPrestations([]));
-        getAllServices().then((res) => {
+        // On n'hospitalise que dans un service qui a des lits (salles de l'infrastructure) ;
+        // salles illisibles : tous les services restent proposés.
+        Promise.all([
+            getAllServices(),
+            axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles)).then((r) => r.data).catch(() => null),
+        ]).then(([res, salles]) => {
             const list = res?.results || res?.data || res || [];
-            setServicesHosp(Array.isArray(list) ? list : []);
+            const tous = Array.isArray(list) ? list : [];
+            const listeSalles = Array.isArray(salles) ? salles : (salles?.results || null);
+            if (!listeSalles) { setServicesHosp(tous); return; }
+            const avecLits = new Set(listeSalles.filter((x) => (x.nb_lits ?? x.capacite ?? 0) > 0)
+                .map((x) => String(x.service_id ?? x.service)));
+            const filtres = tous.filter((s) => avecLits.has(String(getServiceId(s))));
+            setServicesHosp(filtres.length ? filtres : tous);
         }).catch(() => setServicesHosp([]));
     }, []);
 
@@ -236,13 +255,7 @@ export const ConsultationPage = () => {
         if(!newPrescription.medicament) return;
         // CON-3 : alerte d'allergie au moment de prescrire (sécurité du patient).
         const conflits = allergiesEnConflit(newPrescription.medicament, patientData?.allergies);
-        if (conflits.length > 0 && !window.confirm(
-            `ALERTE ALLERGIE : ce patient est allergique à ${conflits.map(a => a.declencheur).join(', ')}`
-            + `${conflits[0].manifestation ? ` (${conflits[0].manifestation})` : ''}.
-
-`
-            + `Prescrire « ${newPrescription.medicament} » quand même ?`
-        )) return;
+        if (conflits.length > 0 && !(await confirmerMalgreAllergie(newPrescription.medicament, conflits))) return;
         try {
             setIsSaving(true);
             
@@ -876,7 +889,7 @@ export const ConsultationPage = () => {
                                                 <div key={h.id} className="p-3 rounded-lg border bg-white text-sm">
                                                     <p className="font-semibold">
                                                         {h.service || 'Service'}{' '}
-                                                        — {h.statut === 'REFUSEE' ? "Pas d'hospitalisation" : h.statut}
+                                                        — {STATUTS_HOSPITALISATION[h.statut] || h.statut}
                                                     </p>
                                                     <p className="text-gray-500">{h.motif}</p>
                                                     {h.statut === 'REFUSEE' && (
