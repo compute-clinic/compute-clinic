@@ -573,3 +573,48 @@ Deux contrôles arrivent derrière un drapeau, éteints par défaut : `BESOIN_CA
   - `backend/ComptaMatiere/core/settings.py`
   - `Frontend/src/Pages/ComptaMatiere/` : `EmitNeed.jsx`, `AccountantNavLink.js`, `Frontend/src/Pages/Director/DirectorApprovals.jsx`
   - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`, `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`
+
+## 32. Socle comptable de la compta financière : moteur d'écritures, numérotation continue, contre-passation
+
+Feuille de route de la comptabilité financière, package 1 (points 1.1 à 1.5) ; écarts API-1 et ECR-1 ; tâche 3 de la feuille de route du sous-groupe.
+
+J'ai corrigé l'intangibilité des écritures (API-1) : une écriture validée et ses lignes ne peuvent plus être modifiées ni supprimées, ni par l'API (réponse 409 avec un message qui renvoie à la contre-passation) ni par le code (garde dans les modèles). Une écriture en brouillon reste modifiable.
+
+J'ai ajouté un moteur d'écritures unique, par lequel passent désormais les sept endroits qui fabriquaient des écritures (quittance, dépense menue, facture fournisseur, ordre de paiement, report à nouveau, saisie manuelle, données de démonstration). Il refuse une écriture déséquilibrée (ECR-1), une ligne sans compte ou à la fois au débit et au crédit, un montant négatif, un exercice clôturé et une date hors de l'exercice ; si une règle refuse, rien n'est enregistré.
+
+J'ai ajouté le paramétrage des comptes par établissement : le code demande un rôle (« caisse », « produits_prestations »…), jamais un numéro ; le compte retenu doit exister, être actif et appartenir à la classe attendue. Un état de conformité est lisible par l'API. Écart relevé et laissé pour décision : le plan de démonstration nomme 641 « Salaires », alors qu'en SYSCOHADA les salaires relèvent de la classe 66.
+
+J'ai ajouté la numérotation continue des pièces : à la validation, chaque écriture reçoit un numéro par journal et par exercice (`JC-2026-000001`), attribué sous verrou de ligne, sans trou ni doublon même en cas de validations simultanées ; la série repart à 1 à chaque exercice. Les écritures déjà validées sont numérotées par une migration, dans l'ordre chronologique. Un contrôle de continuité liste les numéros manquants (API et onglet de l'écran « Journaux & Écritures »).
+
+J'ai ajouté la contre-passation : depuis une écriture validée, l'écriture inverse est enregistrée au journal des opérations diverses, datée du même jour, liée à l'origine et validée ; le motif est obligatoire, une écriture ne se contre-passe qu'une fois, et une contre-passation ne se contre-passe pas. Une quittance dont l'écriture est annulée redevient « à comptabiliser ». L'action est tracée dans la piste d'audit.
+
+J'ai corrigé le filtre par journal de l'écran « Journaux & Écritures », qui vidait la liste.
+
+- **Ajoutés** :
+  - `backend/fultang-compta-financiere/apps/comptabilite/` : `moteur.py`, `parametrage.py`, `tests_socle_ecritures.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/models/` : `sequence_piece.py`, `parametre_compte.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/migrations/` : `0008_socle_ecritures_numerotation_contre_passation.py`, `0009_numeroter_ecritures_validees_existantes.py`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/comptabilite/models/` : `__init__.py`, `ecriture_comptable.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/` : `serializers/__init__.py`, `views/__init__.py`, `tresorerie_helper.py`, `management/commands/seed_demo.py`
+  - `backend/fultang-compta-financiere/apps/caisse/views/__init__.py`
+  - `backend/fultang-compta-financiere/apps/sorties/views/__init__.py`
+  - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/accountantApi.js`
+  - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
+
+Tests : 39 nouveaux tests, dans un établissement de test (dont un test de charge de validations simultanées, sur PostgreSQL). Aucun nouvel échec : les 47 échecs restants de la compta financière existaient déjà dans la version des aînés.
+
+Après le premier passage des testeurs :
+
+J'ai corrigé la présentation de l'écran « Journaux & Écritures », qui ne ressemblait pas aux autres pages du comptable et dont le tableau débordait : cartes, boutons et format des montants du thème du comptable, largeurs de colonnes fixées pour tenir sur un écran de portable (la colonne « Équilibre » ne figure plus que dans le détail : une écriture validée est toujours équilibrée), libellé tronqué avec infobulle, icônes à la place des émojis.
+
+J'ai corrigé la confusion entre deux numéros affichés côte à côte : la colonne « N° de pièce » porte le numéro de l'écriture dans son journal (`JB-2026-000002`), la colonne « Pièce » devient « Justificatif » (la quittance d'origine, `QT-…`) ; le numéro interne `EC-…` ne figure plus que dans le détail. La page « Comptabilisation » annonce le numéro de pièce de l'écriture générée.
+
+J'ai corrigé l'ordre du journal : à date égale, la dernière écriture validée passe en premier (serveur et écran).
+
+J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « Tous les journaux » (de même pour le filtre des comptes du grand livre).
+
+- **Modifiés** :
+  - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
+  - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
+  - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
