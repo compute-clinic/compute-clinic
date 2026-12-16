@@ -16,7 +16,8 @@ import {
     FaTimes
 } from "react-icons/fa";
 import PropTypes from "prop-types";
-import { ligneBesoinApi, besoinApi } from "../../services/comptabiliteMatiereApi";
+import { ligneBesoinApi, besoinApi, personnelApi } from "../../services/comptabiliteMatiereApi";
+import { findPersonnelById } from "../../Utils/personnelUtils";
 import {
     createDemandeAchat,
     getDemandesAchat,
@@ -65,13 +66,27 @@ export function DirectorApprovals() {
             setLoading(true);
             setError(null);
 
-            const besoinsData = await besoinApi.getAll();
+            // Le nom du demandeur vient du service du personnel (DIR-1, CM-R2) ;
+            // si ce service ne répond pas, l'identifiant reste affiché, sans nom inventé.
+            const [besoinsData, personnelData] = await Promise.all([
+                besoinApi.getAll(),
+                personnelApi.getAll().catch(() => []),
+            ]);
+            const personnels = Array.isArray(personnelData) ? personnelData : (personnelData?.results || []);
+            const nomDemandeur = (id) => {
+                const p = findPersonnelById(personnels, id);
+                const nom = p ? `${p.prenom || ""} ${p.nom || ""}`.trim() : "";
+                return nom || `Personnel #${id}`;
+            };
             const besoinsList = (Array.isArray(besoinsData) ? besoinsData : (besoinsData.results || [])).map(b => ({
                 id: b.idBesoin,
                 code: b.code_besoin || `BES-${b.idBesoin}`,
                 motif: b.motif,
                 demandeurId: b.idPersonnel_emetteur,
-                demandeur: `Personnel #${b.idPersonnel_emetteur}`,
+                demandeur: nomDemandeur(b.idPersonnel_emetteur),
+                // Montant calculé par le serveur à partir des prix du catalogue (DA-1)
+                montantEstime: Number(b.montant_estime) || 0,
+                montantComplet: Boolean(b.montant_estime_complet),
                 priorite: mapPriorite(b.priorite || "NORMAL"),
                 statut: mapStatut(b.statut),
                 rawStatut: b.statut, // Conserver le statut original
@@ -241,7 +256,10 @@ export function DirectorApprovals() {
         );
         const priorite = prioriteMax === 'HIGH' ? 'haute' : 'normale';
 
-        const montant = lignesList.reduce((s, l) => s + (Number(l.quantite_demandee) || 0) * 5000, 0) || 50000;
+        // Montant tiré des prix du catalogue, calculé par le serveur. Avant : quantité x 5 000 FCFA
+        // (ou 50 000 FCFA par défaut), une valeur inventée (DA-1).
+        const montant = besoin.montantEstime;
+        const mentionMontant = besoin.montantComplet ? '' : ' — Montant partiel : articles hors catalogue sans prix';
         // Détail lisible pour le comptable financier : matériel, quantité et priorité par ligne.
         const prioriteLabel = { LOW: 'Basse', NORMAL: 'Normale', HIGH: 'Haute' };
         const detail = lignesList
@@ -251,7 +269,7 @@ export function DirectorApprovals() {
             demandeur_id: besoin.demandeurId,
             montant_estime: montant,
             priorite,
-            description: `[${besoin.code}] ${besoin.motif} — Émetteur: ${besoin.demandeur || besoin.demandeurId}${detail ? ` — Articles: ${detail}` : ''}`,
+            description: `[${besoin.code}] ${besoin.motif} — Émetteur: ${besoin.demandeur || besoin.demandeurId}${detail ? ` — Articles: ${detail}` : ''}${mentionMontant}`,
             est_banque_de_sang: false,
         });
     }
@@ -721,6 +739,16 @@ export function DirectorApprovals() {
                             <div className="bg-gray-50 p-3 rounded-lg">
                                 <p className="text-sm text-gray-500">Motif</p>
                                 <p className="font-semibold text-gray-800">{selectedBesoin.motif}</p>
+                            </div>
+
+                            <div className="bg-gray-50 p-3 rounded-lg">
+                                <p className="text-sm text-gray-500">Montant estimé (prix du catalogue)</p>
+                                <p className="font-semibold text-gray-800">
+                                    {new Intl.NumberFormat('fr-FR').format(selectedBesoin.montantEstime)} FCFA
+                                    {!selectedBesoin.montantComplet && (
+                                        <span className="text-xs text-gray-500 font-normal"> — partiel : articles hors catalogue</span>
+                                    )}
+                                </p>
                             </div>
 
                             <div className="grid grid-cols-3 gap-4">

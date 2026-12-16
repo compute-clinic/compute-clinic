@@ -214,6 +214,8 @@ export const ROUTES = {
         archivesInventaireTerminer: (id) => `/archives-inventaire/${id}/terminer/`,
         besoins: '/besoins/',
         besoinsParId: (id) => `/besoins/${id}/`,
+        besoinsChangerStatut: (id) => `/besoins/${id}/changer-statut/`,
+        besoinsEvaluation: (id) => `/besoins/${id}/evaluation/`,
         lignesArchive: '/lignes-archive/',
         lignesArchiveParId: (id) => `/lignes-archive/${id}/`,
         lignesBesoin: '/lignes-besoin/',

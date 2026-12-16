@@ -144,6 +144,14 @@ class CatalogueEtEvaluationTest(APITestCase):
         self.assertEqual(r.data['montant_estime'], "25000.00")
         self.assertFalse(r.data['montant_estime_complet'])
 
+    def test_formulaire_envoie_id_materiel_vide_pour_un_article_libre(self):
+        """Le formulaire envoie id_materiel: null quand l'article n'a pas été choisi dans la liste."""
+        r = self.ajouter_ligne(id_materiel=None, materiel_nom="G1-TEST Tensiomètre", quantite_demandee=2)
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
+        ligne = LigneBesoin.objects.get()
+        self.assertIsNone(ligne.id_materiel)
+        self.assertEqual(ligne.materiel_nom, "G1-TEST Tensiomètre")
+
     @override_settings(BESOIN_CATALOGUE_OBLIGATOIRE=True)
     def test_catalogue_obligatoire_quand_le_drapeau_est_actif(self):
         r = self.ajouter_ligne(materiel_nom="G1-TEST Tensiomètre")

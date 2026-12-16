@@ -12,6 +12,22 @@ function getMaterielName(materiel) {
     return materiel?.nom_Materiel || materiel?.nom_materiel || materiel?.name || "";
 }
 
+function getMaterielId(materiel) {
+    return materiel?.idMateriel ?? materiel?.materiel_ptr ?? materiel?.materiel_ptr_id ?? null;
+}
+
+// Montant estimé d'une ligne : quantité x prix d'achat du catalogue (DA-1).
+// Une ligne hors catalogue n'a pas de prix : on n'en invente pas.
+function montantLigne(item) {
+    const q = parseInt(item.quantity);
+    if (!item.materialId || item.unitPrice == null || !q) return null;
+    return q * item.unitPrice;
+}
+
+function formatFcfa(n) {
+    return new Intl.NumberFormat("fr-FR").format(Math.round(n)) + " FCFA";
+}
+
 export function EmitNeed() {
     const { userData } = useAuthentication();
     const [loading, setLoading] = useState(false);
@@ -30,7 +46,7 @@ export function EmitNeed() {
     }, [userData]);
 
     const [needItems, setNeedItems] = useState([
-        { id: 1, material: "", quantity: "", priority: "NORMAL", description: "" }
+        { id: 1, material: "", materialId: null, unitPrice: null, quantity: "", priority: "NORMAL", description: "" }
     ]);
 
     const [needInfo, setNeedInfo] = useState({
@@ -69,6 +85,8 @@ export function EmitNeed() {
         const newItem = {
             id: Date.now(),
             material: "",
+            materialId: null,
+            unitPrice: null,
             quantity: "",
             priority: "NORMAL",
             description: ""
@@ -83,10 +101,26 @@ export function EmitNeed() {
     }
 
     function updateNeedItem(id, field, value) {
-        setNeedItems(prev => prev.map(item =>
-            item.id === id ? { ...item, [field]: value } : item
-        ));
+        setNeedItems(prev => prev.map(item => {
+            if (item.id !== id) return item;
+            // Retaper le nom à la main détache la ligne de l'article choisi dans le catalogue.
+            if (field === 'material') return { ...item, material: value, materialId: null, unitPrice: null };
+            return { ...item, [field]: value };
+        }));
     }
+
+    // Choix d'un article du catalogue : son identifiant et son prix sont envoyés au serveur (BES-4).
+    function selectCatalogueItem(id, materiel) {
+        setNeedItems(prev => prev.map(item => item.id === id ? {
+            ...item,
+            material: getMaterielName(materiel),
+            materialId: getMaterielId(materiel),
+            unitPrice: materiel.prix_achat_unitaire != null ? Number(materiel.prix_achat_unitaire) : null,
+        } : item));
+    }
+
+    const montantTotal = needItems.reduce((s, item) => s + (montantLigne(item) || 0), 0);
+    const lignesHorsCatalogue = needItems.filter(item => item.material && !item.materialId).length;
 
     // Garder personnel_id aligné avec l'utilisateur connecté
     useEffect(() => {
@@ -146,6 +180,7 @@ export function EmitNeed() {
             for (const item of needItems) {
                 await ligneBesoinApi.create({
                     id_besoin: newBesoin.idBesoin,
+                    id_materiel: item.materialId,
                     materiel_nom: item.material,
                     quantite_demandee: parseInt(item.quantity),
                     priorite: item.priority,
@@ -154,7 +189,7 @@ export function EmitNeed() {
             }
 
             // Réinitialiser le formulaire
-            setNeedItems([{ id: Date.now(), material: "", quantity: "", priority: "NORMAL", description: "" }]);
+            setNeedItems([{ id: Date.now(), material: "", materialId: null, unitPrice: null, quantity: "", priority: "NORMAL", description: "" }]);
             setNeedInfo({ motif: "", departement: "Comptabilité Matière", fournisseur_souhaite: "" });
 
             setSuccessMessage("Besoin envoyé avec succès ! Le directeur sera notifié.");
@@ -295,10 +330,24 @@ export function EmitNeed() {
                                     index={index}
                                     materiels={materiels}
                                     onUpdate={updateNeedItem}
+                                    onSelect={selectCatalogueItem}
                                     onRemove={removeNeedItem}
                                     canRemove={needItems.length > 1}
                                 />
                             ))}
+                        </div>
+
+                        {/* Montant estimé à partir des prix du catalogue (DA-1) */}
+                        <div className="mt-4 flex flex-col items-end text-sm">
+                            <p className="font-semibold text-gray-800">
+                                Montant estimé : {formatFcfa(montantTotal)}
+                            </p>
+                            {lignesHorsCatalogue > 0 && (
+                                <p className="text-xs text-gray-500">
+                                    {lignesHorsCatalogue} article(s) hors catalogue : non compté(s) dans le montant.
+                                    Choisissez l&apos;article dans la liste proposée pour l&apos;inclure.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -307,7 +356,7 @@ export function EmitNeed() {
                         <button
                             type="button"
                             onClick={() => {
-                                setNeedItems([{ id: Date.now(), material: "", quantity: "", priority: "NORMAL", description: "" }]);
+                                setNeedItems([{ id: Date.now(), material: "", materialId: null, unitPrice: null, quantity: "", priority: "NORMAL", description: "" }]);
                                 setNeedInfo({ motif: "", departement: "Comptabilité Matière", fournisseur_souhaite: "" });
                             }}
                             className="px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-all duration-300"
@@ -329,12 +378,13 @@ export function EmitNeed() {
     );
 }
 
-function NeedItemRow({ item, index, materiels, onUpdate, onRemove, canRemove }) {
+function NeedItemRow({ item, index, materiels, onUpdate, onSelect, onRemove, canRemove }) {
     NeedItemRow.propTypes = {
         item: PropTypes.object.isRequired,
         index: PropTypes.number.isRequired,
         materiels: PropTypes.array.isRequired,
         onUpdate: PropTypes.func.isRequired,
+        onSelect: PropTypes.func.isRequired,
         onRemove: PropTypes.func.isRequired,
         canRemove: PropTypes.bool.isRequired
     };
@@ -360,7 +410,7 @@ function NeedItemRow({ item, index, materiels, onUpdate, onRemove, canRemove }) 
     function selectSuggestion(materiel) {
         const name = getMaterielName(materiel);
         if (!name) return;
-        onUpdate(item.id, 'material', name);
+        onSelect(item.id, materiel);
         setSuggestions([]);
         setShowSuggestions(false);
     }
@@ -403,11 +453,21 @@ function NeedItemRow({ item, index, materiels, onUpdate, onRemove, canRemove }) 
                                         }}
                                     >
                                         <p className="font-medium">{name}</p>
-                                        <p className="text-xs text-gray-500">Stock: {m.quantite_stock ?? 0}</p>
+                                        <p className="text-xs text-gray-500">
+                                            Stock: {m.quantite_stock ?? 0}
+                                            {m.prix_achat_unitaire != null && ` · ${formatFcfa(Number(m.prix_achat_unitaire))}`}
+                                        </p>
                                     </div>
                                 );
                             })}
                         </div>
+                    )}
+                    {item.material && (
+                        <p className="text-xs text-gray-500 mt-1">
+                            {item.materialId
+                                ? `Article du catalogue${montantLigne(item) != null ? ` · ${formatFcfa(montantLigne(item))}` : ""}`
+                                : "Hors catalogue : choisissez l'article dans la liste proposée"}
+                        </p>
                     )}
                 </div>
 
