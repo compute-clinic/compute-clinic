@@ -303,6 +303,10 @@ class OperationDeCaisseVersGrandLivreTests(DansUnEtablissement, TestCase):
             montant=10000, motif='Consultation', type_recette='consultation', mode_paiement='especes',
             est_validee=True, exercice=self.exercice, journal=self.journaux['JC'],
         )
+        # Le comptable passe l'écriture : la règle « qui encaisse » (lot 3) exige un rôle de caisse.
+        from types import SimpleNamespace
+        comptable = SimpleNamespace(is_authenticated=True, roles=['ComptableFinancier'], id='u-comptable', pk='u-comptable')
+        self.client.force_authenticate(user=comptable)
         reponse = self.client.post(
             f'/api/quittances/{quittance.pk}/generer_ecriture/',
             {'compte_produit_id': self.comptes['706'].pk}, format='json',
