@@ -15,6 +15,8 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
 from apps.comptabilite_matiere.models import Besoin
+from apps.comptabilite_matiere.evaluation_besoin import evaluer_besoin
+from apps.comptabilite_matiere.workflow_besoin import TransitionRefusee, changer_statut as appliquer_transition
 from apps.comptabilite_matiere.serializers import (
     BesoinSerializer,
     BesoinCreateSerializer,
@@ -48,6 +50,9 @@ class BesoinViewSet(viewsets.ModelViewSet):
     ordering_fields = ['date_creation_besoin', 'date_traitement_directeur', 'statut']
     ordering = ['-date_creation_besoin']
     
+    def get_queryset(self):
+        return Besoin.objects.prefetch_related('lignes__id_materiel', 'historique')
+
     def get_serializer_class(self):
         """
         Retourner le sérialiseur approprié selon l'action.
@@ -170,7 +175,8 @@ class BesoinViewSet(viewsets.ModelViewSet):
         serializer = ModifierStatutSerializer(
             besoin,
             data=request.data,
-            partial=False
+            partial=False,
+            context={'request': request},
         )
         
         if serializer.is_valid():
@@ -221,3 +227,35 @@ class BesoinViewSet(viewsets.ModelViewSet):
             }
         
         return Response(statuts)
+
+    @action(detail=True, methods=['post'], url_path='changer-statut')
+    def changer_statut(self, request, pk=None):
+        """
+        Faire avancer un besoin dans son circuit (Sprint 2).
+
+        Endpoint: POST /api/besoins/{id}/changer-statut/
+        Corps : {"statut": "APPROUVE" | "REJETE" | "TRAITE" | "EN_COURS", "commentaire": "..."}
+        Un rejet doit donner son motif. Réponses : 200 avec le besoin ; 400 si le
+        passage est interdit (par exemple un besoin déjà traité).
+        """
+        besoin = self.get_object()
+        statut = request.data.get('statut')
+        commentaire = (request.data.get('commentaire') or '').strip()
+        if statut == Besoin.StatutChoices.REJETE and not commentaire:
+            return Response({'commentaire': ["Le motif du rejet est obligatoire."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            appliquer_transition(besoin, statut, utilisateur=request.user, commentaire=commentaire)
+        except TransitionRefusee as exc:
+            return Response({'statut': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        besoin = self.get_queryset().get(pk=besoin.pk)
+        return Response(BesoinSerializer(besoin).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
+    def evaluation(self, request, pk=None):
+        """
+        Évaluation du besoin à partir du stock réel (Sprint 2, EVA-2).
+
+        Endpoint: GET /api/besoins/{id}/evaluation/
+        """
+        return Response(evaluer_besoin(self.get_object()))

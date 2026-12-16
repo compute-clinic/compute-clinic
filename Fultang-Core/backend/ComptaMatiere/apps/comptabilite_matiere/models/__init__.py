@@ -3,6 +3,7 @@ Modèles pour l'application comptabilite_matiere.
 """
 from .besoin import Besoin
 from .ligne_besoin import LigneBesoin
+from .historique_besoin import HistoriqueStatutBesoin
 from .materiel import Materiel
 from .materiel_medical import MaterielMedical
 from .materiel_durable import MaterielDurable
@@ -29,4 +30,5 @@ __all__ = [
     'LigneArchiveInventaire',
     'Rapport',
     'PieceJointeRapport',
+    'HistoriqueStatutBesoin',
 ]

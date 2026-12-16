@@ -213,3 +213,9 @@ SPECTACULAR_SETTINGS = {
         'persistAuthorization': True,
     },
 }
+
+# Sprint 2 (besoins) : nouveaux contrôles derrière un drapeau, désactivés par défaut.
+# - BESOIN_CATALOGUE_OBLIGATOIRE : une ligne de besoin doit désigner un article du catalogue (BES-4).
+# - BESOIN_CONTROLE_ROLES : seul le directeur approuve ou rejette, seul le comptable matière clôture.
+BESOIN_CATALOGUE_OBLIGATOIRE = env.bool('BESOIN_CATALOGUE_OBLIGATOIRE', default=False)
+BESOIN_CONTROLE_ROLES = env.bool('BESOIN_CONTROLE_ROLES', default=False)

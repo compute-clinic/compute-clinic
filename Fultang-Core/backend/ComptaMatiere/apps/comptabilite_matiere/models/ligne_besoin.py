@@ -35,6 +35,26 @@ class LigneBesoin(models.Model):
         help_text="Référence au besoin parent"
     )
     
+    # Article du catalogue (BES-4, EVA-2) : facultatif pendant la transition, l'ancien
+    # formulaire n'envoie qu'un nom. Quand il est donné, nom et prix viennent du catalogue.
+    id_materiel = models.ForeignKey(
+        'Materiel',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lignes_besoin',
+        verbose_name="Article du catalogue",
+    )
+
+    prix_unitaire_estime = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="Prix unitaire estimé",
+        help_text="Prix d'achat du catalogue au moment de la demande",
+    )
+
     materiel_nom = models.CharField(
         max_length=150,
         verbose_name="Nom du matériel",

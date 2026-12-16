@@ -449,3 +449,24 @@ J'ai corrigé l'orientation vers un spécialiste : le médecin l'enregistrait, m
   - `backend/Medical-Monitoring/backend/` : `core/api.py`, `core/interne/parametres.py`, `medical_workflow/models/consultation.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/tests/test_regles_parcours.py`
   - `backend/tenant-service/tenants/parametres_catalogue.py`
   - `Frontend/src/Pages/Receptionist/` : `VisitesEnCours.jsx`, `CreateVisitModal.jsx`, `Frontend/src/constants/apiRoutes.js`
+
+## 27. Comptabilité matière, Sprint 2 (serveur) : circuit des besoins, catalogue, évaluation
+
+J'ai corrigé le changement d'état des besoins : un seul module (`workflow_besoin.py`) décide des passages autorisés (non traité → en cours → approuvé → traité ; rejet possible avant traitement ; traité et rejeté sont définitifs). Avant, chaque écran écrivait librement le statut, et un besoin déjà traité pouvait être rejeté : c'est la cause probable des rejets « aléatoires » vus chez le Directeur. Toutes les routes existantes (PATCH, PUT, `modifier_statut`) passent par ce module ; redemander l'état actuel ne change rien. La ligne du besoin est verrouillée pendant le changement.
+
+J'ai ajouté l'historique des changements d'état (qui, quand, d'où vers où, motif) et la route `POST /besoins/{id}/changer-statut/`, qui exige le motif d'un rejet (BES-3).
+
+J'ai ajouté un code unique à chaque besoin (`BES-<numéro>-<suffixe>`). Avant, l'écran fabriquait « BES-<numéro> » pour relier le besoin à sa demande d'achat : après un nouveau peuplement de la base, le même numéro pouvait désigner un autre besoin. Les besoins existants gardent « BES-<numéro> » pour ne pas casser les demandes d'achat déjà transmises.
+
+J'ai relié les lignes de besoin au catalogue (BES-4, DA-1) : quand une ligne désigne un article, son nom et son prix d'achat viennent du catalogue, et le besoin expose un montant estimé (les lignes hors catalogue ne comptent pas, aucun prix n'est inventé). Les articles d'un besoin ne se modifient plus une fois le besoin examiné.
+
+J'ai ajouté l'évaluation d'un besoin sur le stock réel (EVA-2), `GET /besoins/{id}/evaluation/` : stock, consommation des 90 derniers jours, jours avant rupture, quantité servie depuis le stock, quantité et montant à commander. Un article hors catalogue est signalé « à préciser » au lieu d'être rapproché d'un nom voisin.
+
+Deux contrôles arrivent derrière un drapeau, éteints par défaut : `BESOIN_CATALOGUE_OBLIGATOIRE` (une ligne doit désigner un article du catalogue) et `BESOIN_CONTROLE_ROLES` (seul le directeur approuve ou rejette, seul le comptable matière clôture).
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/` : `workflow_besoin.py`, `evaluation_besoin.py`, `models/historique_besoin.py`, `migrations/0016_besoin_workflow_catalogue.py`, `tests/test_besoins_sprint2.py`
+  - `backend/ComptaMatiere/core/tenant_routing/transactions.py`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/` : `models/__init__.py`, `models/besoin.py`, `models/ligne_besoin.py`, `serializers/besoin.py`, `serializers/ligne_besoin.py`, `views/besoin.py`
+  - `backend/ComptaMatiere/core/settings.py`
