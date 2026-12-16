@@ -263,3 +263,24 @@ class ParametresTests(APITestCase):
         self.assertEqual(r.data['creation'], ['accueil.encaissement', 'parcours.ordre', 'consultation.validite',
                                               'urgences.paiement', 'assurance.active'])
         self.assertEqual(len(r.data['catalogue']), len(CATALOGUE))
+
+
+class RattachementHopitalPrincipalTests(APITestCase):
+    """Base neuve : l'hôpital principal reçoit son fonctionnement en place en étant créé."""
+
+    def test_reglages_poses_a_la_creation_et_pas_en_double(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from .hopital_principal import HOPITAL_PRINCIPAL_ID
+        from .models import ConfigurationParametres, Tenant
+        Tenant.objects.filter(id=HOPITAL_PRINCIPAL_ID).delete()
+        call_command("rattacher_hopital_principal", stdout=StringIO())
+        confs = ConfigurationParametres.objects.filter(tenant_id=HOPITAL_PRINCIPAL_ID)
+        self.assertEqual(confs.count(), 1)
+        v = confs.get().valeurs
+        self.assertEqual(v["urgences.paiement"], "soins_d_abord")
+        self.assertEqual(v["consultation.validite"], 1)
+        self.assertIs(v["soins.actes_factures"], False)
+        self.assertEqual(set(v), set(CATALOGUE))
+        call_command("rattacher_hopital_principal", stdout=StringIO())
+        self.assertEqual(ConfigurationParametres.objects.filter(tenant_id=HOPITAL_PRINCIPAL_ID).count(), 1)

@@ -13,8 +13,11 @@ import re
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from tenants.hopital_principal import HOPITAL_PRINCIPAL_ID, HOPITAL_PRINCIPAL_IDENTIFIANT, HOPITAL_PRINCIPAL_NOM
-from tenants.models import PlatformService, Tenant, TenantDatabase, TenantDatabaseStatus, TenantStatus
+from tenants.hopital_principal import (HOPITAL_PRINCIPAL_ID, HOPITAL_PRINCIPAL_IDENTIFIANT, HOPITAL_PRINCIPAL_NOM,
+                                       REGLAGES_HOPITAL_PRINCIPAL)
+from tenants.models import (ConfigurationParametres, PlatformService, Tenant, TenantDatabase, TenantDatabaseStatus,
+                            TenantStatus)
+from tenants.parametres import _completer
 
 FORME = re.compile(r"^(?P<service>[A-Z][A-Z0-9_]*)=(?P<hote>[^:/]+):(?P<port>\d+)/(?P<base>[A-Za-z0-9_]+)$")
 
@@ -47,6 +50,13 @@ class Command(BaseCommand):
             self.stdout.write(f"Établissement créé : {tenant.name} ({tenant.id})")
         else:
             self.stdout.write(f"Établissement déjà présent : {tenant.name} ({tenant.id})")
+
+        # Base neuve : les migrations 0015 et 0016 sont passées avant que l'hôpital existe.
+        if not ConfigurationParametres.objects.filter(tenant=tenant).exists():
+            ConfigurationParametres.objects.create(
+                tenant=tenant, version=1, valeurs=_completer(REGLAGES_HOPITAL_PRINCIPAL), surcharges={},
+                cree_par="rattachement", motif="Fonctionnement en place de l'hôpital principal")
+            self.stdout.write("Réglages de l'hôpital principal posés (fonctionnement en place)")
 
         for b in bases:
             service = PlatformService.objects.filter(code=b["service"]).first()

@@ -449,3 +449,29 @@ J'ai corrigé l'orientation vers un spécialiste : le médecin l'enregistrait, m
   - `backend/Medical-Monitoring/backend/` : `core/api.py`, `core/interne/parametres.py`, `medical_workflow/models/consultation.py`, `medical_workflow/views.py`, `medical_workflow/serializers.py`, `medical_workflow/tests/test_regles_parcours.py`
   - `backend/tenant-service/tenants/parametres_catalogue.py`
   - `Frontend/src/Pages/Receptionist/` : `VisitesEnCours.jsx`, `CreateVisitModal.jsx`, `Frontend/src/constants/apiRoutes.js`
+
+## 26. Lancement en une commande, sous Windows et sous Ubuntu
+
+J'ai ajouté le lancement en une commande : `demarrer.sh` sous Ubuntu, `demarrer.bat` sous Windows. Le script vérifie Docker et la mémoire, crée la configuration manquante, construit et lance les conteneurs, charge les données de démonstration au premier lancement, les rattache à l'hôpital principal, puis teste l'interface, la passerelle et six comptes. La notice est dans `DEMARRAGE.md`.
+
+J'ai corrigé les réglages de l'hôpital principal sur une machine neuve : l'hôpital n'existait pas encore quand les migrations posaient son fonctionnement en place, et il prenait donc les valeurs par défaut du catalogue (paiement avant les soins aux urgences, actes infirmiers facturés…). La commande de rattachement pose maintenant ces réglages en créant l'hôpital.
+
+J'ai repris les corrections de lancement qui manquaient sur cette branche : fins de ligne Linux imposées aux scripts (sans elles, un clone Windows ne démarre pas), attente d'une vraie connexion à la base par le personnel, une minute de démarrage accordée aux bases, contrôle de santé du personnel sur son port, et modèle `.env.email.example` pour le service des établissements.
+
+- **Ajoutés** : `demarrer.sh`, `demarrer.bat`, `DEMARRAGE.md`, `.gitattributes`, `backend/tenant-service/.env.email.example`
+- **Modifiés** :
+  - `backend/tenant-service/tenants/` : `hopital_principal.py`, `management/commands/rattacher_hopital_principal.py`, `tests_parametres.py`
+  - `backend/service-personnel/entrypoint.sh`
+  - `backend/docker-compose.yml` et les `docker-compose.yml` de `Medical-Monitoring`, `Gestion-Infrastructures`, `fultang-compta-financiere`, `ComptaMatiere`, `tenant-service`
+
+## 27. Écran du médecin : allergie, hospitalisation
+
+J'ai corrigé l'alerte allergie à la prescription : c'était une fenêtre du navigateur, que l'on valide d'un geste sans la lire ; c'est maintenant une fenêtre de l'application qui nomme l'allergie et sa manifestation, avec « Ne pas prescrire » et un bouton rouge « Prescrire quand même ».
+
+J'ai corrigé l'affichage du statut de l'hospitalisation : le médecin voyait le code brut « EN_ATTENTE_LIT » ; il voit maintenant « En attente du lit », « Hospitalisé », « En cours de sortie »…
+
+J'ai corrigé la liste des services proposés pour une hospitalisation : elle contenait des services sans aucun lit (caisse, laboratoire…), où le patient restait bloqué faute de salle ; seuls les services qui ont des lits sont maintenant proposés.
+
+- **Modifiés** :
+  - `Frontend/src/Utils/allergies.js`
+  - `Frontend/src/Pages/Doctor/ConsultationPage.jsx`, `Frontend/src/Pages/Specialist/SpecialistConsultationPage.jsx`
