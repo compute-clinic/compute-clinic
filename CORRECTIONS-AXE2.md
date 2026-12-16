@@ -349,7 +349,7 @@ Tests : 39 nouveaux tests, dans un établissement de test (dont un test de charg
 
 Après le premier passage des testeurs :
 
-J'ai corrigé la présentation de l'écran « Journaux & Écritures », qui ne ressemblait pas aux autres pages du comptable et dont le tableau débordait : cartes, boutons et format des montants du thème du comptable, défilement horizontal et largeurs de colonnes fixées, libellé tronqué avec infobulle, icônes à la place des émojis.
+J'ai corrigé la présentation de l'écran « Journaux & Écritures », qui ne ressemblait pas aux autres pages du comptable et dont le tableau débordait : cartes, boutons et format des montants du thème du comptable, largeurs de colonnes fixées pour tenir sur un écran de portable (la colonne « Équilibre » ne figure plus que dans le détail : une écriture validée est toujours équilibrée), libellé tronqué avec infobulle, icônes à la place des émojis.
 
 J'ai corrigé la confusion entre deux numéros affichés côte à côte : la colonne « N° de pièce » porte le numéro de l'écriture dans son journal (`JB-2026-000002`), la colonne « Pièce » devient « Justificatif » (la quittance d'origine, `QT-…`) ; le numéro interne `EC-…` ne figure plus que dans le détail. La page « Comptabilisation » annonce le numéro de pièce de l'écriture générée.
 

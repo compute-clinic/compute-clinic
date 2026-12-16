@@ -473,8 +473,7 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             ),
             dataIndex: 'numero_piece',
             key: 'numero_piece',
-            width: 165,
-            fixed: 'left',
+            width: 150,
             render: (numero, record) => numero ? (
                 <span style={{ fontWeight: 600, color: ACCOUNTANT_COLORS.brandNavy, whiteSpace: 'nowrap' }}>
                     {numero}
@@ -487,14 +486,14 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             title: 'Date',
             dataIndex: 'date_ecriture',
             key: 'date_ecriture',
-            width: 105,
+            width: 100,
             render: (date) => formatDate(date)
         },
         {
             title: 'Journal',
             dataIndex: 'journal_code',
             key: 'journal',
-            width: 85,
+            width: 80,
             align: 'center',
             render: (code, record) => {
                 const value = code || record.journal_detail?.code || record.journal;
@@ -533,7 +532,7 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             ),
             dataIndex: 'piece_justificative',
             key: 'piece_justificative',
-            width: 165,
+            width: 140,
             render: (piece) => piece
                 ? <span style={{ color: ACCOUNTANT_COLORS.slate500, whiteSpace: 'nowrap' }}>{piece}</span>
                 : <span className="text-gray-300">—</span>
@@ -542,7 +541,7 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             title: 'Débit',
             dataIndex: 'total_debit',
             key: 'total_debit',
-            width: 135,
+            width: 125,
             align: 'right',
             render: (amount) => (
                 <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatFcfa(parseFloat(amount || 0))}</span>
@@ -552,28 +551,16 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
             title: 'Crédit',
             dataIndex: 'total_credit',
             key: 'total_credit',
-            width: 135,
+            width: 125,
             align: 'right',
             render: (amount) => (
                 <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatFcfa(parseFloat(amount || 0))}</span>
             ),
         },
         {
-            title: 'Équilibre',
-            key: 'equilibre',
-            width: 110,
-            align: 'center',
-            render: (_, record) => {
-                const eq = record.is_equilibree ??
-                    (Math.abs(parseFloat(record.total_debit||0) - parseFloat(record.total_credit||0)) < 0.01);
-                return eq ? <Tag color="green">Équilibrée</Tag> : <Tag color="red">Déséquilibrée</Tag>;
-            },
-        },
-        {
             title: 'Actions',
             key: 'actions',
-            width: 100,
-            fixed: 'right',
+            width: 90,
             align: 'center',
             render: (_, record) => (
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
@@ -696,7 +683,8 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                             rowKey="id"
                                             loading={isLoading}
                                             size="middle"
-                                            scroll={{ x: 1150 }}
+                                            tableLayout="fixed"
+                                            scroll={{ x: 900 }}
                                             pagination={{
                                                 pageSize: 10,
                                                 showTotal: (total, range) => `${range[0]}-${range[1]} sur ${total} écritures`
@@ -707,7 +695,7 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                                         <Table.Summary.Cell index={0} colSpan={5}>Totaux</Table.Summary.Cell>
                                                         <Table.Summary.Cell index={5} align="right">{formatFcfa(totalDebit)}</Table.Summary.Cell>
                                                         <Table.Summary.Cell index={6} align="right">{formatFcfa(totalCredit)}</Table.Summary.Cell>
-                                                        <Table.Summary.Cell index={7} colSpan={2}></Table.Summary.Cell>
+                                                        <Table.Summary.Cell index={7}></Table.Summary.Cell>
                                                     </Table.Summary.Row>
                                                 </Table.Summary>
                                             )}
@@ -1035,7 +1023,7 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                     <strong>{formatCurrency(parseFloat(contrePassationCible.total_debit || 0))}</strong>
                                 </div>
                             </div>
-                            <div>
+                            <div style={{ marginBottom: 20 }}>
                                 <label className="block font-medium text-gray-700 mb-1">
                                     Motif de la contre-passation <span className="text-red-600">*</span>
                                 </label>
