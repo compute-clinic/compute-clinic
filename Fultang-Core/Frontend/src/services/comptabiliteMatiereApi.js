@@ -210,6 +210,11 @@ export const sortieApi = {
         const response = await apiClient.post(ROUTES.comptaMatiere.sorties, data);
         return response.data;
     },
+    // En-tête + lignes en une seule transaction côté serveur (CM-S1-02)
+    enregistrer: async (data) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.sortiesEnregistrer, data);
+        return response.data;
+    },
     update: async (id, data) => {
         const response = await apiClient.put(ROUTES.comptaMatiere.sortiesParId(id), data);
         return response.data;

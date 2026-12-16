@@ -34,12 +34,13 @@ export function AccountantReports() {
         corps: ""
     });
 
-    const currentUserId = getLoggedPersonnelId();
     const currentUserName = localStorage.getItem("user_name") || "Comptable Matière";
 
     // Rapports depuis l'API
     const [sentReports, setSentReports] = useState([]);
     const [receivedReports, setReceivedReports] = useState([]);
+    // Onglets distincts « Reçus » / « Envoyés » (CM-S1-03)
+    const [ongletRapports, setOngletRapports] = useState("recus");
 
     // État pour le modal de détails
     const [selectedReport, setSelectedReport] = useState(null);
@@ -429,14 +430,14 @@ export function AccountantReports() {
                                 </label>
                                 <input
                                     type="text"
-                                    maxLength={10}
+                                    maxLength={100}
                                     value={reportForm.objet}
                                     onChange={(e) => setReportForm({ ...reportForm, objet: e.target.value })}
                                     className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end focus:border-transparent"
-                                    placeholder="Objet du rapport (max 10 car.)"
+                                    placeholder="Objet du rapport (max 100 car.)"
                                     required
                                 />
-                                <p className="text-xs text-gray-500 mt-1">{reportForm.objet.length}/10 caractères</p>
+                                <p className="text-xs text-gray-500 mt-1">{reportForm.objet.length}/100 caractères</p>
                             </div>
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -484,9 +485,25 @@ export function AccountantReports() {
                     </form>
                 </div>
 
-                {/* Deux colonnes : Rapports envoyés et Rapports reçus */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Onglets : Rapports reçus et Rapports envoyés (CM-S1-03) */}
+                <div className="flex gap-2 mb-4 border-b border-gray-200">
+                    {[
+                        { id: "recus", label: `Reçus (${receivedReports.length})`, icon: <FaInbox /> },
+                        { id: "envoyes", label: `Envoyés (${sentReports.length})`, icon: <FaPaperPlane /> },
+                    ].map(onglet => (
+                        <button
+                            key={onglet.id}
+                            type="button"
+                            onClick={() => setOngletRapports(onglet.id)}
+                            className={`flex items-center gap-2 px-4 py-2 -mb-px border-b-2 font-semibold transition-all ${ongletRapports === onglet.id ? "border-primary-end text-primary-start" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+                        >
+                            {onglet.icon} {onglet.label}
+                        </button>
+                    ))}
+                </div>
+                <div>
                     {/* Rapports envoyés */}
+                    {ongletRapports === "envoyes" && (
                     <div className="bg-white rounded-lg shadow-lg p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -517,8 +534,10 @@ export function AccountantReports() {
                             )}
                         </div>
                     </div>
+                    )}
 
                     {/* Rapports reçus */}
+                    {ongletRapports === "recus" && (
                     <div className="bg-white rounded-lg shadow-lg p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
@@ -554,6 +573,7 @@ export function AccountantReports() {
                             )}
                         </div>
                     </div>
+                    )}
                 </div>
             </div>
 

@@ -516,3 +516,30 @@ J'ai corrigé deux libellés : « Date et heure » au lieu de « date heure » d
   - `Frontend/src/` : `Pages/Receptionist/addNewPatientModal.jsx`, `Pages/Doctor/DoctorPatientMedicalFolder.jsx`, `Utils/formatApiError.js`
   - `backend/Medical-Monitoring/backend/patient_informations/serializers.py`
   - `backend/fultang-compta-financiere/apps/caisse/` : `models/caisse_journaliere.py`, `serializers/__init__.py` ; `apps/integration/tests_reglages_caisse.py`
+
+## 30. Comptabilité matière, Sprint 1 : sorties, rapports, livraison, inventaire, PDF
+
+J'ai corrigé l'enregistrement d'une sortie de plusieurs articles : l'en-tête, les lignes et la baisse du stock passent maintenant par une seule route, dans une seule transaction ouverte sur la base de l'établissement. Si un article manque en stock, rien n'est enregistré et le message dit lequel. Les articles sont verrouillés pendant l'opération, deux lignes du même article comptent ensemble, et le code, le nom, le type et le prix sont lus dans le catalogue. Le stock ne baisse qu'à un seul endroit (`LigneSortie.save`). L'ancienne route (`POST /sorties/` puis `POST /lignes-sortie/`) est conservée pour les autres appels ; l'écran « Enregistrer une sortie » utilise la nouvelle.
+
+J'ai ajouté les tests des rapports (CM-S1-03) : rapport relu après coup, objet de 100 caractères accepté en entier, envoyés et reçus distincts, rapport reçu et marqué lu par le destinataire.
+
+J'ai corrigé l'objet des rapports : l'écran le coupait à 10 caractères, il en accepte 100 (RAP-1). Les rapports reçus et envoyés sont dans deux onglets distincts.
+
+J'ai ajouté la page « Rapports reçus » du responsable RH : un rapport qui lui était adressé partait sans erreur mais il n'avait aucun écran pour le lire (CM-R9). Il lit le rapport, qui passe à « lu ».
+
+J'ai corrigé le choix « Matériel existant » / « Nouveau matériel » du formulaire de livraison : la case affichait « Matériel existant » décochée et passait en création une fois cochée. Ce sont maintenant deux boutons de choix, « Matériel existant » par défaut (CM-R3).
+
+J'ai retiré les boutons en double de la fenêtre d'un inventaire : il reste « Télécharger PDF » et « Fermer » en bas (CM-R8).
+
+J'ai corrigé les prix du PDF « Liste du matériel » : « 1 500 » s'imprimait « 1 / 5 0 0 », car la police du PDF ne dessine pas l'espace fine du format français (CM-R7).
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/core/tenant_routing/transactions.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/sortie_complete.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_sortie_complete.py`, `test_rapports_sprint1.py`
+  - `Frontend/src/Pages/Infrastructure/RhRapportsPage.jsx`, `Frontend/src/Utils/formatMontantPdf.js`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/livraison_sortie.py` (route `POST /sorties/enregistrer/`)
+  - `Frontend/src/Pages/ComptaMatiere/` : `RegisterOutput.jsx`, `AccountantReports.jsx`, `RegisterDelivery.jsx`, `AccountantInventoryArchives.jsx`, `MaterialList.jsx`
+  - `Frontend/src/Pages/Infrastructure/infrastructureNavLink.js`, `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
+  - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

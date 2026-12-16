@@ -235,6 +235,7 @@ export const ROUTES = {
         rapportsReceived: '/rapports/received/',
         rapportsSent: '/rapports/sent/',
         sorties: '/sorties/',
+        sortiesEnregistrer: '/sorties/enregistrer/',
         sortiesParId: (id) => `/sorties/${id}/`,
     },
     personnel: {

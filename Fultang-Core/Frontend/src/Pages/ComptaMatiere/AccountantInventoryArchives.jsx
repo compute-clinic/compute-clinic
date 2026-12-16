@@ -9,7 +9,6 @@ import {
     FaArchive,
     FaEye,
     FaSpinner,
-    FaTimes,
     FaCheckCircle,
     FaExclamationTriangle,
     FaHistory,
@@ -335,20 +334,8 @@ export function AccountantInventoryArchives() {
                                             {getResponsableId(selectedArchive) && ` • ${getResponsableName(getResponsableId(selectedArchive))}`}
                                         </p>
                                     </div>
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => exportArchiveToPDF(selectedArchive)}
-                                            className="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg transition-all flex items-center gap-2"
-                                        >
-                                            <FaFilePdf /> Exporter PDF
-                                        </button>
-                                        <button
-                                            onClick={() => setShowDetailModal(false)}
-                                            className="text-white/80 hover:text-white p-2"
-                                        >
-                                            <FaTimes className="text-xl" />
-                                        </button>
-                                    </div>
+                                    {/* Un seul bouton par action : « Télécharger PDF » et « Fermer »
+                                        restent en bas de la fenêtre (CM-R8, CM-S1-05). */}
                                 </div>
 
                                 {/* Statistiques */}

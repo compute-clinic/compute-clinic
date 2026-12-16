@@ -9,6 +9,7 @@ export const AppRoutesPaths = {
     infrastructureRhHome: "/infrastructure/rh",
     infrastructureRhPersonnel: "/infrastructure/rh/personnel",
     infrastructureRhServices: "/infrastructure/rh/services",
+    infrastructureRhRapports: "/infrastructure/rh/rapports",
     adminChambresPage: "/admin/chambres",
     adminReglagesPage: "/admin/reglages",
     welcomePage: "/",

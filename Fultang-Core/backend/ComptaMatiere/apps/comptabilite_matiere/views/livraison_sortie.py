@@ -22,7 +22,9 @@ from apps.comptabilite_matiere.serializers import (
     SortieSerializer,
     SortieCreateSerializer,
     SortieUpdateSerializer,
+    LigneSortieSerializer,
 )
+from apps.comptabilite_matiere.serializers.sortie_complete import SortieCompleteSerializer
 
 
 class LivraisonViewSet(viewsets.ModelViewSet):
@@ -127,6 +129,23 @@ class SortieViewSet(viewsets.ModelViewSet):
         elif self.action in ['update', 'partial_update']:
             return SortieUpdateSerializer
         return SortieSerializer
+
+    @action(detail=False, methods=['post'], url_path='enregistrer')
+    def enregistrer(self, request):
+        """
+        Enregistrer une sortie et toutes ses lignes en une seule transaction (CM-S1-02, RG-CM-006).
+
+        Endpoint: POST /api/sorties/enregistrer/
+        Corps : en-tête de la sortie + "lignes": [{"id_materiel": 3, "quantite": 2}, ...]
+        Réponses : 201 sortie créée avec ses lignes ; 400 si un champ manque ou si le stock
+        ne suffit pas (rien n'est alors enregistré).
+        """
+        serializer = SortieCompleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sortie = serializer.save()
+        donnees = SortieSerializer(sortie).data
+        donnees['lignes'] = LigneSortieSerializer(sortie.lignes.all(), many=True).data
+        return Response(donnees, status=status.HTTP_201_CREATED)
     
     @action(detail=False, methods=['get'])
     def par_motif(self, request):

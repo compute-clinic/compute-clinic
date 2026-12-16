@@ -107,6 +107,7 @@ export function AppRoute() {
     const RhHomePage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhHomePage.jsx")).RhHomePage }));
     const RhPersonnelPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhPersonnelPage.jsx")).RhPersonnelPage }));
     const RhServicesPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhServicesPage.jsx")).RhServicesPage }));
+    const RhRapportsPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhRapportsPage.jsx")).RhRapportsPage }));
     const AdminServiceRequestsPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminServiceRequestsPage.jsx")).AdminServiceRequestsPage }));
     const PlatformAdminServiceDemandes = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/PlatformAdminServiceDemandes.jsx")).PlatformAdminServiceDemandes }));
     const DirectorReports = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorReports.jsx")).DirectorReports }));
@@ -191,6 +192,7 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.infrastructureRhHome} element={<RhHomePage />} />
                 <Route path={AppRoutesPaths.infrastructureRhPersonnel} element={<RhPersonnelPage />} />
                 <Route path={AppRoutesPaths.infrastructureRhServices} element={<RhServicesPage />} />
+                <Route path={AppRoutesPaths.infrastructureRhRapports} element={<RhRapportsPage />} />
                 <Route path={AppRoutesPaths.adminChambresPage} element={<AdminChambresPage />} />
                 <Route path={AppRoutesPaths.adminReglagesPage} element={<AdminReglagesPage />} />
                 <Route path={AppRoutesPaths.receptionistMedicalStaffsPage} element={<ReceptionistMedicalStaffsPage />} />
