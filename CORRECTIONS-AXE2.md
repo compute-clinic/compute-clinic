@@ -501,3 +501,18 @@ J'ai retiré les références internes affichées à l'utilisateur (« CORR-A4-0
   - `backend/Medical-Monitoring/backend/` : `patient/views.py`, `medical_workflow/models/hospitalization.py`, `medical_workflow/serializers.py`, `medical_workflow/views_interne.py`, `medical_workflow/tests/test_reglages_caisse.py`
   - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
   - `Frontend/src/` : `Utils/formatApiError.js`, `constants/apiRoutes.js`, `Pages/Laboratory/` (`LaboratoryReception.jsx`, `LaboratoryAnalyse.jsx`, `LaboratoryResults.jsx`, `LaboratoryHistory.jsx`), `Pages/Nurse/` (`NurseHospitalizations.jsx`, `NurseAssignRoomModal.jsx`, `ConsultationHistory.jsx`, `PatientParameters.jsx`), `Pages/Doctor/` (`ConsultationPage.jsx`, `DoctorExamsList.jsx`), `Pages/Receptionist/ScheduleAppointmentModal.jsx`, `Pages/ComptaMatiere/EmitNeed.jsx`
+
+## 29. Accueil, rendez-vous et caisse : cas particuliers rejoués à l'écran
+
+J'ai corrigé les doublons de patients (ACC-3) : sans date de naissance, rien n'était vérifié ; l'accueil est maintenant prévenu quand un patient de même nom et de même téléphone existe déjà, et peut renoncer.
+
+J'ai corrigé le nom du médecin des rendez-vous : l'accueil affichait « Dr. #A6272138 » ; le serveur renvoie maintenant le nom avec chaque rendez-vous.
+
+J'ai corrigé le solde théorique de la caisse (CAI-6) : une quittance encaissée avant le début nominal de la période (caisse « 07h–19h » ouverte à 5 h) n'était pas comptée. La caisse compte depuis son ouverture réelle, et le solde d'une caisse ouverte est calculé à chaque lecture.
+
+J'ai corrigé deux libellés : « Date et heure » au lieu de « date heure » dans les messages d'erreur, et le statut de la visite en clair dans le dossier du médecin.
+
+- **Modifiés** :
+  - `Frontend/src/` : `Pages/Receptionist/addNewPatientModal.jsx`, `Pages/Doctor/DoctorPatientMedicalFolder.jsx`, `Utils/formatApiError.js`
+  - `backend/Medical-Monitoring/backend/patient_informations/serializers.py`
+  - `backend/fultang-compta-financiere/apps/caisse/` : `models/caisse_journaliere.py`, `serializers/__init__.py` ; `apps/integration/tests_reglages_caisse.py`

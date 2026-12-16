@@ -57,7 +57,10 @@ class CaisseJournaliere(models.Model):
         """
         from apps.caisse.models.quittance import Quittance
         qs = Quittance.objects.filter(est_validee=True, mode_paiement='especes')
-        debut = self.periode_debut or getattr(self, 'date_creation', None)
+        # Une caisse ouverte avant le début nominal de sa période (journée 07h–19h ouverte à
+        # 05h) compte depuis son ouverture réelle : une quittance de 05h n'était pas comptée.
+        bornes = [d for d in (self.periode_debut, getattr(self, 'date_creation', None)) if d]
+        debut = min(bornes) if bornes else None
         if debut:
             qs = qs.filter(date_creation__gte=debut)
         else:

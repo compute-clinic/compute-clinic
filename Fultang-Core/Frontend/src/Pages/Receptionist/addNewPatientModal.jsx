@@ -2,7 +2,9 @@ import { XIcon, Save, CheckCircle2, Hash, UserCircle } from "lucide-react";
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { createPatientWithDetails } from "../../services/patientRegistrationApi.js";
-import { Alert, DatePicker, ConfigProvider, Segmented } from "antd";
+import { Alert, DatePicker, ConfigProvider, Segmented, Modal } from "antd";
+import axiosInstance from "../../Utils/axiosInstance.js";
+import { ROUTES } from "../../constants/apiRoutes";
 import frFR from "antd/locale/fr_FR";
 import dayjs from "dayjs";
 import "dayjs/locale/fr";
@@ -103,9 +105,37 @@ export function AddNewPatientModal({
         return Object.keys(newErrors).length === 0;
     };
 
+    // ACC-3 : même nom, même prénom et même téléphone qu'un patient existant = sans doute la même
+    // personne. Le serveur ne le voit pas (le téléphone est enregistré après le dossier) : on prévient ici.
+    const dossierExistant = async () => {
+        const chiffres = (formData.contact || "").replace(/\D/g, "").slice(-9);
+        if (registrationMode === "code" || chiffres.length < 8 || !formData.nom?.trim()) return null;
+        try {
+            const r = await axiosInstance.get(ROUTES.medical.patients, { params: { search: chiffres } });
+            const liste = r.data?.results || r.data || [];
+            const meme = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+            return liste.find((p) => meme(p.nom, formData.nom) && meme(p.prenom, formData.prenom)) || null;
+        } catch {
+            return null;  // recherche impossible : le serveur garde sa propre vérification
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!validate()) return;
+        const existant = await dossierExistant();
+        if (existant) {
+            const creer = await new Promise((resolve) => Modal.confirm({
+                title: "Ce patient a peut-être déjà un dossier",
+                content: `${existant.nom} ${existant.prenom || ""}, matricule ${existant.matricule || "—"}, a le même nom et le même téléphone. Recherchez-le dans la liste des patients au lieu de créer un second dossier.`,
+                okText: "Créer quand même",
+                cancelText: "Ne pas créer",
+                okButtonProps: { danger: true },
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+            }));
+            if (!creer) return;
+        }
 
         setIsLoading(true);
         setIsSubmitting(true);

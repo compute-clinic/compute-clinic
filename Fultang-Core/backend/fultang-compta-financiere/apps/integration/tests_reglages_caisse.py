@@ -119,3 +119,19 @@ class TarifDuTypeTests(DansUnEtablissement):
         self.assertEqual(cache['HOSPITALISATION'], 35000)
         self.assertEqual(cache['HOSPITALISATION (6+ JOURS)'], 0)
         self.assertEqual(cache['CONSULTATION'], 10000)  # comportement en place : inchangé
+
+
+class SoldeTheoriqueOuvertureAnticipeeTests(DansUnEtablissement):
+    """CAI-6 : une caisse ouverte avant le début nominal de sa période compte ses premières quittances."""
+
+    def test_quittance_avant_le_debut_nominal_comptee(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.caisse.models import Quittance
+        from apps.caisse.models.caisse_journaliere import CaisseJournaliere
+        caisse = CaisseJournaliere.objects.create(date=timezone.localdate(), solde_ouverture=Decimal('1000'),
+                                                  periode_debut=timezone.now() + timedelta(hours=2))
+        Quittance.objects.create(montant=Decimal('9200'), motif='Analyse', type_recette='laboratoire',
+                                 mode_paiement='especes', est_validee=True, patient_id='p1')
+        self.assertEqual(caisse.recalculer_solde_theorique(), Decimal('10200'))

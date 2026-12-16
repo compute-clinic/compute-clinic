@@ -268,7 +268,7 @@ export const DoctorPatientMedicalFolder = () => {
                                                             {formatDate(visite.date_heure)}
                                                         </div>
                                                         <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${visite.statut === 'EN_COURS' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>
-                                                            {visite.statut}
+                                                            {({ EN_COURS: 'En cours', TERMINE: 'Visite clôturée', ANNULE: 'Annulée' })[visite.statut] || visite.statut}
                                                         </span>
                                                     </div>
                                                     

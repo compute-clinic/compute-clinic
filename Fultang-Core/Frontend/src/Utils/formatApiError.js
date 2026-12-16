@@ -6,6 +6,7 @@ const FIELD_LABELS = {
     contact: 'Téléphone',
     email: 'E-mail',
     date_naissance: 'Date de naissance',
+    date_heure: 'Date et heure',
     date_embauche: "Date d'embauche",
     profession: 'Profession',
     numero_securite_sociale: 'N° sécurité sociale',

@@ -121,6 +121,13 @@ class CaisseJournaliereSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'solde_theorique', 'ecart', 'date_creation']
 
+    def to_representation(self, instance):
+        # Caisse ouverte : solde théorique calculé à la lecture (CAI-6), jamais une valeur en retard.
+        data = super().to_representation(instance)
+        if instance.statut == 'ouverte':
+            data['solde_theorique'] = str(instance.recalculer_solde_theorique())
+        return data
+
 
 class DepenseMenueSerializer(serializers.ModelSerializer):
     class Meta:

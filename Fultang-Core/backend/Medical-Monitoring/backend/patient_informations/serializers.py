@@ -71,6 +71,8 @@ class RendezVousSerializer(serializers.ModelSerializer):
     # bloqué par le périmètre de service ; seule l'identité minimale nécessaire
     # au planning est exposée ici.
     patient_details = serializers.SerializerMethodField(read_only=True)
+    # Nom du médecin : l'accueil affichait « Dr. #A6272138 » quand l'écran ne le trouvait pas.
+    medecin_details = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = RendezVous
@@ -78,6 +80,16 @@ class RendezVousSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'statut': {'required': False}
         }
+
+    def get_medecin_details(self, obj):
+        from medical_workflow.personnel_names import agent
+        try:
+            fiche = agent(obj.personnel_concerne, self.context.get('request'))
+        except Exception:
+            fiche = None
+        if not fiche:
+            return None
+        return {'nom': fiche['nom'], 'prenom': fiche['prenom'], 'service_nom': fiche['service_nom']}
 
     def validate(self, attrs):
         """Médecin désigné par son identifiant, et créneau protégé contre les doublons."""
