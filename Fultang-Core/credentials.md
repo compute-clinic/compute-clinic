@@ -1,3 +1,5 @@
+> La liste complète et à jour des comptes de test est dans [COMPTES-DE-TEST.md](../COMPTES-DE-TEST.md).
+
 # 🔑 Identifiants de Connexion de Test — Polyclinique Fultang
 
 Ce fichier répertorie les identifiants et mots de passe par défaut créés par le script de peuplement automatique (`seed_data.py`).
