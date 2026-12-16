@@ -341,6 +341,16 @@ export const besoinApi = {
         });
         return response.data;
     },
+    // Circuit contrôlé par le serveur (Sprint 2) : un rejet exige son motif
+    changerStatut: async (id, statut, commentaire = "") => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.besoinsChangerStatut(id), { statut, commentaire });
+        return response.data;
+    },
+    // Évaluation sur le stock réel, calculée par le serveur (EVA-2)
+    evaluation: async (id) => {
+        const response = await apiClient.get(ROUTES.comptaMatiere.besoinsEvaluation(id));
+        return response.data;
+    },
     traiter: async (id, data = {}) => {
         const response = await apiClient.patch(ROUTES.comptaMatiere.besoinsParId(id), { ...data, statut: "TRAITE" });
         return response.data;

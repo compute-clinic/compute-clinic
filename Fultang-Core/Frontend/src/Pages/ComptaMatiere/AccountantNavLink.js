@@ -9,6 +9,7 @@ import {
   FaListAlt,
   FaArchive,
   FaHistory,
+  FaTasks,
 } from "react-icons/fa";
 
 export const AccountantNavLink = [
@@ -24,6 +25,13 @@ export const AccountantNavLink = [
     link: appRoutes.comptaMatiereEmitNeed,
     icon: FaClipboardList,
     description: "Créer une demande de matériel"
+  },
+
+  {
+    name: "Suivi des besoins",
+    link: appRoutes.comptaMatiereSuiviBesoins,
+    icon: FaTasks,
+    description: "État, historique et évaluation de chaque besoin"
   },
 
   {

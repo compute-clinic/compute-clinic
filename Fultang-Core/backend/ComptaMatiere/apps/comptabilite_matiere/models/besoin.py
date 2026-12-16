@@ -5,6 +5,8 @@ Author: DeDjomo
 Organization: ENSPY
 Date: 2025-12-18
 """
+import secrets
+
 from django.db import models
 from django.utils import timezone
 
@@ -77,6 +79,18 @@ class Besoin(models.Model):
         verbose_name="Fournisseur souhaité",
         help_text="Fournisseur préféré (catalogue comptabilité financière)",
     )
+
+    # Code stable, unique, qui relie le besoin à sa demande d'achat en comptabilité financière.
+    # Avant, l'écran fabriquait « BES-<numéro> » : après un nouveau peuplement de la base, les
+    # numéros revenaient et le rejet d'une ancienne demande d'achat tombait sur un autre besoin.
+    code_besoin = models.CharField(
+        max_length=30,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="Code du besoin",
+        help_text="Référence unique, générée à la création (BES-<numéro>-<suffixe>)",
+    )
     
     class Meta:
         verbose_name = "Besoin"
@@ -97,3 +111,9 @@ class Besoin(models.Model):
                 self.date_traitement_directeur = timezone.now()
         
         super().save(*args, **kwargs)
+
+        if not self.code_besoin:
+            # Le numéro n'existe qu'après le premier enregistrement ; le suffixe aléatoire
+            # évite qu'un même code renaisse après un nouveau peuplement de la base.
+            self.code_besoin = f"BES-{self.pk}-{secrets.token_hex(2).upper()}"
+            type(self).objects.filter(pk=self.pk).update(code_besoin=self.code_besoin)

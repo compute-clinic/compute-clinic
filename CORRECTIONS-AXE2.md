@@ -543,3 +543,33 @@ J'ai corrigé les prix du PDF « Liste du matériel » : « 1 500 » s'imprimait
   - `Frontend/src/Pages/ComptaMatiere/` : `RegisterOutput.jsx`, `AccountantReports.jsx`, `RegisterDelivery.jsx`, `AccountantInventoryArchives.jsx`, `MaterialList.jsx`
   - `Frontend/src/Pages/Infrastructure/infrastructureNavLink.js`, `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`
+
+## 31. Comptabilité matière, Sprint 2 : circuit des besoins, catalogue, évaluation
+
+J'ai corrigé le changement d'état des besoins : un seul module (`workflow_besoin.py`) décide des passages autorisés (non traité → en cours → approuvé → traité ; rejet possible avant traitement ; traité et rejeté sont définitifs). Avant, chaque écran écrivait librement le statut, et un besoin déjà traité pouvait être rejeté : c'est la cause probable des rejets « aléatoires » vus chez le Directeur. Toutes les routes existantes (PATCH, PUT, `modifier_statut`) passent par ce module ; redemander l'état actuel ne change rien. La ligne du besoin est verrouillée pendant le changement.
+
+J'ai ajouté l'historique des changements d'état (qui, quand, d'où vers où, motif) et la route `POST /besoins/{id}/changer-statut/`, qui exige le motif d'un rejet (BES-3).
+
+J'ai ajouté un code unique à chaque besoin (`BES-<numéro>-<suffixe>`). Avant, l'écran fabriquait « BES-<numéro> » pour relier le besoin à sa demande d'achat : après un nouveau peuplement de la base, le même numéro pouvait désigner un autre besoin. Les besoins existants gardent « BES-<numéro> » pour ne pas casser les demandes d'achat déjà transmises.
+
+J'ai relié les lignes de besoin au catalogue (BES-4, DA-1) : quand une ligne désigne un article, son nom et son prix d'achat viennent du catalogue, et le besoin expose un montant estimé (les lignes hors catalogue ne comptent pas, aucun prix n'est inventé). Les articles d'un besoin ne se modifient plus une fois le besoin examiné.
+
+J'ai ajouté l'évaluation d'un besoin sur le stock réel (EVA-2), `GET /besoins/{id}/evaluation/` : stock, consommation des 90 derniers jours, jours avant rupture, quantité servie depuis le stock, quantité et montant à commander. Un article hors catalogue est signalé « à préciser » au lieu d'être rapproché d'un nom voisin.
+
+J'ai relié le formulaire « Émettre un besoin » au catalogue : choisir un article dans la liste proposée envoie son identifiant ; le formulaire affiche le prix de chaque article et le montant estimé du besoin. Un nom tapé sans choisir dans la liste reste accepté et est signalé « hors catalogue ».
+
+J'ai corrigé l'écran du Directeur : il affiche le nom du demandeur au lieu de « Personnel #<identifiant> » (DIR-1, CM-R2) et le montant estimé du besoin. La demande d'achat transmise à la comptabilité financière porte ce montant au lieu de « quantité × 5 000 FCFA » ou de 50 000 FCFA par défaut, valeurs inventées (DA-1) ; un montant partiel est signalé.
+
+J'ai ajouté la page « Suivi des besoins » du comptable matière : chaque besoin avec son état, ses articles, son historique et le motif d'un rejet (BES-3), et une fenêtre « Évaluer » qui affiche l'évaluation calculée par le serveur (EVA-2).
+
+Deux contrôles arrivent derrière un drapeau, éteints par défaut : `BESOIN_CATALOGUE_OBLIGATOIRE` (une ligne doit désigner un article du catalogue) et `BESOIN_CONTROLE_ROLES` (seul le directeur approuve ou rejette, seul le comptable matière clôture).
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/` : `workflow_besoin.py`, `evaluation_besoin.py`, `models/historique_besoin.py`, `migrations/0016_besoin_workflow_catalogue.py`, `tests/test_besoins_sprint2.py`
+  - `backend/ComptaMatiere/core/tenant_routing/transactions.py`
+  - `Frontend/src/Pages/ComptaMatiere/SuiviBesoins.jsx`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/` : `models/__init__.py`, `models/besoin.py`, `models/ligne_besoin.py`, `serializers/besoin.py`, `serializers/ligne_besoin.py`, `views/besoin.py`
+  - `backend/ComptaMatiere/core/settings.py`
+  - `Frontend/src/Pages/ComptaMatiere/` : `EmitNeed.jsx`, `AccountantNavLink.js`, `Frontend/src/Pages/Director/DirectorApprovals.jsx`
+  - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js`, `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

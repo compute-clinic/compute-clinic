@@ -91,6 +91,7 @@ export function AppRoute() {
 
     // ComptaMatiere (Comptable Matière) components
     const ComptaMatiereDashboard = React.lazy(async () => ({ default: (await import("../Pages/ComptaMatiere/Accountant.jsx")).Accountant }));
+    const ComptaMatiereSuiviBesoins = React.lazy(async () => ({ default: (await import("../Pages/ComptaMatiere/SuiviBesoins.jsx")).SuiviBesoins }));
     const ComptaMatiereEmitNeed = React.lazy(async () => ({ default: (await import("../Pages/ComptaMatiere/EmitNeed.jsx")).EmitNeed }));
     const ComptaMatiereRegisterDelivery = React.lazy(async () => ({ default: (await import("../Pages/ComptaMatiere/RegisterDelivery.jsx")).RegisterDelivery }));
     const ComptaMatiereDeliveryList = React.lazy(async () => ({ default: (await import("../Pages/ComptaMatiere/DeliveryList.jsx")).DeliveryList }));
@@ -246,6 +247,7 @@ export function AppRoute() {
                 {/* ComptaMatiere (Comptable Matière) Routes */}
                 <Route path={AppRoutesPaths.comptaMatiereDashboard} element={<ComptaMatiereDashboard />} />
                 <Route path={AppRoutesPaths.comptaMatiereEmitNeed} element={<ComptaMatiereEmitNeed />} />
+                <Route path={AppRoutesPaths.comptaMatiereSuiviBesoins} element={<ComptaMatiereSuiviBesoins />} />
                 <Route path={AppRoutesPaths.comptaMatiereRegisterDelivery} element={<ComptaMatiereRegisterDelivery />} />
                 <Route path={AppRoutesPaths.comptaMatiereDeliveryList} element={<ComptaMatiereDeliveryList />} />
                 <Route path={AppRoutesPaths.comptaMatiereRegisterOutput} element={<ComptaMatiereRegisterOutput />} />

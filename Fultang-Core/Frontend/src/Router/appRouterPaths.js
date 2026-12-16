@@ -98,6 +98,7 @@ export const AppRoutesPaths = {
     // ComptaMatiere (Comptable Matière) routes
     comptaMatiereDashboard: "/compta-matiere/dashboard",
     comptaMatiereEmitNeed: "/compta-matiere/emit-need",
+    comptaMatiereSuiviBesoins: "/compta-matiere/suivi-besoins",
     comptaMatiereRegisterDelivery: "/compta-matiere/register-delivery",
     comptaMatiereDeliveryList: "/compta-matiere/delivery-list",
     comptaMatiereRegisterOutput: "/compta-matiere/register-output",

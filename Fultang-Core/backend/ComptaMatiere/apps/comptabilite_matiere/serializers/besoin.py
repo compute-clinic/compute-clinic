@@ -5,8 +5,30 @@ Author: DeDjomo
 Organization: ENSPY
 Date: 2025-12-18
 """
+from decimal import Decimal
+
 from rest_framework import serializers
-from apps.comptabilite_matiere.models import Besoin
+from apps.comptabilite_matiere.models import Besoin, HistoriqueStatutBesoin
+from apps.comptabilite_matiere.workflow_besoin import TransitionRefusee, changer_statut, transitions_possibles
+
+
+def _utilisateur(serializer):
+    request = serializer.context.get('request')
+    return getattr(request, 'user', None)
+
+
+def _appliquer_statut(serializer, instance, statut, commentaire=''):
+    """Tout changement de statut passe par la machine à états (workflow_besoin)."""
+    try:
+        changer_statut(instance, statut, utilisateur=_utilisateur(serializer), commentaire=commentaire)
+    except TransitionRefusee as exc:
+        raise serializers.ValidationError({'statut': [str(exc)]})
+
+
+class HistoriqueStatutBesoinSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HistoriqueStatutBesoin
+        fields = ['ancien_statut', 'nouveau_statut', 'id_personnel', 'commentaire', 'date_changement']
 
 
 class BesoinCreateSerializer(serializers.ModelSerializer):
@@ -47,11 +69,16 @@ class BesoinSerializer(serializers.ModelSerializer):
     idPersonnel_emetteur_details = serializers.SerializerMethodField()
     statut_display = serializers.CharField(source='get_statut_display', read_only=True)
     priorite = serializers.SerializerMethodField()
+    montant_estime = serializers.SerializerMethodField()
+    montant_estime_complet = serializers.SerializerMethodField()
+    transitions_possibles = serializers.SerializerMethodField()
+    historique = HistoriqueStatutBesoinSerializer(many=True, read_only=True)
 
     class Meta:
         model = Besoin
         fields = [
             'idBesoin',
+            'code_besoin',
             'date_creation_besoin',
             'idPersonnel_emetteur',
             'idPersonnel_emetteur_details',
@@ -62,9 +89,14 @@ class BesoinSerializer(serializers.ModelSerializer):
             'fournisseur_souhaite',
             'date_traitement_directeur',
             'commentaire_directeur',
+            'montant_estime',
+            'montant_estime_complet',
+            'transitions_possibles',
+            'historique',
         ]
         read_only_fields = [
             'idBesoin',
+            'code_besoin',
             'date_creation_besoin',
             'date_traitement_directeur',
         ]
@@ -84,6 +116,31 @@ class BesoinSerializer(serializers.ModelSerializer):
         if not priorites:
             return 'NORMAL'
         return max(priorites, key=lambda p: ordre.get(p, 1))
+
+    @staticmethod
+    def _prix(ligne):
+        if ligne.prix_unitaire_estime is not None:
+            return ligne.prix_unitaire_estime
+        if ligne.id_materiel_id and ligne.id_materiel is not None:
+            return ligne.id_materiel.prix_achat_unitaire
+        return None
+
+    def get_montant_estime(self, obj):
+        """Somme quantité x prix du catalogue (DA-1). Les lignes hors catalogue ne comptent pas :
+        aucun prix n'est inventé ; montant_estime_complet le signale."""
+        total = Decimal('0')
+        for ligne in obj.lignes.all():
+            prix = self._prix(ligne)
+            if prix is not None:
+                total += prix * ligne.quantite_demandee
+        return str(total.quantize(Decimal('0.01')))
+
+    def get_montant_estime_complet(self, obj):
+        lignes = list(obj.lignes.all())
+        return bool(lignes) and all(self._prix(l) is not None for l in lignes)
+
+    def get_transitions_possibles(self, obj):
+        return transitions_possibles(obj)
 
 
 class BesoinUpdateSerializer(serializers.ModelSerializer):
@@ -105,6 +162,18 @@ class BesoinUpdateSerializer(serializers.ModelSerializer):
         if value not in dict(Besoin.StatutChoices.choices):
             raise serializers.ValidationError(f"Statut invalide: {value}")
         return value
+
+    def update(self, instance, validated_data):
+        """Le commentaire s'écrit librement ; le statut passe par la machine à états."""
+        statut = validated_data.pop('statut', None)
+        commentaire = validated_data.pop('commentaire_directeur', None)
+        change = statut is not None and statut != instance.statut
+        if change:
+            _appliquer_statut(self, instance, statut, commentaire or '')
+        elif commentaire is not None and commentaire != instance.commentaire_directeur:
+            instance.commentaire_directeur = commentaire
+            instance.save(update_fields=['commentaire_directeur'])
+        return instance
 
 
 class CommentaireDirecteurSerializer(serializers.Serializer):
@@ -184,6 +253,5 @@ class ModifierStatutSerializer(serializers.Serializer):
         Si le statut devient TRAITE ou REJETE, la date de traitement
         est automatiquement définie (logique dans le modèle).
         """
-        instance.statut = validated_data['statut']
-        instance.save(update_fields=['statut', 'date_traitement_directeur'])
+        _appliquer_statut(self, instance, validated_data['statut'])
         return instance
