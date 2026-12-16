@@ -97,3 +97,25 @@ class PrestationsDuLot2Tests(DansUnEtablissement):
         self.assertEqual(len(p), 1)
         hosp_paye = dict(hosp, paiement_valide=True)
         self.assertEqual(self.par_type(self.snapshot(self.visite(), [hosp_paye]), 'hospitalisation')[0]['paye_hors_quittance'], True)
+
+
+class TarifDuTypeTests(DansUnEtablissement):
+    """Un tarif à 0 (non renseigné) n'écrase pas le prix du type : le séjour restait « sans frais »."""
+
+    def test_tarif_nul_ignore_pour_le_type(self):
+        def prestation(code, libelle, type_p, tarif):
+            return MagicMock(code=code, libelle=libelle, type_prestation=type_p, tarif=tarif)
+        prestations = [
+            prestation('PREST-CONS-001', 'Consultation générale', 'consultation', 5000),
+            prestation('PREST-CONS-002', 'Consultation spécialisée', 'consultation', 10000),
+            prestation('PREST-HOSP-001', 'Hospitalisation (1-5 jours)', 'hospitalisation', 35000),
+            prestation('PREST-HOSP-002', 'Hospitalisation (6+ jours)', 'hospitalisation', 0),
+        ]
+        mc._TARIF_CACHE.clear()
+        with patch('apps.comptabilite.models.PrestationDeService.objects') as objets:
+            objets.filter.return_value = prestations
+            cache = mc._load_tarif_cache()
+        mc._TARIF_CACHE.clear()
+        self.assertEqual(cache['HOSPITALISATION'], 35000)
+        self.assertEqual(cache['HOSPITALISATION (6+ JOURS)'], 0)
+        self.assertEqual(cache['CONSULTATION'], 10000)  # comportement en place : inchangé

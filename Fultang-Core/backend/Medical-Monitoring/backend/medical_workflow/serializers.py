@@ -274,15 +274,24 @@ class ConsultationSerializer(serializers.ModelSerializer):
     prescriptions = MedicamentPrescritSerializer(many=True, read_only=True)
     examens = ExamenSerializer(many=True, read_only=True)
     orientations = OrientationSpecialisteSerializer(many=True, read_only=True)
+    # Nom du médecin : le dossier affichait son identifiant (« A6272138-D596-… »).
+    medecin_nom = serializers.SerializerMethodField()
 
     class Meta:
         model = Consultation
         fields = [
-            'id', 'patient', 'visite', 'medecin_charge', 'date_heure', 'motif',
+            'id', 'patient', 'visite', 'medecin_charge', 'medecin_nom', 'date_heure', 'motif',
             'examen_physique', 'champs_specialite',
             'symptomes', 'diagnostics', 'prescriptions', 'examens', 'orientations',
         ]
         read_only_fields = ('id', 'date_heure')
+
+    def get_medecin_nom(self, obj):
+        from .personnel_names import nom_personnel
+        try:
+            return nom_personnel(obj.medecin_charge, self.context.get('request')) or ''
+        except Exception:
+            return ''
 
 
 class HospitalisationSerializer(serializers.ModelSerializer):

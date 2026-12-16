@@ -52,6 +52,7 @@ export const ROUTES = {
         hospitalisationsDemanderSortie: (hospId) => `/hospitalisations/${hospId}/demander-sortie/`,
         hospitalisationsPasDHospi: (id) => `/hospitalisations/${id}/pas-d-hospi/`,
         hospitalisationsValiderSortieMedicale: (id) => `/hospitalisations/${id}/valider-sortie-medicale/`,
+        hospitalisationsValiderSortieFinanciere: (id) => `/hospitalisations/${id}/valider-sortie-financiere/`,
         infirmierObservations: '/infirmier/observations/',
         liensParente: '/liens-parente/',
         liensParenteParId: (p1) => `/liens-parente/${p1}/`,

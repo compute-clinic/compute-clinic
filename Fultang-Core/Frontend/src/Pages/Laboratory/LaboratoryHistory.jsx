@@ -9,6 +9,7 @@ import { formatApiError } from '../../Utils/formatApiError.js';
 import { useLaboratoryData } from "../../hooks/useLaboratoryData";
 import './LaboratoryStyles.css';
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { libelleStatutExamen } from '../../Utils/statutExamen.js';
 
 export const LaboratoryHistory = () => {
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -303,7 +304,7 @@ export const LaboratoryHistory = () => {
                                 </div>
                                 <div className="flex-1">
                                   <p className="text-sm font-bold text-slate-800 mb-1">
-                                    {exam.name} · <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{exam.status === 'realise' ? 'REALISE' : exam.status.toUpperCase()}</span>
+                                    {exam.name} · <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">{libelleStatutExamen(exam.status)}</span>
                                   </p>
                                   <p className="text-xs text-slate-600 leading-relaxed">
                                     résultats : {exam.resultats || 'N/A'} · interprétation : {exam.interpretation || 'N/A'} · médecin en charge : {exam.medecin || 'N/A'}

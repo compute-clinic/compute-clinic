@@ -242,7 +242,7 @@ export function EmitNeed() {
 
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
-                                    Fournisseur souhaité <span className="text-gray-400 font-normal">(optionnel — CORR-A3-010)</span>
+                                    Fournisseur souhaité <span className="text-gray-400 font-normal">(optionnel)</span>
                                 </label>
                                 <select
                                     value={needInfo.fournisseur_souhaite}

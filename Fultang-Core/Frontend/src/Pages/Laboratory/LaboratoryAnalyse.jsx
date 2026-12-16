@@ -101,7 +101,7 @@ export const LaboratoryAnalyse = () => {
                   <label className="block text-sm font-semibold text-[#185FA5] mb-1.5">Statut examen</label>
                   <select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#185FA5] opacity-50 cursor-not-allowed"
                     name="statut" value="preleve" disabled>
-                    <option value="preleve">PRÉLEVÉ (fixé)</option>
+                    <option value="preleve">Prélevé</option>
                   </select>
                 </div>
                 <div className="flex-1">
@@ -292,7 +292,7 @@ const AnalyseExamCard = ({ exam, onValidate, onCancel }) => {
           <span className="text-xs text-slate-500 mt-1">motif : {exam.motif} · anatomie : {exam.anatomie}</span>
         </div>
         <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 shrink-0 ml-4">
-          {exam.status?.toUpperCase()} → REALISE
+          {exam.status === 'preleve' ? 'Prélevé' : exam.status} → résultat à saisir
         </span>
       </div>
 

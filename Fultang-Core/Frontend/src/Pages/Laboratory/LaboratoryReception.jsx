@@ -6,6 +6,10 @@ import { Filter, Inbox } from "lucide-react";
 import { useLaboratoryData } from "../../hooks/useLaboratoryData";
 import './LaboratoryStyles.css';
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { LIBELLES_STATUT_EXAMEN } from '../../Utils/statutExamen.js';
+
+// Libellés des statuts d'examen : la liste, la fiche et le filtre disent la même chose.
+const LIBELLES_EXAMEN = Object.fromEntries(Object.entries(LIBELLES_STATUT_EXAMEN).map(([k, v]) => [k.toLowerCase(), v]));
 
 export const LaboratoryReception = () => {
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -117,8 +121,9 @@ export const LaboratoryReception = () => {
                     name="statut" value={filters.statut} onChange={handleFilterChange}
                   >
                     <option value="">Tous les statuts</option>
-                    <option value="en_attente">EN_ATTENTE</option>
-                    <option value="realise">REALISE</option>
+                    <option value="en_attente">{LIBELLES_EXAMEN.en_attente}</option>
+                    <option value="preleve">{LIBELLES_EXAMEN.preleve}</option>
+                    <option value="realise">{LIBELLES_EXAMEN.realise}</option>
                   </select>
                 </div>
                 <div className="flex-1">
@@ -199,9 +204,9 @@ export const LaboratoryReception = () => {
                     {p.urgency ? (
                        <span className="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-full text-xs font-medium whitespace-nowrap">Urgence</span>
                     ) : p.statut === 'en_attente' ? (
-                       <span className="px-3 py-1 bg-blue-50 text-[#185FA5] border border-blue-100 rounded-full text-xs font-medium whitespace-nowrap">En attente</span>
+                       <span className="px-3 py-1 bg-blue-50 text-[#185FA5] border border-blue-100 rounded-full text-xs font-medium whitespace-nowrap">{LIBELLES_EXAMEN.en_attente}</span>
                     ) : (
-                       <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-xs font-medium whitespace-nowrap">Réalisé</span>
+                       <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-xs font-medium whitespace-nowrap">{LIBELLES_EXAMEN[p.statut] || p.statut}</span>
                     )}
                   </div>
                 </div>
@@ -356,7 +361,7 @@ const ExamCard = ({ index, examName, motif, anatomie, prescripteur, priorite, st
     <div className="flex justify-between items-center mb-4">
       {index ? <span className="text-sm font-medium text-slate-800">Examen #{index}</span> : <div />}
       <span className={`px-2.5 py-1 rounded-md text-xs font-semibold ${statut === 'EN_ATTENTE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-        {statut}
+        {LIBELLES_EXAMEN[String(statut).toLowerCase()] || statut}
       </span>
     </div>
     

@@ -5,6 +5,7 @@ import { DoctorNavBar } from "./DoctorComponents/DoctorNavBar.jsx";
 import { Loading } from "../../GlobalComponents/Loading.jsx";
 import { doctorApi } from "../../services/doctorApi.js";
 import { FlaskConical, Search, CheckCircle, Clock, Plus, X } from 'lucide-react';
+import { libelleStatutExamen } from '../../Utils/statutExamen.js';
 
 export const DoctorExamsList = () => {
     const [examens, setExamens] = useState([]);
@@ -87,7 +88,7 @@ export const DoctorExamsList = () => {
                                 <FlaskConical className="w-7 h-7 mr-2 text-primary-start" />
                                 Mes examens prescrits
                             </h2>
-                            <p className="text-sm text-gray-500 mt-1">Résultats validés par le laboratoire — saisie au lit pour imagerie (CORR-A3-002)</p>
+                            <p className="text-sm text-gray-500 mt-1">Résultats validés par le laboratoire — saisie au lit pour l'imagerie</p>
                         </div>
                     </div>
 
@@ -105,7 +106,7 @@ export const DoctorExamsList = () => {
                         <div className="flex bg-white p-1 rounded-xl shadow-sm border border-gray-200">
                             {["TOUS", "EN_ATTENTE", "REALISE", "VALIDE"].map(stat => (
                                 <button key={stat} onClick={() => setStatusFilter(stat)} className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${statusFilter === stat ? 'bg-primary-start text-white shadow-md' : 'text-gray-500 hover:text-gray-700'}`}>
-                                    {stat === 'TOUS' ? 'Tous' : stat.replace('_', ' ')}
+                                    {stat === 'TOUS' ? 'Tous' : libelleStatutExamen(stat)}
                                 </button>
                             ))}
                         </div>
@@ -157,7 +158,7 @@ export const DoctorExamsList = () => {
                                                                     ? 'text-blue-800 bg-blue-50 border-blue-200'
                                                                     : 'text-yellow-700 bg-yellow-50 border-yellow-200'
                                                         }`}>
-                                                            {exam.statut === 'REALISE' ? 'Résultat saisi' : exam.statut}
+                                                            {libelleStatutExamen(exam.statut)}
                                                         </span>
                                                     </td>
                                                     <td className="p-4 pr-6">

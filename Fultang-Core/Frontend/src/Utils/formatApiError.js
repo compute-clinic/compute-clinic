@@ -27,6 +27,13 @@ const MESSAGES_GENERAUX = new Set(['detail', 'error', 'non_field_errors', 'messa
 // Clés techniques renvoyées avec certaines erreurs : jamais montrées à l'utilisateur.
 const CLES_TECHNIQUES = new Set(['code', 'status', 'visite_id', 'paiement_expire_le']);
 
+// Messages par défaut de Django REST Framework, en anglais : jamais montrés tels quels.
+const MESSAGES_DRF_ANGLAIS = new Set([
+    'You do not have permission to perform this action.',
+    'Authentication credentials were not provided.',
+    'Given token not valid for any token type',
+]);
+
 const formatFieldErrors = (data) => {
     if (!data || typeof data !== 'object') return null;
     const parts = [];
@@ -47,9 +54,12 @@ export const formatApiError = (error, fallback = "Une erreur est survenue. Rées
     const data = error.response?.data;
 
     if (status === 401) return 'Session expirée — veuillez vous reconnecter.';
-    if (status === 403) return "Vous n'avez pas les droits pour cette action.";
+    // Refus d'une règle de l'établissement (résultats remis au médecin seulement, caisse…) :
+    // le serveur en donne la raison, en français ; on la montre au lieu d'un message général.
+    const raison = typeof data?.detail === 'string' && !MESSAGES_DRF_ANGLAIS.has(data.detail) ? data.detail : null;
+    if (status === 403) return raison || "Vous n'avez pas les droits pour cette action.";
     if (status === 404) return 'Ressource introuvable.';
-    if (status === 402) return data?.error || 'Paiement requis avant cette action.';
+    if (status === 402) return data?.error || raison || 'Paiement requis avant cette action.';
     if (status >= 500) return 'Le serveur est indisponible — réessayez dans quelques instants.';
 
     const formatted = formatFieldErrors(data);

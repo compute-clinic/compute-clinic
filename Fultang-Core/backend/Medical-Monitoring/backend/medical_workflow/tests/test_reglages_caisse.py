@@ -82,6 +82,15 @@ class ReglagesCaisseCoteMedicalTests(DansUnEtablissementMixin, APITestCase):
         self.assertEqual(self.confirmer(f'soin-{soin.id}').data['actes'][f'soin-{soin.id}'], 'paye')
         self.assertEqual(actes_impayes_visite(v), ['la consultation'])
 
+    def test_soins_lus_dans_le_dossier_avec_leur_date(self, _f):
+        # HOS-A2 : le soin enregistré se relit (GET), rattaché à la visite et daté.
+        v = self.ouvrir(config(soins__actes_factures=False))
+        soin = self.soigner()
+        r = self.client.get(f"{URL}/patients/{self.patient.pk}/soins/", **entetes("Infirmiere"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([(s['id'], s['visite']) for s in r.data], [(str(soin.id), v.id)])
+        self.assertIsNotNone(r.data[0]['date_heure'])
+
     def test_soin_non_facture(self, _f):
         v = self.ouvrir(config(soins__actes_factures=False))
         self.assertFalse(self.soigner().facture)
@@ -167,9 +176,10 @@ class SejourPayeALaSortieTests(DansUnEtablissementMixin, APITestCase):
             f'hospitalisation-{h.id}']}, format='json', HTTP_X_INTERNAL_SERVICE_TOKEN=JETON, HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
         self.assertEqual(r.data['actes'][f'hospitalisation-{h.id}'], 'paye')
         self.assertNotIn("l'hospitalisation", actes_impayes_visite(v))
-        r = self.client.post(f"{URL}/hospitalisations/{h.id}/valider-sortie-financiere/", {}, format='json',
-                             **entetes('Caissier'))
-        self.assertEqual(r.status_code, 200, r.data)
+        # Séjour payé après la sortie médicale : la sortie financière se fait d'elle-même (lit libéré).
+        h.refresh_from_db()
+        self.assertTrue(h.validation_financiere)
+        self.assertEqual(h.statut, 'TERMINE')
 
     def test_solde_non_exige_la_sortie_reste_possible(self, _f):
         h = self.hospi(self.visite(False))

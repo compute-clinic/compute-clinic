@@ -475,3 +475,29 @@ J'ai corrigé la liste des services proposés pour une hospitalisation : elle co
 - **Modifiés** :
   - `Frontend/src/Utils/allergies.js`
   - `Frontend/src/Pages/Doctor/ConsultationPage.jsx`, `Frontend/src/Pages/Specialist/SpecialistConsultationPage.jsx`
+
+## 28. Parcours patient rejoué à l'écran : laboratoire, hospitalisation, sortie
+
+J'ai corrigé le séjour facturé à 0 FCFA : dans les tarifs, « Hospitalisation (6+ jours) » à 0 FCFA écrasait le prix du type ; le séjour passait « sans frais » et le patient sortait sans le payer. Un tarif à 0 n'écrase plus le prix d'un type.
+
+J'ai corrigé la fin du séjour : aucun écran n'appelait la sortie financière, l'hospitalisation restait « en cours de sortie » et le lit occupé. Le séjour se termine maintenant de lui-même quand la caisse l'encaisse après la sortie médicale ; l'infirmière peut aussi « Clore le séjour » (refusé par le serveur si l'établissement exige le solde et qu'il n'est pas payé).
+
+J'ai corrigé les soins dans le dossier (HOS-A2) : le serveur ne savait pas relire les soins d'un patient, et l'écran n'affichait que ceux « sans visite », alors que chaque soin est rattaché à la visite. Les soins du séjour s'affichent, datés (médical 0029).
+
+J'ai corrigé le dossier vu par l'infirmière : nom du médecin au lieu de son identifiant, statut réel de l'examen et résultat validé lisible.
+
+J'ai corrigé les écrans du laboratoire et du médecin : statuts d'examen en clair (« Prélevé », « Résultat saisi », « Validé ») au lieu des codes bruts, la liste et la fiche disent la même chose.
+
+J'ai corrigé les refus des règles de l'établissement : l'écran montrait « Vous n'avez pas les droits » ; il montre maintenant la raison donnée par le serveur (par exemple « Patient hospitalisé : les résultats sont remis au médecin seulement »).
+
+J'ai corrigé la sortie médicale : le type de sortie se tapait en code dans une fenêtre du navigateur (« AUTORISEE, CONTRE_AVIS ou EVASION ») ; c'est maintenant un choix dans une fenêtre de l'application.
+
+J'ai corrigé l'hospitalisation : seuls les services qui ont des lits sont proposés (le nombre de places était lu dans le mauvais champ) ; les salles portent le nom du service au lieu de « Service #6 » ; « Administrer un soin » n'est plus proposé avant l'affectation d'un lit (HOS-A1).
+
+J'ai retiré les références internes affichées à l'utilisateur (« CORR-A4-002 », « RG-WP-013 »…), et le médecin est prévenu s'il termine une consultation sans diagnostic.
+
+- **Ajoutés** : `backend/Medical-Monitoring/backend/medical_workflow/migrations/0029_soin_date_heure.py`, `Frontend/src/Utils/statutExamen.js`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/` : `patient/views.py`, `medical_workflow/models/hospitalization.py`, `medical_workflow/serializers.py`, `medical_workflow/views_interne.py`, `medical_workflow/tests/test_reglages_caisse.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
+  - `Frontend/src/` : `Utils/formatApiError.js`, `constants/apiRoutes.js`, `Pages/Laboratory/` (`LaboratoryReception.jsx`, `LaboratoryAnalyse.jsx`, `LaboratoryResults.jsx`, `LaboratoryHistory.jsx`), `Pages/Nurse/` (`NurseHospitalizations.jsx`, `NurseAssignRoomModal.jsx`, `ConsultationHistory.jsx`, `PatientParameters.jsx`), `Pages/Doctor/` (`ConsultationPage.jsx`, `DoctorExamsList.jsx`), `Pages/Receptionist/ScheduleAppointmentModal.jsx`, `Pages/ComptaMatiere/EmitNeed.jsx`

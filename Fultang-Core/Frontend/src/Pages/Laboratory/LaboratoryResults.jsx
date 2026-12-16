@@ -115,7 +115,7 @@ export const LaboratoryResults = () => {
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:border-[#185FA5] focus:ring-1 focus:ring-[#185FA5] opacity-50 cursor-not-allowed" 
                     name="statut" value="realise" disabled
                   >
-                    <option value="realise">REALISE (Fixé)</option>
+                    <option value="realise">Résultat saisi</option>
                   </select>
                 </div>
                 <div className="flex-1">
@@ -353,7 +353,7 @@ const ResultExamCard = ({ examId, examName, motif, anatomie, medecin, resultats,
           <span className="text-xs text-slate-500 mt-1">motif : {motif} · anatomie : {anatomie}</span>
         </div>
         <span className={`px-2.5 py-1 rounded-md text-xs font-semibold shrink-0 ml-4 ${estValide ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-          {estValide ? 'VALIDE' : 'REALISE — en attente de validation'}
+          {estValide ? 'Validé' : 'Résultat saisi — en attente de validation'}
         </span>
       </div>
 

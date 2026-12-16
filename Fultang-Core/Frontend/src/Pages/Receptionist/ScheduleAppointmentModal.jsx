@@ -178,7 +178,7 @@ export function ScheduleAppointmentModal({ isOpen, onClose, patient, appointment
                             type="info"
                             showIcon
                             className="rounded-2xl"
-                            message="CORR-A3-005 : la réception et l'infirmier peuvent programmer un RDV. Le médecin consulte son planning ; seule la réception ouvre le dossier de visite et encaisse à la caisse."
+                            message="La réception et l'infirmier peuvent programmer un RDV. Le médecin consulte son planning ; seule la réception ouvre le dossier de visite et encaisse à la caisse."
                         />
 
                         {/* Success Overlay */}

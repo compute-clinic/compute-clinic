@@ -102,7 +102,7 @@ class PatientViewSet(viewsets.ModelViewSet):
         modèle de données.
         """
         permissions = super().get_permissions()
-        if self.action == 'enregistrer_soin':
+        if self.action == 'enregistrer_soin' and self.request.method == 'POST':
             permissions = list(permissions) + [HasFunctionalServiceEnabled.for_service('SOINS_INFIRMIERS')()]
         return permissions
 
@@ -181,11 +181,19 @@ class PatientViewSet(viewsets.ModelViewSet):
         )
         return Response(serializer.data)
 
-    @action(detail=True, methods=['post'], url_path='soins')
+    @action(detail=True, methods=['get', 'post'], url_path='soins')
     def enregistrer_soin(self, request, pk=None):
-        """Enregistre un soin administré à ce patient."""
+        """GET : soins administrés à ce patient, du plus récent au plus ancien (dossier, séjour).
+        POST : enregistre un soin administré à ce patient."""
+        from django.db.models import F
         from medical_workflow.serializers import SoinAdministreSerializer
         patient = self.get_object()
+        if request.method == 'GET':
+            from medical_workflow.models import SoinAdministre
+            soins = SoinAdministre.objects.filter(patient=patient).order_by(F('date_heure').desc(nulls_last=True))
+            self._log_access(PatientAccessLog.Action.READ_DOSSIER, patient=patient,
+                             resource=f"patients/{patient.pk}/soins/")
+            return Response(SoinAdministreSerializer(soins, many=True).data)
         data = request.data.copy()
         data['patient'] = patient.id
         from medical_workflow.models import Visite

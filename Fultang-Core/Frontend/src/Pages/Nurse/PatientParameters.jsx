@@ -277,7 +277,7 @@ export const PatientParameters = () => {
                                         </select>
                                     </div>
                                     <div className="col-span-1 md:col-span-2 border-t border-gray-100 pt-4">
-                                        <h4 className="text-sm font-bold text-gray-700 mb-3">Allergies (RG-WP-013)</h4>
+                                        <h4 className="text-sm font-bold text-gray-700 mb-3">Allergies</h4>
                                         <div className="flex gap-4 mb-4">
                                             <label className="flex items-center gap-2 text-sm">
                                                 <input type="radio" name="a_des_allergies" value="non" checked={parameters.a_des_allergies === 'non'} onChange={handleInputChange} />
@@ -304,7 +304,7 @@ export const PatientParameters = () => {
 
                                     <div className="col-span-1 md:col-span-2 border-t border-gray-100 pt-4 mt-2">
                                         <h4 className="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
-                                            <FlaskConical className="w-4 h-4" /> Antécédents médicaux (RG-WP-008)
+                                            <FlaskConical className="w-4 h-4" /> Antécédents médicaux
                                         </h4>
                                         <div className="flex gap-4 mb-4">
                                             <label className="flex items-center gap-2 text-sm">

@@ -109,7 +109,23 @@ class ActesPaiementConfirmeView(APIView):
             acte.quittance_id = quittance_id
             acte.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id'])
             resultats[ident] = 'paye'
+            if genre == 'hospitalisation':
+                self._sortie_financiere_si_prete(acte)
         return Response({'quittance_id': quittance_id, 'actes': resultats})
+
+    @staticmethod
+    def _sortie_financiere_si_prete(hosp):
+        """Séjour payé alors que la sortie médicale est validée : la sortie financière est faite,
+        le séjour se termine et le lit est libéré. Aucun écran ne l'appelait : le patient restait
+        « en cours de sortie » pour toujours."""
+        from .models.choices import StatutHospitalisation
+        if hosp.statut != StatutHospitalisation.EN_SORTIE or not hosp.validation_medicale \
+                or hosp.validation_financiere:
+            return
+        hosp.validation_financiere = True
+        hosp.date_validation_financiere = timezone.now()
+        hosp.statut = StatutHospitalisation.TERMINE
+        hosp.save(update_fields=['validation_financiere', 'date_validation_financiere', 'statut'])
 
     @staticmethod
     def _carnet_paye(visite_id):

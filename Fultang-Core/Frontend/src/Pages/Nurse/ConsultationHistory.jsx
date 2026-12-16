@@ -11,6 +11,7 @@ import {
     CheckCircle2, Clock, AlertCircle, MessageCircle,
     BedDouble
 } from 'lucide-react';
+import { libelleStatutExamen } from '../../Utils/statutExamen.js';
 
 export const ConsultationHistory = () => {
     const { id } = useParams();
@@ -37,8 +38,8 @@ export const ConsultationHistory = () => {
             setHospitalisations(hospData);
             
             const soinsData = await nurseApi.getPatientSoins(id);
-            // On isole les soins qui ne sont rattachés à aucune visite (soins d'hospitalisation continus)
-            setOrphanSoins(soinsData.filter(s => !s.visite));
+            // Tous les soins du patient ; ceux du séjour sont choisis à l'affichage (HOS-A2).
+            setOrphanSoins(Array.isArray(soinsData) ? soinsData : []);
             
             if (visitesData.length > 0) setOpenVisiteId(visitesData[0].id);
         } catch (err) {
@@ -63,6 +64,9 @@ export const ConsultationHistory = () => {
     
     // Trouver l'hospitalisation en cours s'il y en a une
     const activeHosp = hospitalisations.find(h => h.statut === 'EN_COURS');
+    // HOS-A2 : un soin est rattaché à la visite en cours (facturation) ; ceux du séjour sont
+    // donc ceux de la visite de l'hospitalisation, plus les anciens soins sans visite.
+    const soinsSejour = orphanSoins.filter(s => !s.visite || (activeHosp?.visite && s.visite === activeHosp.visite));
 
     return (
         <CustomDashboard linkList={nurseNavLink} requiredRole="nurse" requiredFunctionalService="SOINS_INFIRMIERS">
@@ -109,17 +113,25 @@ export const ConsultationHistory = () => {
                                     
                                     <div className="p-5">
                                         <h3 className="text-xs font-bold text-gray-400 uppercase mb-3">Soins Administrés pendant le séjour</h3>
-                                        {orphanSoins.length === 0 ? (
+                                        {soinsSejour.length === 0 ? (
                                             <p className="text-sm text-gray-400 italic">Aucun soin continu enregistré pour le moment.</p>
                                         ) : (
                                             <div className="space-y-3">
-                                                {orphanSoins.map((soin) => (
+                                                {soinsSejour.map((soin) => (
                                                     <div key={soin.id} className={`p-3 rounded-xl border text-sm ${soin.observation?.includes("ANOMALIE") ? 'bg-amber-50 border-amber-200' : 'bg-gray-50 border-gray-100'}`}>
                                                         <div className="flex items-center gap-2 mb-2">
                                                             <Syringe className="w-3.5 h-3.5 text-amber-600" />
                                                             <span className="font-bold text-gray-800">{soin.nom}</span>
                                                             <span className="text-xs text-gray-400">{soin.type_soin}</span>
+                                                            {soin.date_heure && (
+                                                                <span className="text-xs text-gray-400 ml-auto">
+                                                                    {new Date(soin.date_heure).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                                                                </span>
+                                                            )}
                                                         </div>
+                                                        {soin.description && (
+                                                            <p className="text-xs text-gray-500 mb-1">{soin.description}</p>
+                                                        )}
                                                         {soin.motif && (
                                                             <p className="text-xs text-gray-500 mb-1"><span className="font-semibold">Motif:</span> {soin.motif}</p>
                                                         )}
@@ -194,7 +206,7 @@ export const ConsultationHistory = () => {
                                                             <div key={c.id} className="p-4 bg-indigo-50/30 rounded-xl border border-indigo-100/50">
                                                                 <div className="flex items-center gap-2 mb-3">
                                                                     <Stethoscope className="w-4 h-4 text-indigo-600" />
-                                                                    <span className="text-xs font-bold text-indigo-700 uppercase">Consultation — {c.medecin_charge}</span>
+                                                                    <span className="text-xs font-bold text-indigo-700 uppercase">Consultation — {c.medecin_nom || 'médecin non renseigné'}</span>
                                                                 </div>
                                                                 {c.symptomes.length > 0 && (
                                                                     <div className="flex flex-wrap gap-1.5 mb-3">
@@ -232,13 +244,22 @@ export const ConsultationHistory = () => {
                                                         {visite.examens.length > 0 && (
                                                             <div className="flex flex-wrap gap-2">
                                                                 {visite.examens.map((ex) => (
-                                                                    <div key={ex.id} className="flex items-center gap-2 px-3 py-2 bg-purple-50 rounded-lg border border-purple-100 text-sm">
-                                                                        <FlaskConical className="w-3.5 h-3.5 text-purple-500" />
-                                                                        <span className="font-medium text-purple-800">{ex.nom}</span>
-                                                                        <span className="text-[10px] text-purple-400">{ex.anatomie}</span>
-                                                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${ex.statut === 'REALISE' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                                                                            {ex.statut === 'REALISE' ? '✓' : '⏳'}
-                                                                        </span>
+                                                                    <div key={ex.id} className="px-3 py-2 bg-purple-50 rounded-lg border border-purple-100 text-sm">
+                                                                        <div className="flex items-center gap-2">
+                                                                            <FlaskConical className="w-3.5 h-3.5 text-purple-500" />
+                                                                            <span className="font-medium text-purple-800">{ex.nom}</span>
+                                                                            {ex.anatomie && <span className="text-[10px] text-purple-400">{ex.anatomie}</span>}
+                                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${ex.statut === 'VALIDE' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                                                {libelleStatutExamen(ex.statut)}
+                                                                            </span>
+                                                                        </div>
+                                                                        {/* DOS-A1 / CLO-3 : le résultat validé est lisible dans le dossier. */}
+                                                                        {ex.statut === 'VALIDE' && ex.resultat?.resultats && (
+                                                                            <p className="text-xs text-gray-700 mt-1.5">
+                                                                                {ex.resultat.resultats}
+                                                                                {ex.resultat.interpretation && <span className="text-gray-500"> — {ex.resultat.interpretation}</span>}
+                                                                            </p>
+                                                                        )}
                                                                     </div>
                                                                 ))}
                                                             </div>

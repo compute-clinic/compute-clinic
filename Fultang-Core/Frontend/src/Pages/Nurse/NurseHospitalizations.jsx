@@ -9,6 +9,7 @@ import axiosInstance from "../../Utils/axiosInstance.js";
 import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 import { Bed, User, Home, Plus, Activity, ChevronRight, Search, X, CheckCircle2, AlertCircle, BedDouble, MapPin } from 'lucide-react';
 import NurseAssignRoomModal from './NurseAssignRoomModal.jsx';
+import { Modal, Radio, Input, message } from 'antd';
 
 import { ROUTES } from '../../constants/apiRoutes';
 export const NurseHospitalizations = () => {
@@ -22,6 +23,11 @@ export const NurseHospitalizations = () => {
     const [pasHospiMotifType, setPasHospiMotifType] = useState('refus_patient');
     const [pasHospiDetail, setPasHospiDetail] = useState('');
     const [pasHospiSaving, setPasHospiSaving] = useState(false);
+    // Sortie médicale : choix du type dans une fenêtre (avant : code à taper dans le navigateur).
+    const [sortieTarget, setSortieTarget] = useState(null);
+    const [typeSortie, setTypeSortie] = useState('AUTORISEE');
+    const [notesSortie, setNotesSortie] = useState('');
+    const [sortieEnCours, setSortieEnCours] = useState(false);
 
     // Care Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -108,23 +114,52 @@ export const NurseHospitalizations = () => {
         }
     };
 
-    const handleValiderSortieMedicale = async (hosp) => {
-        const type = window.prompt('Type de sortie : AUTORISEE, CONTRE_AVIS ou EVASION', 'AUTORISEE');
-        if (!type) return;
-        const notes = type !== 'AUTORISEE' ? window.prompt('Notes obligatoires :') : '';
-        if (type !== 'AUTORISEE' && !notes?.trim()) {
-            alert('Notes requises pour CONTRE_AVIS ou EVASION.');
+    const handleValiderSortieMedicale = (hosp) => {
+        setTypeSortie('AUTORISEE');
+        setNotesSortie('');
+        setSortieTarget(hosp);
+    };
+
+    const confirmerSortieMedicale = async () => {
+        if (typeSortie !== 'AUTORISEE' && !notesSortie.trim()) {
+            message.warning('Précisez les circonstances : elles sont obligatoires pour une sortie contre avis ou une évasion.');
             return;
         }
+        setSortieEnCours(true);
         try {
-            await axiosInstance.post(ROUTES.medical.hospitalisationsValiderSortieMedicale(hosp.id), {
-                type_sortie: type.toUpperCase(),
-                notes_sortie: notes || '',
+            await axiosInstance.post(ROUTES.medical.hospitalisationsValiderSortieMedicale(sortieTarget.id), {
+                type_sortie: typeSortie,
+                notes_sortie: notesSortie.trim(),
             });
+            message.success('Sortie médicale validée : le patient passe à la caisse pour la sortie financière.');
+            setSortieTarget(null);
             await loadHospitalizations();
         } catch (err) {
-            alert(err.response?.data?.error || 'Validation médicale impossible.');
+            message.error(err.response?.data?.error || err.response?.data?.detail || 'Validation médicale impossible.');
+        } finally {
+            setSortieEnCours(false);
         }
+    };
+
+    // Sortie financière : le patient a quitté son lit. Le serveur la refuse tant que le séjour
+    // n'est pas payé quand l'établissement exige le solde (réglage « sortie.solde_exige »).
+    // Elle se fait aussi d'elle-même quand la caisse encaisse le séjour.
+    const handleCloreSejour = (hosp) => {
+        Modal.confirm({
+            title: 'Clore le séjour',
+            content: `${hosp.patient?.nom || ''} ${hosp.patient?.prenom || ''} quitte son lit, qui redevient libre.`,
+            okText: 'Clore le séjour',
+            cancelText: 'Annuler',
+            onOk: async () => {
+                try {
+                    await axiosInstance.post(ROUTES.medical.hospitalisationsValiderSortieFinanciere(hosp.id));
+                    message.success('Séjour terminé : le lit est libéré.');
+                    await loadHospitalizations();
+                } catch (err) {
+                    message.error(err.response?.data?.error || err.response?.data?.detail || 'Le séjour ne peut pas être clos.');
+                }
+            },
+        });
     };
 
     const handleOpenCareModal = (patient) => {
@@ -145,7 +180,7 @@ export const NurseHospitalizations = () => {
             
             setIsModalOpen(false);
             setCareForm({ type_soin: '', nom: '', motif: '', description: '', observation: '' });
-            alert("Le soin a été enregistré avec succès !");
+            message.success("Le soin a été enregistré.");
         } catch (err) {
             alert("Erreur lors de l'enregistrement du soin.");
         } finally {
@@ -208,7 +243,11 @@ export const NurseHospitalizations = () => {
                                                     : 'bg-green-50 text-green-700 border-green-100'
                                             }`}>
                                                 {hosp.statut === 'EN_SORTIE'
-                                                    ? 'En cours de sortie'
+                                                    ? (!hosp.validation_medicale
+                                                        ? 'En cours de sortie'
+                                                        : hosp.paiement_valide
+                                                            ? 'Sortie validée — séjour payé'
+                                                            : 'Sortie validée — séjour à régler à la caisse')
                                                     : hosp.statut === 'EN_ATTENTE_LIT'
                                                         ? 'Demande médecin — à valider'
                                                         : hosp.needsRoomAssignment
@@ -300,6 +339,17 @@ export const NurseHospitalizations = () => {
                                                     Valider sortie médicale
                                                 </button>
                                             )}
+                                            {hosp.statut === 'EN_SORTIE' && hosp.validation_medicale && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCloreSejour(hosp)}
+                                                    className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs"
+                                                >
+                                                    Clore le séjour
+                                                </button>
+                                            )}
+                                            {/* HOS-A1 : pas de soin d'hospitalisation avant l'affectation d'un lit. */}
+                                            {!hosp.needsRoomAssignment && (
                                             <button 
                                                 onClick={() => handleOpenCareModal(hosp.patient)}
                                                 className="flex-1 flex items-center justify-center px-4 py-2 bg-gradient-to-r from-primary-start to-primary-end text-white rounded-xl font-bold text-sm shadow-sm hover:opacity-90 transition-all"
@@ -307,6 +357,7 @@ export const NurseHospitalizations = () => {
                                                 <Plus className="w-4 h-4 mr-2" />
                                                 Administrer un soin
                                             </button>
+                                            )}
                                             <button 
                                                 onClick={() => navigate(AppRoutesPaths.patientDetailsPage.replace(':id', hosp.patient.id || "P-4587"))}
                                                 className="flex items-center justify-center px-4 py-2 border border-gray-200 text-gray-600 rounded-xl font-bold text-sm hover:bg-gray-50 transition-all"
@@ -403,6 +454,36 @@ export const NurseHospitalizations = () => {
                             </div>
                         </div>
                     )}
+
+                    <Modal
+                        open={Boolean(sortieTarget)}
+                        title="Valider la sortie médicale"
+                        okText="Valider la sortie"
+                        cancelText="Annuler"
+                        confirmLoading={sortieEnCours}
+                        onOk={confirmerSortieMedicale}
+                        onCancel={() => setSortieTarget(null)}
+                    >
+                        {sortieTarget && (
+                            <p className="text-sm text-gray-600 mb-3">
+                                {sortieTarget.patient?.nom} {sortieTarget.patient?.prenom}
+                            </p>
+                        )}
+                        <Radio.Group value={typeSortie} onChange={(e) => setTypeSortie(e.target.value)} className="flex flex-col gap-2">
+                            <Radio value="AUTORISEE">Sortie autorisée par le médecin</Radio>
+                            <Radio value="CONTRE_AVIS">Sortie contre avis médical</Radio>
+                            <Radio value="EVASION">Évasion (départ sans autorisation)</Radio>
+                        </Radio.Group>
+                        {typeSortie !== 'AUTORISEE' && (
+                            <Input.TextArea
+                                className="mt-3"
+                                rows={3}
+                                value={notesSortie}
+                                onChange={(e) => setNotesSortie(e.target.value)}
+                                placeholder="Circonstances (obligatoire)"
+                            />
+                        )}
+                    </Modal>
 
                     <NurseAssignRoomModal
                         isOpen={Boolean(assignTarget)}

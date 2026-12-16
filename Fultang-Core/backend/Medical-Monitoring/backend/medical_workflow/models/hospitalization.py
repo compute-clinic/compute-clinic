@@ -76,6 +76,8 @@ class SoinAdministre(models.Model):
     nom = models.CharField(max_length=255, verbose_name=_("Nom du soin"))
     description = models.TextField(blank=True, null=True, verbose_name=_("Description"))
     observation = models.TextField(blank=True, null=True, verbose_name=_("Observation"))
+    # Date de l'acte, montrée dans le dossier (les soins enregistrés avant n'en ont pas).
+    date_heure = models.DateTimeField(auto_now_add=True, null=True, verbose_name=_("Date et heure du soin"))
     # Réglage « soins.actes_factures » (copié dans la visite) : l'acte infirmier est payé à l'unité.
     facture = models.BooleanField(default=False, verbose_name=_("Facturé à l'unité"))
     paiement_valide = models.BooleanField(default=False, verbose_name=_("Payé à la caisse"))

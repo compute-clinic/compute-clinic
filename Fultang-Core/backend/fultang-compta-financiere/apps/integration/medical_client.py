@@ -55,7 +55,11 @@ def _load_tarif_cache() -> dict[str, int]:
             key = (p.libelle or p.code or '').upper()
             if key:
                 cache[key] = int(p.tarif)
-            cache[p.type_prestation.upper()] = int(p.tarif)
+            # Prix d'un type (« HOSPITALISATION ») : un tarif à 0 (non renseigné, comme
+            # « Hospitalisation (6+ jours) ») n'écrase pas le prix du type, sinon le séjour
+            # passait « sans frais » et le patient sortait sans le payer.
+            if int(p.tarif) > 0:
+                cache[p.type_prestation.upper()] = int(p.tarif)
     except Exception as exc:
         logger.warning('[MedicalClient] tarifs DB ignorés: %s', exc)
     _TARIF_CACHE[cle] = (time.monotonic() + DUREE_CACHE_TARIFS, cache)

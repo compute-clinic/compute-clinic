@@ -5,6 +5,8 @@ import { BedDouble, X, Home, MapPin, CheckCircle2 } from 'lucide-react';
 import { Loading } from '../../GlobalComponents/Loading.jsx';
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
+import { getAllServices } from '../../services/servicesApi.js';
+import { getServiceId } from '../../constants/personnelPostes.js';
 export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization, onAssigned }) {
     NurseAssignRoomModal.propTypes = {
         isOpen: PropTypes.bool.isRequired,
@@ -35,9 +37,18 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
     const fetchRooms = async () => {
         setIsLoadingRooms(true);
         try {
-            const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles));
+            // Les salles ne connaissent que le numéro du service (« Service #6 ») : le nom vient du personnel.
+            const [response, services] = await Promise.all([
+                axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.salles)),
+                getAllServices().catch(() => null),
+            ]);
             const raw = response.data;
-            const allRooms = Array.isArray(raw) ? raw : (raw?.results || []);
+            const listeServices = services?.results || services?.data || services || [];
+            const nomDe = new Map((Array.isArray(listeServices) ? listeServices : [])
+                .map((s) => [String(getServiceId(s)), s.nom_service || s.nom || s.name]));
+            const allRooms = (Array.isArray(raw) ? raw : (raw?.results || [])).map((r) => ({
+                ...r, service_nom: nomDe.get(String(r.service_id ?? r.service)) || r.service_nom,
+            }));
             const serviceNom = (hospitalization?.service || '').trim().toLowerCase();
             const serviceId = hospitalization?.service_id;
             const libres = allRooms.filter((r) => r.statut === 'DISPONIBLE'

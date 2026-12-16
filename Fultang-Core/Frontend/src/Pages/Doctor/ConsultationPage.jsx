@@ -21,6 +21,7 @@ import { getAllServices } from "../../services/servicesApi.js";
 import { getServiceId } from "../../constants/personnelPostes.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
+import { Modal, message } from 'antd';
 
 const STATUTS_HOSPITALISATION = {
     EN_ATTENTE_LIT: 'En attente du lit',
@@ -78,7 +79,7 @@ export const ConsultationPage = () => {
             const tous = Array.isArray(list) ? list : [];
             const listeSalles = Array.isArray(salles) ? salles : (salles?.results || null);
             if (!listeSalles) { setServicesHosp(tous); return; }
-            const avecLits = new Set(listeSalles.filter((x) => (x.nb_lits ?? x.capacite ?? 0) > 0)
+            const avecLits = new Set(listeSalles.filter((x) => (x.nb_places_total ?? x.nb_lits ?? x.capacite ?? 0) > 0)
                 .map((x) => String(x.service_id ?? x.service)));
             const filtres = tous.filter((s) => avecLits.has(String(getServiceId(s))));
             setServicesHosp(filtres.length ? filtres : tous);
@@ -234,7 +235,7 @@ export const ConsultationPage = () => {
         e.preventDefault();
         if(!newDiagnostic.libelle) return;
         if (!examenPhysiqueEnregistre.trim()) {
-            alert('CORR-A4-002 : enregistrez d\'abord l\'examen physique (onglet Examen physique).');
+            message.warning("Enregistrez d'abord l'examen physique (onglet « Examen physique ») : le diagnostic s'appuie sur lui.");
             setActiveTab('examen_physique');
             return;
         }
@@ -344,7 +345,20 @@ export const ConsultationPage = () => {
     };
 
     const handleTerminerConsultation = async () => {
-        if(window.confirm("Terminer la consultation ? Le patient passera ensuite à la caisse pour les examens et médicaments prescrits ; sa sortie sera enregistrée à l'accueil.")) {
+        // Une consultation se conclut par un diagnostic : on le rappelle avant de terminer sans.
+        const texte = "Terminer la consultation ? Le patient passera ensuite à la caisse pour les examens et médicaments prescrits ; sa sortie sera enregistrée à l'accueil.";
+        const confirme = await new Promise((resolve) => Modal.confirm({
+            title: diagnostics.length === 0 ? 'Aucun diagnostic enregistré' : 'Terminer la consultation',
+            content: diagnostics.length === 0
+                ? "Aucun diagnostic n'est enregistré pour cette consultation. " + texte
+                : texte,
+            okText: 'Terminer la consultation',
+            cancelText: 'Revenir à la consultation',
+            okButtonProps: diagnostics.length === 0 ? { danger: true } : undefined,
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+        }));
+        if (confirme) {
             try {
                 // Le médecin termine ses soins ; la sortie (clôture de la visite) se fait
                 // à l'accueil après règlement de tous les frais (RG-WP-005).
@@ -369,7 +383,7 @@ export const ConsultationPage = () => {
             } catch (error) {
                 const msg = error.response?.data?.error
                     || (error.response?.status === 402
-                        ? "RG-WP-005 : clôture impossible sans règlement enregistré à la caisse."
+                        ? "Clôture impossible : aucun règlement n'est enregistré à la caisse."
                         : "Erreur lors de la clôture.");
                 alert(msg);
             }
