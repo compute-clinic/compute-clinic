@@ -5,6 +5,7 @@
 # Usage (Ubuntu / Linux, macOS, ou Windows avec demarrer.bat) :
 #   ./demarrer.sh              prépare, construit, lance, remplit (1re fois) et teste
 #   ./demarrer.sh tester       refait seulement les tests
+#   ./demarrer.sh reparer      répare « Identifiants invalides » sans tout reconstruire
 #   ./demarrer.sh etat         affiche l'état des conteneurs
 #   ./demarrer.sh arreter      arrête tout (les données sont gardées)
 #   ./demarrer.sh journaux X   affiche les 60 dernières lignes du conteneur fultang-X
@@ -173,7 +174,10 @@ peupler() {
     if [ -f "$MARQUE" ] && [ "${1:-}" != "force" ]; then
         titre "Données de démonstration"
         ok "Déjà chargées (pour recommencer : ./demarrer.sh repeupler)"
-        return 0
+        # Sans l'hôpital principal au registre, toute connexion répond « Identifiants
+        # invalides » : on le vérifie à chaque lancement (commande sans danger si relancée).
+        rattacher
+        return
     fi
     titre "Chargement des données de démonstration"
     if ! bash "$BACK/apply_seed.sh"; then
@@ -197,6 +201,16 @@ rattacher() {
     else
         ko "Le rattachement à l'hôpital principal a échoué (voir les messages ci-dessus)"; return 1
     fi
+}
+
+reparer() {
+    titre "Reconstruction de la passerelle"
+    compose "" up -d --build api-gateway || { ko "La passerelle n'a pas été reconstruite"; return 1; }
+    attendre_port fultang-gateway 8080 120 || return 1
+    rattacher || return 1
+    info "Pause d'une minute (limite de 5 connexions par minute)"
+    sleep 61
+    tester
 }
 
 # --- Tests -------------------------------------------------------------------
@@ -292,12 +306,13 @@ arreter() {
 
 case "${1:-tout}" in
     tout)       verifier_docker; preparer; lancer; attendre; peupler; tester ;;
+    reparer)    verifier_docker; reparer ;;
     tester)     tester ;;
     etat)       etat ;;
     arreter)    arreter ;;
     journaux)   docker logs --tail 60 "fultang-${2:?nom du service, ex. compta-matiere-backend}" ;;
     repeupler)  peupler force ;;
     rattacher)  rattacher ;;
-    -h|--help|aide) sed -n 2,17p "$0" ;;
+    -h|--help|aide) sed -n 2,18p "$0" ;;
     *)          echo "Commande inconnue : $1 (voir ./demarrer.sh aide)"; exit 1 ;;
 esac
