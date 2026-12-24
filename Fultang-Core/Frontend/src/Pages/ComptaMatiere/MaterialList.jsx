@@ -22,6 +22,13 @@ import { materielMedicalApi, materielDurableApi } from "../../services/comptabil
 import { brandFooter } from '../../constants/branding.js';
 import { formatMontantPdf } from '../../Utils/formatMontantPdf.js';
 
+// Couleurs de l'état d'un matériel durable (MaterielDurable.EtatChoices).
+const STATE_STYLES = {
+    BON_ETAT: "bg-green-100 text-green-800",
+    EN_REPARATION: "bg-orange-100 text-orange-800",
+    REFORME: "bg-gray-200 text-gray-700"
+};
+
 export function MaterialList() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -102,7 +109,8 @@ export function MaterialList() {
                 prixAchat: parseFloat(m.prix_achat_unitaire) || 0,
                 prixVente: null,
                 dateEnregistrement: m.date_Enregistrement?.split('T')[0] || '-',
-                etat: m.Etat_display || m.Etat
+                etat: m.Etat_display || m.Etat,
+                stateCode: m.Etat
             }));
 
             setMaterials([...medicaux, ...durables]);
@@ -166,7 +174,8 @@ export function MaterialList() {
         doc.text("Code", margin + 2, yPos);
         doc.text("Nom", margin + 25, yPos);
         doc.text("Catégorie", margin + 75, yPos);
-        doc.text("Qté", margin + 115, yPos);
+        doc.text("Qté", margin + 95, yPos);
+        doc.text("État", margin + 107, yPos);
         doc.text("Emplacement", margin + 130, yPos);
         doc.text("Prix Achat", margin + 165, yPos);
 
@@ -194,7 +203,8 @@ export function MaterialList() {
             doc.text(material.code, margin + 2, yPos);
             doc.text(material.name.substring(0, 25), margin + 25, yPos);
             doc.text(material.category === "Matériel Médical" ? "Médical" : "Durable", margin + 75, yPos);
-            doc.text(String(material.quantity), margin + 115, yPos);
+            doc.text(String(material.quantity), margin + 95, yPos);
+            doc.text(material.etat || "-", margin + 107, yPos);
             doc.text(material.location.substring(0, 15), margin + 130, yPos);
             doc.text(formatMontantPdf(material.prixAchat), margin + 165, yPos);
 
@@ -314,6 +324,7 @@ export function MaterialList() {
                                 <th className="px-4 py-3 text-left text-sm font-semibold">Nom</th>
                                 <th className="px-4 py-3 text-center text-sm font-semibold">Catégorie</th>
                                 <th className="px-4 py-3 text-center text-sm font-semibold">Qté</th>
+                                <th className="px-4 py-3 text-center text-sm font-semibold">État</th>
                                 <th className="px-4 py-3 text-left text-sm font-semibold">Emplacement</th>
                                 <th className="px-4 py-3 text-right text-sm font-semibold">Prix Achat</th>
                                 <th className="px-4 py-3 text-right text-sm font-semibold">Prix Vente</th>
@@ -335,7 +346,7 @@ export function MaterialList() {
                                             {material.name}
                                         </td>
                                         <td className="px-4 py-3 text-center">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${material.category === "Matériel Médical"
+                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${material.category === "Matériel Médical"
                                                 ? "bg-red-100 text-red-800"
                                                 : "bg-blue-100 text-blue-800"
                                                 }`}>
@@ -350,6 +361,13 @@ export function MaterialList() {
                                             <span className={`font-bold ${material.quantity < 10 ? 'text-red-600' : 'text-green-600'}`}>
                                                 {material.quantity}
                                             </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-center text-sm text-gray-500">
+                                            {material.etat ? (
+                                                <span className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${STATE_STYLES[material.stateCode] || "bg-gray-100 text-gray-800"}`}>
+                                                    {material.etat}
+                                                </span>
+                                            ) : "-"}
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 text-sm">
                                             {material.location}
@@ -367,7 +385,7 @@ export function MaterialList() {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan="8" className="px-4 py-12 text-center text-gray-500">
+                                    <td colSpan="9" className="px-4 py-12 text-center text-gray-500">
                                         <FaBoxes className="mx-auto text-5xl text-gray-300 mb-4" />
                                         <p>Aucun matériel trouvé</p>
                                     </td>

@@ -637,6 +637,12 @@ J'ai corrigé la déclaration d'un article défectueux déjà en stock (CM-S3-04
 
 J'ai corrigé l'unité d'un nouvel article reçu en sachet ou en tube : l'écran l'enregistrait en « unité ».
 
+J'ai corrigé la liste du matériel : elle affiche maintenant l'état d'un matériel durable (bon état, en réparation, réformé), à l'écran et dans l'export PDF. Il fallait auparavant ouvrir la fiche.
+
+J'ai corrigé le message d'un numéro de bon de livraison déjà pris : « Une livraison avec le bon n°… existe déjà. »
+
+J'ai corrigé l'objet d'un rapport écrit par le directeur : il accepte 100 caractères au lieu de 10, comme pour le comptable matière. Les exports PDF du directeur ont été adaptés à cette longueur.
+
 J'ai ajouté les tests d'intégration de la réception (CM-S3-05) : complète, partielle, refusée, matériel durable, non-conformités et livraisons simultanées. Ce dernier test ne s'exécute que sur PostgreSQL.
 
 - **Ajoutés** :
@@ -650,5 +656,6 @@ J'ai ajouté les tests d'intégration de la réception (CM-S3-05) : complète, p
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/` : `ligne_livraison.py`, `sortie.py`, `ligne_sortie.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `livraison_sortie.py`, `sortie_complete.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/views/rapport.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/evaluation_besoin.py`
-  - `Frontend/src/Pages/ComptaMatiere/RegisterDelivery.jsx`
+  - `Frontend/src/Pages/ComptaMatiere/` : `RegisterDelivery.jsx`, `MaterialList.jsx`
+  - `Frontend/src/Pages/Director/DirectorReports.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

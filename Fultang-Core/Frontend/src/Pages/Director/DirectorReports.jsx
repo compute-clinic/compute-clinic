@@ -23,6 +23,12 @@ import { getBonsCommande, getTableauDeBordData } from "../../services/accountant
 import { useAuthentication } from "../../Utils/Provider.jsx";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 
+// Un objet long est coupé dans les listes PDF ; il est complet dans le PDF du rapport.
+function fitOnOneLine(doc, text, width) {
+    const [firstLine, ...rest] = doc.splitTextToSize(text, width);
+    return rest.length > 0 ? `${doc.splitTextToSize(text, width - 5)[0]}...` : firstLine;
+}
+
 export function DirectorReports() {
     const { userData } = useAuthentication();
     const [loading, setLoading] = useState(true);
@@ -272,9 +278,10 @@ export function DirectorReports() {
         doc.setFont(undefined, 'bold');
         doc.text("Objet:", margin, yPos);
         doc.setFont(undefined, 'normal');
-        doc.text(report.objet, margin + 30, yPos);
+        const subjectLines = doc.splitTextToSize(report.objet, maxWidth - 30);
+        doc.text(subjectLines, margin + 30, yPos);
 
-        yPos += 12;
+        yPos += 12 + (subjectLines.length - 1) * 5;
         doc.setFont(undefined, 'bold');
         doc.text("Expéditeur:", margin, yPos);
         doc.setFont(undefined, 'normal');
@@ -341,7 +348,7 @@ export function DirectorReports() {
             doc.setFontSize(10);
             doc.setTextColor(0);
             doc.setFont(undefined, 'bold');
-            doc.text(`${report.id} - ${report.objet}`, margin + 5, yPos);
+            doc.text(fitOnOneLine(doc, `${report.id} - ${report.objet}`, pageWidth - 2 * margin - 10), margin + 5, yPos);
 
             doc.setFont(undefined, 'normal');
             doc.setFontSize(9);
@@ -463,7 +470,7 @@ export function DirectorReports() {
             doc.setFontSize(10);
             doc.setTextColor(0);
             doc.setFont(undefined, 'bold');
-            doc.text(`${report.id} - ${report.objet}`, margin + 5, yPos);
+            doc.text(fitOnOneLine(doc, `${report.id} - ${report.objet}`, pageWidth - 2 * margin - 10), margin + 5, yPos);
 
             doc.setFont(undefined, 'normal');
             doc.setFontSize(9);
@@ -537,14 +544,14 @@ export function DirectorReports() {
                                 </label>
                                 <input
                                     type="text"
-                                    maxLength={10}
+                                    maxLength={100}
                                     value={reportForm.objet}
                                     onChange={(e) => setReportForm({ ...reportForm, objet: e.target.value })}
                                     className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end focus:border-transparent"
-                                    placeholder="Objet du rapport (max 10 car.)"
+                                    placeholder="Objet du rapport (max 100 car.)"
                                     required
                                 />
-                                <p className="text-xs text-gray-500 mt-1">{reportForm.objet.length}/10 caractères</p>
+                                <p className="text-xs text-gray-500 mt-1">{reportForm.objet.length}/100 caractères</p>
                             </div>
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">

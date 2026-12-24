@@ -37,6 +37,9 @@ class LivraisonCreateSerializer(serializers.ModelSerializer):
             'id_personnel_receptionnaire'
         ]
         read_only_fields = ['idLivraison']
+        # L'unicité est contrôlée ci-dessous, avec un message lisible : le contrôle automatique
+        # répondait avant « Un objet Livraison avec ce champ … existe déjà ».
+        extra_kwargs = {'bon_livraison_numero': {'validators': []}}
     
     def validate_bon_livraison_numero(self, value):
         """Valider que le numéro de bon n'existe pas déjà."""

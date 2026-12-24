@@ -122,8 +122,23 @@ class CompleteDeliveryTest(APITestCase):
         self.assertEqual(self.post(self.payload([self.existing_line()])).status_code, 201)
         response = self.post(self.payload([self.new_medical_line()]))
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('bon_livraison_numero', response.data)
+        self.assertEqual(response.data['bon_livraison_numero'], ["Une livraison avec le bon n°BL-TEST-1 existe déjà."])
         self.assertFalse(Materiel.objects.filter(code_materiel="MED-002").exists())
+
+    def test_delivery_number_rules_on_both_routes(self):
+        """Le message lisible ne doit faire perdre ni l'unicité ni la longueur maximale."""
+        self.assertEqual(self.post(self.payload([self.existing_line()])).status_code, 201)
+        header = {key: value for key, value in self.payload([]).items() if key != 'lines'}
+        old_route = "/api/compta_matiere/livraisons/"
+        response = self.client.post(old_route, {**header, 'montant_total': 0}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['bon_livraison_numero'], ["Une livraison avec le bon n°BL-TEST-1 existe déjà."])
+        for number in ("X" * 51, ""):
+            payload = {**self.payload([self.existing_line()]), 'bon_livraison_numero': number}
+            response = self.post(payload)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn('bon_livraison_numero', response.data)
+        self.assertEqual(Livraison.objects.count(), 1)
 
     def test_refused_number_can_be_used_again(self):
         self.assertEqual(self.post(self.payload([self.new_medical_line(unite_mesure="?")])).status_code, 400)
