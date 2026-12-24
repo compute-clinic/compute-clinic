@@ -75,6 +75,23 @@ class LigneArchiveInventaire(models.Model):
         help_text="Quantité après inventaire (renseigné lors du comptage)"
     )
     
+    # Stock du système au moment du comptage : il tient compte des livraisons et des sorties
+    # faites entre le démarrage de l'inventaire et le comptage de l'article (CM-S4-04).
+    stock_at_count = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        verbose_name="Stock au moment du comptage"
+    )
+    
+    purchase_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        verbose_name="Prix d'achat",
+        help_text="Prix d'achat au démarrage de l'inventaire, pour chiffrer l'écart"
+    )
+    
     difference = models.IntegerField(
         blank=True,
         null=True,
@@ -100,6 +117,21 @@ class LigneArchiveInventaire(models.Model):
     
     def __str__(self):
         return f"{self.nom_materiel}: {self.quantite_ancien_stock} → {self.quantite_nouveau_stock or '?'}"
+    
+    @property
+    def correction(self):
+        """Quantité à ajouter au stock pour l'aligner sur le comptage ; None si non compté."""
+        if self.quantite_nouveau_stock is None:
+            return None
+        base = self.quantite_ancien_stock if self.stock_at_count is None else self.stock_at_count
+        return self.quantite_nouveau_stock - base
+    
+    @property
+    def correction_value(self):
+        """Valeur de la correction au prix d'achat ; None si l'un des deux manque."""
+        if self.correction is None or self.purchase_price is None:
+            return None
+        return self.correction * self.purchase_price
     
     def calculer_difference(self):
         """Calcule la différence et le statut après mise à jour du nouveau stock."""

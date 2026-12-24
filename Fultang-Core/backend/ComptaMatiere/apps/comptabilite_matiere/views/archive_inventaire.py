@@ -9,11 +9,16 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
 from apps.comptabilite_matiere.inventory import (
+    InventoryConflict,
+    IsInventoryApprover,
     IsInventoryPilotOrReadOnly,
+    approve_inventory,
     cancel_inventory,
     lock_open_inventory,
+    reject_inventory,
     save_counts,
     start_inventory,
+    submit_inventory,
 )
 from apps.comptabilite_matiere.models import (
     ArchiveInventaire,
@@ -23,12 +28,19 @@ from apps.comptabilite_matiere.models import (
 from apps.comptabilite_matiere.serializers import (
     ArchiveInventaireSerializer,
     ArchiveInventaireCreateSerializer,
+    InventoryApprovalSerializer,
     InventoryCountsSerializer,
     InventoryLineSerializer,
+    InventoryRejectionSerializer,
     InventoryStartSerializer,
     LigneArchiveInventaireSerializer,
     LigneArchiveInventaireUpdateSerializer,
 )
+
+
+APPROVAL_PERMISSIONS = [
+    IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE'), IsInventoryApprover,
+]
 
 
 class ArchiveInventaireViewSet(viewsets.ModelViewSet):
@@ -71,10 +83,47 @@ class ArchiveInventaireViewSet(viewsets.ModelViewSet):
         """Endpoint : POST /api/compta_matiere/archives-inventaire/{id}/annuler/"""
         return Response(ArchiveInventaireSerializer(cancel_inventory(self.get_object())).data)
     
+    def perform_destroy(self, instance):
+        """Un inventaire soumis ou clôturé est conservé avec son rapport d'écart."""
+        with atomic_etablissement():
+            archive = ArchiveInventaire.objects.select_for_update().get(pk=instance.pk)
+            if archive.statut in (ArchiveInventaire.StatutChoices.A_VALIDER, ArchiveInventaire.StatutChoices.CLOTURE):
+                raise InventoryConflict(
+                    f"L'inventaire {archive.code_archive} est archivé : il ne peut pas être supprimé.",
+                    'INVENTAIRE_ARCHIVE',
+                )
+            instance.delete()
+    
+    @action(detail=True, methods=['post'], url_path='soumettre')
+    def submit(self, request, pk=None):
+        """Endpoint : POST /api/compta_matiere/archives-inventaire/{id}/soumettre/"""
+        return Response(ArchiveInventaireSerializer(submit_inventory(self.get_object().pk, request.user)).data)
+    
+    @action(detail=True, methods=['post'], url_path='approuver', permission_classes=APPROVAL_PERMISSIONS)
+    def approve(self, request, pk=None):
+        """Endpoint : POST /api/compta_matiere/archives-inventaire/{id}/approuver/"""
+        serializer = InventoryApprovalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        archive = approve_inventory(self.get_object().pk, request.user, serializer.validated_data['comment'])
+        return Response(ArchiveInventaireSerializer(archive).data)
+    
+    @action(detail=True, methods=['post'], url_path='rejeter', permission_classes=APPROVAL_PERMISSIONS)
+    def reject(self, request, pk=None):
+        """Endpoint : POST /api/compta_matiere/archives-inventaire/{id}/rejeter/"""
+        serializer = InventoryRejectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        archive = reject_inventory(self.get_object().pk, request.user, serializer.validated_data['comment'])
+        return Response(ArchiveInventaireSerializer(archive).data)
+    
     @action(detail=True, methods=['post'])
     def terminer(self, request, pk=None):
-        """Termine l'inventaire."""
+        """Termine un inventaire de la pharmacie (les autres passent par la Direction)."""
         archive = self.get_object()
+        if archive.requires_approval:
+            raise InventoryConflict(
+                "Cet inventaire doit être soumis au Directeur : le stock change après son accord.",
+                'VALIDATION_REQUISE',
+            )
         if archive.statut != ArchiveInventaire.StatutChoices.OUVERT:
             return Response(
                 {'error': 'L\'inventaire n\'est pas ouvert.'},
@@ -159,12 +208,15 @@ class LigneArchiveInventaireViewSet(viewsets.ModelViewSet):
         with atomic_etablissement():
             lock_open_inventory(serializer.validated_data['id_archive'].pk)
             material = Materiel.objects.get(pk=serializer.validated_data['id_materiel'].pk)
-            serializer.save(quantite_ancien_stock=material.quantite_stock)
+            serializer.save(
+                quantite_ancien_stock=material.quantite_stock, purchase_price=material.prix_achat_unitaire)
     
     def perform_update(self, serializer):
         with atomic_etablissement():
             lock_open_inventory(serializer.instance.id_archive_id)
-            serializer.save()
+            material = Materiel.objects.get(pk=serializer.instance.id_materiel_id)
+            counted = serializer.validated_data.get('quantite_nouveau_stock') is not None
+            serializer.save(stock_at_count=material.quantite_stock if counted else None)
     
     def perform_destroy(self, instance):
         with atomic_etablissement():

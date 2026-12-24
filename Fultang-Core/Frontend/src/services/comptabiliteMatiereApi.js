@@ -172,6 +172,18 @@ export const archiveInventaireApi = {
         const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireAnnuler(id));
         return response.data;
     },
+    submit: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireSoumettre(id));
+        return response.data;
+    },
+    approve: async (id, comment) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireApprouver(id), { comment });
+        return response.data;
+    },
+    reject: async (id, comment) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireRejeter(id), { comment });
+        return response.data;
+    },
     terminer: async (id) => {
         const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireTerminer(id));
         return response.data;

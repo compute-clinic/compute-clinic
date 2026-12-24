@@ -17,6 +17,7 @@ class ArchiveInventaire(models.Model):
     
     class StatutChoices(models.TextChoices):
         OUVERT = 'OUVERT', 'Ouvert'
+        A_VALIDER = 'A_VALIDER', 'En attente de validation'
         CLOTURE = 'CLOTURE', 'Clôturé'
         ANNULE = 'ANNULE', 'Annulé'
     
@@ -75,6 +76,19 @@ class ArchiveInventaire(models.Model):
         verbose_name="Rapport associé",
         help_text="Rapport lié à cet inventaire (optionnel)"
     )
+    
+    # Validation par la Direction (CM-S4-04)
+    requires_approval = models.BooleanField(
+        default=False,
+        verbose_name="Validation de la Direction requise",
+        help_text="Le stock ne change qu'après l'accord du Directeur"
+    )
+    
+    submitted_at = models.DateTimeField(blank=True, null=True, verbose_name="Date de soumission")
+    submitted_by = models.CharField(max_length=36, blank=True, default='', verbose_name="ID du soumetteur")
+    decided_at = models.DateTimeField(blank=True, null=True, verbose_name="Date de décision")
+    decided_by = models.CharField(max_length=36, blank=True, default='', verbose_name="ID du décideur")
+    decision_comment = models.TextField(blank=True, default='', verbose_name="Commentaire de la décision")
     
     created_at = models.DateTimeField(
         auto_now_add=True,

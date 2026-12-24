@@ -2,6 +2,7 @@
 Serializers pour le modèle ArchiveInventaire.
 """
 from rest_framework import serializers
+from apps.comptabilite_matiere.inventory import gap_summary
 from apps.comptabilite_matiere.models import ArchiveInventaire, LigneArchiveInventaire
 
 
@@ -12,6 +13,9 @@ class LigneArchiveInventaireSerializer(serializers.ModelSerializer):
         source='get_statut_difference_display',
         read_only=True
     )
+    
+    correction = serializers.IntegerField(read_only=True)
+    correction_value = serializers.DecimalField(max_digits=16, decimal_places=2, read_only=True)
     
     class Meta:
         model = LigneArchiveInventaire
@@ -27,8 +31,14 @@ class LigneArchiveInventaireSerializer(serializers.ModelSerializer):
             'difference',
             'statut_difference',
             'statut_difference_display',
+            'stock_at_count',
+            'purchase_price',
+            'correction',
+            'correction_value',
         ]
-        read_only_fields = ['id_ligne_archive', 'difference', 'statut_difference']
+        read_only_fields = [
+            'id_ligne_archive', 'difference', 'statut_difference', 'stock_at_count', 'purchase_price',
+        ]
 
 
 class ArchiveInventaireSerializer(serializers.ModelSerializer):
@@ -40,6 +50,7 @@ class ArchiveInventaireSerializer(serializers.ModelSerializer):
     )
     responsable_id = serializers.CharField(source='id_responsable', read_only=True)
     lignes = LigneArchiveInventaireSerializer(many=True, read_only=True)
+    gap_summary = serializers.SerializerMethodField()
     
     class Meta:
         model = ArchiveInventaire
@@ -55,9 +66,23 @@ class ArchiveInventaireSerializer(serializers.ModelSerializer):
             'observations',
             'rapport_associe',
             'created_at',
+            'requires_approval',
+            'submitted_at',
+            'submitted_by',
+            'decided_at',
+            'decided_by',
+            'decision_comment',
+            'gap_summary',
             'lignes',
         ]
-        read_only_fields = ['id_archive', 'created_at']
+        # L'état ne change que par les actions (soumettre, approuver, rejeter, annuler, terminer).
+        read_only_fields = [
+            'id_archive', 'created_at', 'statut', 'date_termine', 'rapport_associe', 'requires_approval',
+            'submitted_at', 'submitted_by', 'decided_at', 'decided_by', 'decision_comment',
+        ]
+    
+    def get_gap_summary(self, archive):
+        return gap_summary(archive.lignes.all())
 
 
 class ArchiveInventaireCreateSerializer(serializers.ModelSerializer):
@@ -98,6 +123,15 @@ class InventoryLineSerializer(LigneArchiveInventaireSerializer):
     def get_location(self, line):
         durable = getattr(line.id_materiel, 'materieldurable', None)
         return durable.localisation if durable else ''
+
+
+class InventoryApprovalSerializer(serializers.Serializer):
+    comment = serializers.CharField(required=False, allow_blank=True, default='', max_length=1000)
+
+
+class InventoryRejectionSerializer(serializers.Serializer):
+    comment = serializers.CharField(max_length=1000, error_messages={
+        'required': "Le motif du rejet est obligatoire.", 'blank': "Le motif du rejet est obligatoire."})
 
 
 class LigneArchiveInventaireUpdateSerializer(InventoryLineSerializer):

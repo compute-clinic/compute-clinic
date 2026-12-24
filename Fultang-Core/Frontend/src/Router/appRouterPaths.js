@@ -112,6 +112,7 @@ export const AppRoutesPaths = {
     directorApprovals: "/director/approvals",
     directorServiceRequests: "/director/demandes-service",
     platformAdminServiceDemandes: "/platform-admin/demandes-service",
+    directorInventories: "/director/inventories",
     directorReports: "/director/reports",
     directorAudit: "/director/audit",
 

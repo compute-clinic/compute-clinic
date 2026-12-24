@@ -25,12 +25,14 @@ import { archiveInventaireApi, ligneArchiveApi, personnelApi } from "../../servi
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
 import { InventoryCountingSheet } from './Components/InventoryCountingSheet';
+import { InventoryGapSummary, InventoryGapTable } from './Components/InventoryGapTable';
 
 export function AccountantInventoryArchives() {
     const location = useLocation();
     const navigate = useNavigate();
     const [archives, setArchives] = useState([]);
     const [openInventories, setOpenInventories] = useState([]);
+    const [pendingInventories, setPendingInventories] = useState([]);
     const [countingInventory, setCountingInventory] = useState(null); // Feuille de comptage affichée
     // Fenêtre ouverte : null, { action: "start" } ou { action: "cancel", archive }
     const [dialog, setDialog] = useState(null);
@@ -100,6 +102,7 @@ export function AccountantInventoryArchives() {
             const allArchives = Array.isArray(archivesData) ? archivesData : (archivesData.results || []);
 
             setOpenInventories(allArchives.filter((a) => a.statut === "OUVERT"));
+            setPendingInventories(allArchives.filter((a) => a.statut === "A_VALIDER"));
 
             // Filtrer uniquement les archives terminées
             const terminatedArchives = allArchives.filter(
@@ -279,6 +282,11 @@ export function AccountantInventoryArchives() {
                 <InventoryCountingSheet
                     inventory={countingInventory}
                     onClose={() => { setCountingInventory(null); loadData(); }}
+                    onSubmitted={(submitted) => {
+                        setCountingInventory(null);
+                        setSuccessMessage(`L'inventaire ${submitted.code_archive} est soumis au Directeur.`);
+                        loadData();
+                    }}
                 />
             </AccountantDashBoard>
         );
@@ -353,6 +361,9 @@ export function AccountantInventoryArchives() {
                                         {archive.observations && (
                                             <p className="text-sm text-gray-500 italic mt-1">{archive.observations}</p>
                                         )}
+                                        {archive.decided_at && archive.decision_comment && (
+                                            <p className="text-sm text-red-600 mt-1"><strong>Rejeté par le Directeur :</strong> {archive.decision_comment}</p>
+                                        )}
                                     </div>
                                     <div className="flex gap-2">
                                         <button
@@ -373,6 +384,26 @@ export function AccountantInventoryArchives() {
                         </div>
                     </div>
                 )}
+
+                {/* Inventaires soumis au Directeur */}
+                {!loading && pendingInventories.map(archive => (
+                    <div key={archive.id_archive} className="bg-white rounded-lg shadow-lg p-6 flex justify-between items-center gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                                <FaClock className="text-blue-500" /> En attente du Directeur
+                            </h2>
+                            <p className="text-sm text-gray-600 mt-1">
+                                {archive.code_archive}, soumis le {new Date(archive.submitted_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => viewArchiveDetails(archive)}
+                            className="flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition-all"
+                        >
+                            <FaEye /> Voir les écarts
+                        </button>
+                    </div>
+                ))}
 
                 {/* Chargement */}
                 {loading ? (
@@ -506,7 +537,9 @@ export function AccountantInventoryArchives() {
                                     <div>
                                         <h2 className="text-xl font-bold">{selectedArchive.code_archive}</h2>
                                         <p className="text-white/80 text-sm mt-1">
-                                            Terminé le {new Date(selectedArchive.date_termine).toLocaleDateString('fr-FR')}
+                                            {selectedArchive.statut === "A_VALIDER"
+                                                ? "En attente de la décision du Directeur"
+                                                : `Terminé le ${new Date(selectedArchive.date_termine).toLocaleDateString('fr-FR')}`}
                                             {getResponsableId(selectedArchive) && ` • ${getResponsableName(getResponsableId(selectedArchive))}`}
                                         </p>
                                     </div>
@@ -514,33 +547,6 @@ export function AccountantInventoryArchives() {
                                         restent en bas de la fenêtre (CM-R8, CM-S1-05). */}
                                 </div>
 
-                                {/* Statistiques */}
-                                {!loadingDetails && archiveDetails.length > 0 && (
-                                    <div className="grid grid-cols-4 gap-4 mt-4">
-                                        <div className="bg-white/20 rounded-lg p-3 text-center">
-                                            <div className="text-2xl font-bold">{archiveDetails.length}</div>
-                                            <div className="text-xs text-white/80">Total articles</div>
-                                        </div>
-                                        <div className="bg-green-400/30 rounded-lg p-3 text-center">
-                                            <div className="text-2xl font-bold">
-                                                {archiveDetails.filter(l => l.statut_difference === 'EXCEDENT').length}
-                                            </div>
-                                            <div className="text-xs text-white/80">Excédents</div>
-                                        </div>
-                                        <div className="bg-red-400/30 rounded-lg p-3 text-center">
-                                            <div className="text-2xl font-bold">
-                                                {archiveDetails.filter(l => l.statut_difference === 'DEFICIT').length}
-                                            </div>
-                                            <div className="text-xs text-white/80">Déficits</div>
-                                        </div>
-                                        <div className="bg-blue-400/30 rounded-lg p-3 text-center">
-                                            <div className="text-2xl font-bold">
-                                                {archiveDetails.filter(l => l.statut_difference === 'CONFORME').length}
-                                            </div>
-                                            <div className="text-xs text-white/80">Conformes</div>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
 
                             {/* Contenu du modal */}
@@ -555,64 +561,23 @@ export function AccountantInventoryArchives() {
                                         Aucun détail disponible pour cette archive.
                                     </div>
                                 ) : (
-                                    <table className="w-full">
-                                        <thead className="bg-gray-100 sticky top-0">
-                                            <tr>
-                                                <th className="text-left p-3 font-semibold text-gray-700">Code</th>
-                                                <th className="text-left p-3 font-semibold text-gray-700">Matériel</th>
-                                                <th className="text-center p-3 font-semibold text-gray-700">Ancien Stock</th>
-                                                <th className="text-center p-3 font-semibold text-gray-700">Nouveau Stock</th>
-                                                <th className="text-center p-3 font-semibold text-gray-700">Différence</th>
-                                                <th className="text-center p-3 font-semibold text-gray-700">Statut</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {archiveDetails.map((ligne, idx) => (
-                                                <tr
-                                                    key={ligne.id_ligne_archive || idx}
-                                                    className={`border-b ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50`}
-                                                >
-                                                    <td className="p-3 font-mono text-sm text-gray-600">{ligne.code_materiel}</td>
-                                                    <td className="p-3 font-medium text-gray-800">{ligne.nom_materiel}</td>
-                                                    <td className="p-3 text-center">{ligne.quantite_ancien_stock}</td>
-                                                    <td className="p-3 text-center font-semibold">{ligne.quantite_nouveau_stock ?? '-'}</td>
-                                                    <td className="p-3 text-center">
-                                                        <span className={`font-bold ${ligne.difference > 0 ? 'text-green-600' :
-                                                                ligne.difference < 0 ? 'text-red-600' :
-                                                                    'text-blue-600'
-                                                            }`}>
-                                                            {ligne.difference !== null ? (ligne.difference > 0 ? '+' : '') + ligne.difference : '-'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-3 text-center">
-                                                        {ligne.statut_difference === 'EXCEDENT' && (
-                                                            <span className="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs">Excédent</span>
-                                                        )}
-                                                        {ligne.statut_difference === 'DEFICIT' && (
-                                                            <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">Déficit</span>
-                                                        )}
-                                                        {ligne.statut_difference === 'CONFORME' && (
-                                                            <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">Conforme</span>
-                                                        )}
-                                                        {!ligne.statut_difference && (
-                                                            <span className="bg-gray-100 text-gray-600 px-2 py-1 rounded-full text-xs">-</span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                    <div className="space-y-4">
+                                        <InventoryGapSummary summary={selectedArchive.gap_summary} total={archiveDetails.length} />
+                                        <InventoryGapTable lines={archiveDetails} />
+                                    </div>
                                 )}
                             </div>
 
                             {/* Footer du modal */}
                             <div className="bg-gray-100 px-6 py-4 flex justify-end gap-3">
-                                <button
-                                    onClick={() => exportArchiveToPDF(selectedArchive)}
-                                    className="flex items-center gap-2 bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition-all"
-                                >
-                                    <FaFilePdf /> Télécharger PDF
-                                </button>
+                                {selectedArchive.statut === "CLOTURE" && (
+                                    <button
+                                        onClick={() => exportArchiveToPDF(selectedArchive)}
+                                        className="flex items-center gap-2 bg-red-500 text-white px-4 py-2 rounded-lg hover:bg-red-600 transition-all"
+                                    >
+                                        <FaFilePdf /> Télécharger PDF
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => setShowDetailModal(false)}
                                     className="bg-gray-500 text-white px-6 py-2 rounded-lg hover:bg-gray-600 transition-all"

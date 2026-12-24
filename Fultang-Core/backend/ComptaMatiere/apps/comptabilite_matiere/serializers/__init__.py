@@ -38,8 +38,10 @@ from .ligne_sortie import (
 from .archive_inventaire import (
     ArchiveInventaireSerializer,
     ArchiveInventaireCreateSerializer,
+    InventoryApprovalSerializer,
     InventoryCountsSerializer,
     InventoryLineSerializer,
+    InventoryRejectionSerializer,
     InventoryStartSerializer,
     LigneArchiveInventaireSerializer,
     LigneArchiveInventaireUpdateSerializer,
@@ -88,8 +90,10 @@ __all__ = [
     # ArchiveInventaire
     'ArchiveInventaireSerializer',
     'ArchiveInventaireCreateSerializer',
+    'InventoryApprovalSerializer',
     'InventoryCountsSerializer',
     'InventoryLineSerializer',
+    'InventoryRejectionSerializer',
     'InventoryStartSerializer',
     'LigneArchiveInventaireSerializer',
     'LigneArchiveInventaireUpdateSerializer',

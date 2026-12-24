@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { FaArrowLeft, FaCheckCircle, FaClipboardList, FaExclamationTriangle, FaSave, FaSearch, FaSpinner } from "react-icons/fa";
-import { ligneArchiveApi } from "../../../services/comptabiliteMatiereApi";
+import { FaArrowLeft, FaCheckCircle, FaClipboardList, FaExclamationTriangle, FaPaperPlane, FaSave, FaSearch, FaSpinner } from "react-icons/fa";
+import { archiveInventaireApi, ligneArchiveApi } from "../../../services/comptabiliteMatiereApi";
 import { formatApiError } from "../../../Utils/formatApiError.js";
 
 const TYPE_LABELS = { MEDICAL: "Médical", DURABLE: "Durable" };
 const toText = (quantity) => (quantity === null || quantity === undefined ? "" : String(quantity));
 
 /** Feuille de comptage d'un inventaire ouvert : stock théorique figé et quantités comptées (CM-S4-03). */
-export function InventoryCountingSheet({ inventory, onClose }) {
+export function InventoryCountingSheet({ inventory, onClose, onSubmitted }) {
     const [lines, setLines] = useState([]);
     const [counts, setCounts] = useState({}); // Saisies non enregistrées : { id de ligne: texte }
     const [search, setSearch] = useState("");
@@ -19,6 +19,7 @@ export function InventoryCountingSheet({ inventory, onClose }) {
     const [error, setError] = useState("");
     const [saved, setSaved] = useState(false);
     const [confirmLeave, setConfirmLeave] = useState(false);
+    const [confirmSubmit, setConfirmSubmit] = useState(false);
 
     const loadLines = useCallback(async () => {
         const data = await ligneArchiveApi.getByArchive(inventory.id_archive);
@@ -63,6 +64,21 @@ export function InventoryCountingSheet({ inventory, onClose }) {
         }
     }
 
+    async function submitInventory() {
+        setSaving(true);
+        setError("");
+        try {
+            await archiveInventaireApi.submit(inventory.id_archive);
+            onSubmitted(inventory);
+        } catch (err) {
+            setConfirmSubmit(false);
+            setError(formatApiError(err));
+            setSaving(false);
+        }
+    }
+
+    const canSubmit = !loading && !saving && changedLines.length === 0 && lines.length > 0 && countedTotal === lines.length;
+
     return (
         <div className="p-6 space-y-6">
             <div className="flex justify-between items-center">
@@ -89,9 +105,22 @@ export function InventoryCountingSheet({ inventory, onClose }) {
                     >
                         {saving ? <FaSpinner className="animate-spin" /> : <FaSave />} Enregistrer le comptage
                     </button>
+                    <button
+                        onClick={() => setConfirmSubmit(true)}
+                        disabled={!canSubmit}
+                        title={canSubmit ? "" : "Comptez et enregistrez tous les articles avant de soumettre"}
+                        className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:opacity-90 transition-all disabled:opacity-50"
+                    >
+                        <FaPaperPlane /> Soumettre au Directeur
+                    </button>
                 </div>
             </div>
 
+            {inventory.decided_at && inventory.decision_comment && (
+                <div className="bg-orange-50 border border-orange-300 text-orange-800 px-4 py-3 rounded-lg">
+                    <strong>Rejeté par le Directeur :</strong> {inventory.decision_comment}
+                </div>
+            )}
             {error && (
                 <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">
                     <FaExclamationTriangle /> {error}
@@ -188,6 +217,23 @@ export function InventoryCountingSheet({ inventory, onClose }) {
                 </div>
             )}
 
+            {confirmSubmit && (
+                <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md" role="dialog" aria-label="Soumettre l'inventaire">
+                        <h2 className="text-xl font-bold text-gray-800 mb-2">Soumettre l&apos;inventaire {inventory.code_archive}</h2>
+                        <p className="text-gray-600">Le Directeur recevra le rapport d&apos;écart. Les quantités ne pourront plus changer, sauf s&apos;il rejette l&apos;inventaire. Le stock changera après son accord.</p>
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button onClick={() => setConfirmSubmit(false)} disabled={saving} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-all">
+                                Continuer le comptage
+                            </button>
+                            <button onClick={submitInventory} disabled={saving} className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:opacity-90 transition-all disabled:opacity-50">
+                                {saving && <FaSpinner className="animate-spin" />} Soumettre
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {confirmLeave && (
                 <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
                     <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md" role="dialog" aria-label="Comptage non enregistré">
@@ -210,5 +256,6 @@ export function InventoryCountingSheet({ inventory, onClose }) {
 
 InventoryCountingSheet.propTypes = {
     inventory: PropTypes.object.isRequired,
-    onClose: PropTypes.func.isRequired
+    onClose: PropTypes.func.isRequired,
+    onSubmitted: PropTypes.func.isRequired
 };

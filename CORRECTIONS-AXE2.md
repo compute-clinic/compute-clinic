@@ -680,6 +680,10 @@ J'ai corrigé le stock théorique d'un inventaire (CM-S4-03, BF-26) : au démarr
 
 J'ai ajouté la feuille de comptage du comptable matière : stock théorique, emplacement et quantité comptée de chaque article. La saisie en lot (`PUT /lignes-archive/batch_update/`) enregistre toutes les quantités ou aucune ; avant, les lignes inconnues étaient ignorées sans message.
 
+J'ai corrigé la clôture d'un inventaire (CM-S4-04, RG-CM-009) : le comptable matière soumet son comptage, un rapport d'écart est envoyé à la Direction, et le stock change seulement quand le Directeur approuve. Un rejet demande un motif et rouvre l'inventaire avec ses quantités. La correction appliquée est la quantité comptée moins le stock au moment du comptage : une livraison ou une sortie faite pendant l'inventaire n'est ni effacée ni comptée deux fois. L'inventaire de la pharmacie met toujours le stock à jour directement.
+
+J'ai corrigé la modification d'un inventaire par `PATCH` ou `DELETE` : son statut ne change plus que par les actions prévues, et un inventaire soumis ou clôturé ne peut plus être supprimé.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/catalogue.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0018_materiel_catalogue_fields.py`
@@ -687,15 +691,20 @@ J'ai ajouté la feuille de comptage du comptable matière : stock théorique, em
   - `backend/ComptaMatiere/apps/comptabilite_matiere/inventory.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_start.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_counting.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_approval.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0019_inventory_approval.py`
+  - `Frontend/src/Pages/ComptaMatiere/Components/InventoryGapTable.jsx`, `Frontend/src/Pages/Director/DirectorInventories.jsx`
   - `Frontend/src/Pages/ComptaMatiere/Components/InventoryCountingSheet.jsx`
   - `Frontend/src/Pages/ComptaMatiere/Components/MaterialFormModal.jsx`
 - **Modifiés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/materiel.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py` (routes `POST …/{id}/desactiver/` et `POST …/{id}/reactiver/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `materiel.py`, `livraison_complete.py`, `sortie_complete.py`, `ligne_livraison.py`, `ligne_sortie.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_api_views.py`
-  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/archive_inventaire.py` (routes `POST /archives-inventaire/demarrer/` et `POST /archives-inventaire/{id}/annuler/`)
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/archive_inventaire.py` (routes `POST /archives-inventaire/demarrer/`, puis `POST /archives-inventaire/{id}/` suivi de `annuler/`, `soumettre/`, `approuver/` ou `rejeter/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/archive_inventaire.py`, `backend/ComptaMatiere/core/settings.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/ligne_archive_inventaire.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/archive_inventaire.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/non_conformity.py`
+  - `Frontend/src/Router/` : `AppRouter.jsx`, `appRouterPaths.js` ; `Frontend/src/Pages/Director/DirectorNavLink.js`
   - `Frontend/src/Pages/ComptaMatiere/` : `Accountant.jsx`, `AccountantInventoryArchives.jsx`, `AccountantNavLink.js`
   - `Frontend/src/Pages/ComptaMatiere/` : `MaterialList.jsx`, `RegisterDelivery.jsx`, `RegisterOutput.jsx`, `EmitNeed.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

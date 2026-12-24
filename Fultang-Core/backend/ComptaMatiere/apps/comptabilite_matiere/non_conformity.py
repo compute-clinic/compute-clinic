@@ -23,7 +23,7 @@ def is_manager(user):
     return MANAGEMENT_ROLE in {str(role).strip().lower() for role in getattr(user, 'roles', None) or []}
 
 
-def create_incident_report(subject, body, report_type, sender_id):
+def create_incident_report(subject, body, report_type, sender_id, archive=None):
     return Rapport.objects.create(
         objet=subject,
         corps=body,
@@ -32,6 +32,7 @@ def create_incident_report(subject, body, report_type, sender_id):
         nom_expediteur=AUTOMATIC_SENDER_NAME,
         id_destinataire=MANAGEMENT_RECIPIENT,
         nom_destinataire="Direction",
+        archive_associee=archive,
     )
 
 
