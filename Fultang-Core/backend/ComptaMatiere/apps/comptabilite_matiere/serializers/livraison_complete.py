@@ -10,12 +10,14 @@ Ici, tout passe dans une seule transaction, sur la base de l'établissement :
   créés seulement si toute la livraison est acceptée ;
 - les articles existants sont verrouillés (select_for_update) ;
 - le code, le nom, le type et le prix d'un article existant viennent du catalogue ;
-- le stock n'augmente qu'à un seul endroit : LigneLivraison.save.
+- le stock n'augmente qu'à un seul endroit : LigneLivraison.save ;
+- les articles non conformes donnent une sortie de rejet et un rapport (CM-S3-04).
 """
 from django.db import IntegrityError
 from rest_framework import serializers
 
 from apps.comptabilite_matiere.models import LigneLivraison, Livraison, Materiel
+from apps.comptabilite_matiere.non_conformity import record_delivery_rejection
 from core.tenant_routing.transactions import atomic_etablissement
 
 from .livraison_sortie import LivraisonCreateSerializer
@@ -104,9 +106,15 @@ class CompleteDeliverySerializer(LivraisonCreateSerializer):
 
     def create(self, validated_data):
         lines = validated_data.pop('lines')
+        request = self.context.get('request')
+        author_id = validated_data.get('id_personnel_receptionnaire') or (
+            str(request.user.id) if request is not None else ""
+        )
         try:
             with atomic_etablissement():
-                return self._create_delivery(validated_data, lines)
+                delivery, delivery_lines = self._create_delivery(validated_data, lines)
+                record_delivery_rejection(delivery, delivery_lines, author_id)
+                return delivery
         except IntegrityError:
             # Deux enregistrements simultanés du même numéro de bon ou du même code :
             # la base refuse le second, déjà entièrement annulé ici.
@@ -126,6 +134,7 @@ class CompleteDeliverySerializer(LivraisonCreateSerializer):
             Materiel.objects.select_for_update().filter(pk__in=existing_ids).order_by('pk')
         }
         delivery = Livraison.objects.create(montant_total=0, **header)
+        delivery_lines = []
         for line in lines:
             if 'material_id' in line:
                 # Même objet pour deux lignes du même article : le stock suit.
@@ -134,7 +143,7 @@ class CompleteDeliverySerializer(LivraisonCreateSerializer):
             else:
                 material = line['new_material_serializer'].save()
                 material_type = line['material_type']
-            LigneLivraison.objects.create(
+            delivery_lines.append(LigneLivraison.objects.create(
                 id_livraison=delivery,
                 materiel=material,
                 type_materiel=material_type,
@@ -144,5 +153,5 @@ class CompleteDeliverySerializer(LivraisonCreateSerializer):
                 quantite_non_conforme=line['quantite_non_conforme'],
                 prix_unitaire_achat=material.prix_achat_unitaire,
                 date_peremption=line['date_peremption'],
-            )
-        return delivery
+            ))
+        return delivery, delivery_lines

@@ -9,7 +9,7 @@ import {
 } from "../../services/comptabiliteMatiereApi";
 import { getFournisseurs } from "../../services/accountantApi";
 
-const UNIT_CODES = { 'boîte': 'BOITE', 'boite': 'BOITE', 'flacon': 'FLACON', 'unité': 'UNITE', 'unite': 'UNITE', 'plaquette': 'PLAQUETTE' };
+const UNIT_CODES = { 'boîte': 'BOITE', 'boite': 'BOITE', 'flacon': 'FLACON', 'unité': 'UNITE', 'unite': 'UNITE', 'plaquette': 'PLAQUETTE', 'sachet': 'SACHET', 'tube': 'TUBE' };
 
 // États acceptés par le serveur pour un matériel durable (MaterielDurable.EtatChoices).
 const DURABLE_STATES = [
@@ -363,7 +363,7 @@ export function RegisterDelivery() {
 
         try {
             setLoading(true);
-            await livraisonApi.registerComplete(deliveryPayload);
+            const registeredDelivery = await livraisonApi.registerComplete(deliveryPayload);
 
             const message = `Livraison enregistrée avec succès (N° ${deliveryInfo.deliveryNoteNumber})`;
 
@@ -372,7 +372,7 @@ export function RegisterDelivery() {
                 0
             );
             const msgNonConf = totalNonConformes > 0
-                ? ` (${totalNonConformes} article(s) non conforme(s) non ajouté(s) au stock).`
+                ? `. ${totalNonConformes} article(s) non conforme(s) non ajouté(s) au stock : sortie de rejet ${registeredDelivery.rejection_number} et rapport à la Direction créés.`
                 : "";
 
             setSuccessMessage(message + msgNonConf);

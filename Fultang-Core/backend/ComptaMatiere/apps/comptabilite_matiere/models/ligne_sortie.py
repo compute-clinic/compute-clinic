@@ -104,7 +104,10 @@ class LigneSortie(models.Model):
             
         materiel = self.id_materiel
         
-        if not self.pk:
+        if self.id_sortie.source_delivery_id is not None:
+            # Rejet d'une livraison : ces articles ne sont jamais entrés en stock (CM-S3-04).
+            pass
+        elif not self.pk:
             # Nouvelle sortie
             if materiel.quantite_stock < self.quantite:
                 raise ValueError(f"Stock insuffisant pour {materiel.nom_Materiel}. Disponible: {materiel.quantite_stock}")

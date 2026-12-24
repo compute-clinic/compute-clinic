@@ -79,6 +79,17 @@ class Sortie(models.Model):
         verbose_name="Observations",
         help_text="Remarques sur la sortie"
     )
+
+    # Renseigné seulement pour une sortie de rejet créée par une livraison (CM-S3-04).
+    source_delivery = models.ForeignKey(
+        'Livraison',
+        on_delete=models.CASCADE,
+        related_name='rejection_outputs',
+        blank=True,
+        null=True,
+        verbose_name="Livraison d'origine",
+        help_text="Livraison dont viennent ces articles non conformes, jamais entrés en stock"
+    )
     
     class Meta:
         verbose_name = "Sortie"

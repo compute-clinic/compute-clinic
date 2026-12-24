@@ -69,11 +69,13 @@ class LivraisonViewSet(viewsets.ModelViewSet):
         Réponses : 201 livraison créée avec ses lignes ; 400 si une ligne est refusée
         (rien n'est alors enregistré, ni livraison, ni article, ni stock).
         """
-        serializer = CompleteDeliverySerializer(data=request.data)
+        serializer = CompleteDeliverySerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         delivery = serializer.save()
         response_data = LivraisonSerializer(delivery).data
         response_data['lines'] = LigneLivraisonSerializer(delivery.lignes.all(), many=True).data
+        # Numéro de la sortie de rejet, s'il y a des articles non conformes (CM-S3-04)
+        response_data['rejection_number'] = delivery.rejection_outputs.values_list('numero_sortie', flat=True).first()
         return Response(response_data, status=status.HTTP_201_CREATED)
     
     @action(detail=False, methods=['get'])

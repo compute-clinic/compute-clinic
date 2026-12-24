@@ -631,12 +631,22 @@ J'ai corrigé la réception d'un nouveau matériel durable, comme un lit (CM-S3-
 
 J'ai corrigé l'action « remettre en service » d'un matériel durable, qui tombait en erreur 500 pour la même raison.
 
+J'ai corrigé le traitement des articles non conformes d'une livraison (CM-S3-04, BF-25, LIV-3) : ils créent maintenant une sortie « Défectueux » liée à la livraison et un rapport d'incident pour la Direction, dans la même transaction. Ces articles n'étant jamais entrés en stock, la sortie ne fait pas baisser le stock et n'est pas comptée comme une consommation dans l'évaluation des besoins.
+
+J'ai corrigé la déclaration d'un article défectueux déjà en stock (CM-S3-04, SOR-3) : la sortie fait baisser le stock comme avant et crée maintenant un rapport d'incident. Le rapport est adressé à « Direction » : tout utilisateur qui a le rôle directeur le voit dans ses rapports reçus.
+
+J'ai corrigé l'unité d'un nouvel article reçu en sachet ou en tube : l'écran l'enregistrait en « unité ».
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/livraison_complete.py`
-  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_complete_delivery.py`, `test_durable_delivery.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_complete_delivery.py`, `test_durable_delivery.py`, `test_non_conformity.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/non_conformity.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0017_sortie_source_delivery.py`
 - **Modifiés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/views/livraison_sortie.py` (route `POST /livraisons/enregistrer/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py`
-  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/ligne_livraison.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/` : `ligne_livraison.py`, `sortie.py`, `ligne_sortie.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `livraison_sortie.py`, `sortie_complete.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/rapport.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/evaluation_besoin.py`
   - `Frontend/src/Pages/ComptaMatiere/RegisterDelivery.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

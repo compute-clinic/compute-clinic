@@ -85,7 +85,7 @@ class SortieSerializer(serializers.ModelSerializer):
     class Meta:
         model = Sortie
         fields = '__all__'
-        read_only_fields = ['idSortie']
+        read_only_fields = ['idSortie', 'source_delivery']
     
     def get_idPersonnel_details(self, obj):
         """Retourner l'ID du personnel (détail non disponible)."""

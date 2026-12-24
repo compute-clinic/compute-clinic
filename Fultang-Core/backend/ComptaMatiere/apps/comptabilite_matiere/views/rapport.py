@@ -7,6 +7,7 @@ from core.permissions import HasFunctionalServiceEnabled
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.comptabilite_matiere.models import Rapport
+from apps.comptabilite_matiere.non_conformity import MANAGEMENT_RECIPIENT, is_manager
 from apps.comptabilite_matiere.serializers import (
     RapportSerializer,
     RapportCreateSerializer,
@@ -46,6 +47,12 @@ class RapportViewSet(viewsets.ModelViewSet):
         
         return queryset
 
+    def _recipient_ids(self, user_id):
+        """Un directeur reçoit aussi les rapports adressés à la Direction (CM-S3-04)."""
+        if is_manager(self.request.user):
+            return [user_id, MANAGEMENT_RECIPIENT]
+        return [user_id]
+
     @action(detail=True, methods=['post'], url_path='mark-read')
     def mark_read(self, request, pk=None):
         """Marque le rapport comme lu."""
@@ -78,7 +85,7 @@ class RapportViewSet(viewsets.ModelViewSet):
                 {'error': 'user_id requis.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        rapports = self.get_queryset().filter(id_destinataire=user_id)
+        rapports = self.get_queryset().filter(id_destinataire__in=self._recipient_ids(user_id))
         serializer = self.get_serializer(rapports, many=True)
         return Response(serializer.data)
     
@@ -92,7 +99,7 @@ class RapportViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         rapports = self.get_queryset().filter(
-            id_destinataire=user_id,
+            id_destinataire__in=self._recipient_ids(user_id),
             est_lu=False
         )
         serializer = self.get_serializer(rapports, many=True)

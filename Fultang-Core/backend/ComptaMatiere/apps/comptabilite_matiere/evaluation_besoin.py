@@ -29,7 +29,9 @@ JOURS_ALERTE = 21
 def _consommation_par_jour(materiel):
     depuis = timezone.now() - timedelta(days=JOURS_CONSOMMATION)
     total = (LigneSortie.objects
-             .filter(id_materiel=materiel, id_sortie__date_sortie__gte=depuis)
+             .filter(id_materiel=materiel, id_sortie__date_sortie__gte=depuis,
+                     # Un rejet de livraison n'est pas une consommation (CM-S3-04).
+                     id_sortie__source_delivery__isnull=True)
              .aggregate(t=Sum('quantite'))['t']) or 0
     return Decimal(total) / JOURS_CONSOMMATION
 

@@ -18,6 +18,7 @@ from collections import defaultdict
 from rest_framework import serializers
 
 from apps.comptabilite_matiere.models import LigneSortie, Materiel, Sortie
+from apps.comptabilite_matiere.non_conformity import report_defective_output
 from core.tenant_routing.transactions import atomic_etablissement
 
 from .livraison_sortie import SortieCreateSerializer
@@ -86,4 +87,6 @@ class SortieCompleteSerializer(SortieCreateSerializer):
                     )
                 except ValueError as exc:  # garde-fou : LigneSortie.save refuse un stock insuffisant
                     raise serializers.ValidationError({'lignes': [str(exc)], 'code': 'STOCK_INSUFFISANT'})
+            if sortie.motif_sortie == Sortie.MotifSortieChoices.DEFECTUEUX:
+                report_defective_output(sortie)  # CM-S3-04, SOR-3
         return sortie
