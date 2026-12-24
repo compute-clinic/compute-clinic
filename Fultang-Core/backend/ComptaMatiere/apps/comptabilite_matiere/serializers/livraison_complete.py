@@ -16,6 +16,7 @@ Ici, tout passe dans une seule transaction, sur la base de l'établissement :
 from django.db import IntegrityError
 from rest_framework import serializers
 
+from apps.comptabilite_matiere.catalogue import inactive_message
 from apps.comptabilite_matiere.models import LigneLivraison, Livraison, Materiel
 from apps.comptabilite_matiere.non_conformity import record_delivery_rejection
 from core.tenant_routing.transactions import atomic_etablissement
@@ -133,6 +134,9 @@ class CompleteDeliverySerializer(LivraisonCreateSerializer):
             material.pk: material for material in
             Materiel.objects.select_for_update().filter(pk__in=existing_ids).order_by('pk')
         }
+        inactive_materials = [m for m in locked_materials.values() if not m.is_active]
+        if inactive_materials:
+            raise serializers.ValidationError({'lines': [inactive_message(m) for m in inactive_materials]})
         delivery = Livraison.objects.create(montant_total=0, **header)
         delivery_lines = []
         for line in lines:

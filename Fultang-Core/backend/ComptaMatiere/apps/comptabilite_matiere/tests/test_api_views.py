@@ -10,6 +10,7 @@ class MaterialAPITest(APITestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(username='testuser', password='password')
+        self.user.roles = ['ComptableMatiere']  # la gestion du catalogue demande ce rôle (CM-S4-01)
         self.client.force_authenticate(user=self.user)
         self.materiel = Materiel.objects.create(
             code_materiel="API-001",

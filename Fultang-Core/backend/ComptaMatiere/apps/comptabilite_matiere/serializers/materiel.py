@@ -9,6 +9,21 @@ from rest_framework import serializers
 from apps.comptabilite_matiere.models import Materiel, MaterielMedical, MaterielDurable
 
 
+class MaterialCodeMixin:
+    """Message lisible quand le code est déjà pris (Django parle d'« objet » et de « champ »)."""
+
+    def get_extra_kwargs(self):
+        extra_kwargs = super().get_extra_kwargs()
+        # Le contrôle d'unicité du modèle est remplacé par validate_code_materiel.
+        extra_kwargs['code_materiel'] = {**extra_kwargs.get('code_materiel', {}), 'validators': []}
+        return extra_kwargs
+
+    def validate_code_materiel(self, value):
+        if Materiel.objects.filter(code_materiel=value).exists():
+            raise serializers.ValidationError(f"Un article avec le code {value} existe déjà.")
+        return value
+
+
 # ======================
 # MATERIEL (Base)
 # ======================
@@ -19,15 +34,15 @@ class MaterielSerializer(serializers.ModelSerializer):
     class Meta:
         model = Materiel
         fields = '__all__'
-        read_only_fields = ['idMateriel', 'date_derniere_modification']
+        read_only_fields = ['idMateriel', 'is_active', 'date_derniere_modification']
 
 
-class MaterielCreateSerializer(serializers.ModelSerializer):
+class MaterielCreateSerializer(MaterialCodeMixin, serializers.ModelSerializer):
     """Sérialiseur pour la création d'un matériel."""
     
     class Meta:
         model = Materiel
-        fields = ['code_materiel', 'nom_Materiel', 'prix_achat_unitaire', 'quantite_stock']
+        fields = ['code_materiel', 'nom_Materiel', 'prix_achat_unitaire', 'quantite_stock', 'critical_threshold']
     
     def validate_prix_achat_unitaire(self, value):
         """Valider que le prix est positif."""
@@ -47,7 +62,7 @@ class MaterielUpdateSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Materiel
-        fields = ['nom_Materiel', 'prix_achat_unitaire', 'quantite_stock']
+        fields = ['nom_Materiel', 'prix_achat_unitaire', 'quantite_stock', 'critical_threshold']
     
     def validate_prix_achat_unitaire(self, value):
         if value and value <= 0:
@@ -75,7 +90,7 @@ class MaterielMedicalSerializer(serializers.ModelSerializer):
     class Meta:
         model = MaterielMedical
         fields = '__all__'
-        read_only_fields = ['idMateriel', 'date_derniere_modification']
+        read_only_fields = ['idMateriel', 'is_active', 'date_derniere_modification']
     
     def get_marge(self, obj):
         """Retourner la marge bénéficiaire."""
@@ -86,7 +101,7 @@ class MaterielMedicalSerializer(serializers.ModelSerializer):
         return round(obj.calculer_taux_marge(), 2)
 
 
-class MaterielMedicalCreateSerializer(serializers.ModelSerializer):
+class MaterielMedicalCreateSerializer(MaterialCodeMixin, serializers.ModelSerializer):
     """Sérialiseur pour la création d'un matériel médical."""
     
     class Meta:
@@ -97,6 +112,7 @@ class MaterielMedicalCreateSerializer(serializers.ModelSerializer):
             'nom_Materiel',
             'prix_achat_unitaire',
             'quantite_stock',
+            'critical_threshold',
             'categorie',
             'unite_mesure',
             'prix_vente_unitaire'
@@ -133,6 +149,7 @@ class MaterielMedicalUpdateSerializer(serializers.ModelSerializer):
             'nom_Materiel',
             'prix_achat_unitaire',
             'quantite_stock',
+            'critical_threshold',
             'categorie',
             'unite_mesure',
             'prix_vente_unitaire'
@@ -152,14 +169,14 @@ class MaterielDurableSerializer(serializers.ModelSerializer):
     class Meta:
         model = MaterielDurable
         fields = '__all__'
-        read_only_fields = ['idMateriel', 'date_derniere_modification', 'date_Enregistrement']
+        read_only_fields = ['idMateriel', 'is_active', 'date_derniere_modification', 'date_Enregistrement']
     
     def get_est_operationnel(self, obj):
         """Indique si le matériel est opérationnel."""
         return obj.est_en_bon_etat()
 
 
-class MaterielDurableCreateSerializer(serializers.ModelSerializer):
+class MaterielDurableCreateSerializer(MaterialCodeMixin, serializers.ModelSerializer):
     """Sérialiseur pour la création d'un matériel durable."""
     
     class Meta:
@@ -170,6 +187,7 @@ class MaterielDurableCreateSerializer(serializers.ModelSerializer):
             'nom_Materiel',
             'prix_achat_unitaire',
             'quantite_stock',
+            'critical_threshold',
             'Etat',
             'localisation'
         ]
@@ -200,6 +218,7 @@ class MaterielDurableUpdateSerializer(serializers.ModelSerializer):
             'nom_Materiel',
             'prix_achat_unitaire',
             'quantite_stock',
+            'critical_threshold',
             'Etat',
             'localisation'
         ]

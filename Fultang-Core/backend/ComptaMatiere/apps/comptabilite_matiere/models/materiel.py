@@ -48,6 +48,19 @@ class Materiel(models.Model):
         help_text="Quantité actuellement disponible en stock"
     )
     
+    critical_threshold = models.PositiveIntegerField(
+        default=10,
+        validators=[MinValueValidator(0)],
+        verbose_name="Seuil critique",
+        help_text="En dessous de cette quantité, le stock est critique"
+    )
+
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name="Actif",
+        help_text="Un article désactivé ne peut plus être reçu ni sorti"
+    )
+
     date_derniere_modification = models.DateTimeField(
         auto_now=True,
         verbose_name="Date de dernière modification",

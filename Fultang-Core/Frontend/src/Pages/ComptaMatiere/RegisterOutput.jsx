@@ -68,7 +68,7 @@ export function RegisterOutput() {
             const servicesList = servicesData.results || servicesData.data || servicesData || [];
             setServices(Array.isArray(servicesList) ? servicesList : []);
 
-            const medicaux = (medicauxData.results || medicauxData || []).map(m => ({
+            const medicaux = (medicauxData.results || medicauxData || []).filter(m => m.is_active !== false).map(m => ({
                 id: m.idMateriel || m.materiel_ptr_id,
                 code: m.code_materiel,
                 name: m.nom_Materiel,
@@ -78,7 +78,7 @@ export function RegisterOutput() {
                 prixVente: parseFloat(m.prix_vente_unitaire) || 0
             }));
 
-            const durables = (durablesData.results || durablesData || []).map(m => ({
+            const durables = (durablesData.results || durablesData || []).filter(m => m.is_active !== false).map(m => ({
                 id: m.idMateriel || m.materiel_ptr_id,
                 code: m.code_materiel,
                 name: m.nom_Materiel,

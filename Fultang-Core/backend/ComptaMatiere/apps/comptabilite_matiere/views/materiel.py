@@ -14,6 +14,7 @@ from apps.comptabilite_matiere.permissions import DevelopmentOrAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
+from apps.comptabilite_matiere.catalogue import CatalogueManagementMixin
 from apps.comptabilite_matiere.models import Materiel, MaterielMedical, MaterielDurable
 from apps.comptabilite_matiere.serializers import (
     MaterielSerializer,
@@ -28,7 +29,7 @@ from apps.comptabilite_matiere.serializers import (
 )
 
 
-class MaterielViewSet(viewsets.ModelViewSet):
+class MaterielViewSet(CatalogueManagementMixin, viewsets.ModelViewSet):
     """
     ViewSet pour gérer les matériels (base).
     
@@ -41,9 +42,11 @@ class MaterielViewSet(viewsets.ModelViewSet):
     """
     
     queryset = Materiel.objects.all()
+    read_serializer_class = MaterielSerializer
     permission_classes = [DevelopmentOrAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE')]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     
+    filterset_fields = ['is_active']
     search_fields = ['nom_Materiel']
     ordering_fields = ['nom_Materiel', 'prix_achat_unitaire', 'quantite_stock', 'date_derniere_modification']
     ordering = ['nom_Materiel']
@@ -70,7 +73,7 @@ class MaterielViewSet(viewsets.ModelViewSet):
         })
 
 
-class MaterielMedicalViewSet(viewsets.ModelViewSet):
+class MaterielMedicalViewSet(CatalogueManagementMixin, viewsets.ModelViewSet):
     """
     ViewSet pour gérer les matériels médicaux.
     
@@ -83,11 +86,12 @@ class MaterielMedicalViewSet(viewsets.ModelViewSet):
     """
     
     queryset = MaterielMedical.objects.all()
+    read_serializer_class = MaterielMedicalSerializer
     permission_classes = [DevelopmentOrAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE')]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     pagination_class = None  # Désactiver la pagination pour récupérer tous les éléments
     
-    filterset_fields = ['categorie', 'unite_mesure']
+    filterset_fields = ['categorie', 'unite_mesure', 'is_active']
     search_fields = ['nom_Materiel']
     ordering_fields = ['nom_Materiel', 'prix_achat_unitaire', 'prix_vente_unitaire', 'quantite_stock']
     ordering = ['nom_Materiel']
@@ -167,7 +171,7 @@ class MaterielMedicalViewSet(viewsets.ModelViewSet):
         })
 
 
-class MaterielDurableViewSet(viewsets.ModelViewSet):
+class MaterielDurableViewSet(CatalogueManagementMixin, viewsets.ModelViewSet):
     """
     ViewSet pour gérer les matériels durables.
     
@@ -180,11 +184,12 @@ class MaterielDurableViewSet(viewsets.ModelViewSet):
     """
     
     queryset = MaterielDurable.objects.all()
+    read_serializer_class = MaterielDurableSerializer
     permission_classes = [DevelopmentOrAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE')]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     pagination_class = None  # Désactiver la pagination pour récupérer tous les éléments
     
-    filterset_fields = ['Etat', 'localisation']
+    filterset_fields = ['Etat', 'localisation', 'is_active']
     search_fields = ['nom_Materiel', 'localisation']
     ordering_fields = ['nom_Materiel', 'localisation', 'Etat', 'date_Enregistrement']
     ordering = ['nom_Materiel']

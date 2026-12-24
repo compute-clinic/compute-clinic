@@ -15,12 +15,19 @@ import {
     FaBarcode,
     FaFilePdf,
     FaSpinner,
-    FaSyncAlt
+    FaSyncAlt,
+    FaPlus,
+    FaEdit,
+    FaTrash,
+    FaBan,
+    FaCheckCircle
 } from "react-icons/fa";
 import jsPDF from "jspdf";
 import { materielMedicalApi, materielDurableApi } from "../../services/comptabiliteMatiereApi";
 import { brandFooter } from '../../constants/branding.js';
 import { formatMontantPdf } from '../../Utils/formatMontantPdf.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
+import { MaterialFormModal } from './Components/MaterialFormModal';
 
 // Couleurs de l'état d'un matériel durable (MaterielDurable.EtatChoices).
 const STATE_STYLES = {
@@ -29,11 +36,42 @@ const STATE_STYLES = {
     REFORME: "bg-gray-200 text-gray-700"
 };
 
+const CONFIRMATIONS = {
+    deactivate: {
+        title: "Désactiver l'article",
+        text: "Il ne pourra plus être reçu ni sorti. Vous pourrez le réactiver plus tard.",
+        button: "Désactiver",
+        done: "désactivé"
+    },
+    reactivate: {
+        title: "Réactiver l'article",
+        text: "Il pourra de nouveau être reçu et sorti.",
+        button: "Réactiver",
+        done: "réactivé"
+    },
+    delete: {
+        title: "Supprimer l'article",
+        text: "Cette action est définitive. Elle est refusée si l'article a déjà des mouvements.",
+        button: "Supprimer",
+        done: "supprimé"
+    }
+};
+
+const getMaterialApi = (material) => material.categoryType === "medical" ? materielMedicalApi : materielDurableApi;
+
 export function MaterialList() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
     const [filterCategory, setFilterCategory] = useState("all");
+    const [filterStatus, setFilterStatus] = useState("active");
+
+    // Gestion du catalogue (CM-S4-01)
+    const [formMaterial, setFormMaterial] = useState(undefined); // undefined : fermé, null : création
+    const [confirmation, setConfirmation] = useState(null); // { action, material }
+    const [actionError, setActionError] = useState("");
+    const [actionLoading, setActionLoading] = useState(false);
+    const [successMessage, setSuccessMessage] = useState("");
 
     // État pour le modal de détails
     const [showDetailModal, setShowDetailModal] = useState(false);
@@ -88,7 +126,12 @@ export function MaterialList() {
                 category: "Matériel Médical",
                 categoryType: "medical",
                 quantity: m.quantite_stock,
+                threshold: m.critical_threshold ?? 10,
+                isActive: m.is_active !== false,
                 unit: m.unite_mesure_display || m.unite_mesure,
+                unitCode: m.unite_mesure,
+                medicalCategory: m.categorie,
+                medicalCategoryLabel: m.categorie_display,
                 lastUpdate: m.date_derniere_modification?.split('T')[0] || '-',
                 location: "Stock Pharmacie",
                 prixAchat: parseFloat(m.prix_achat_unitaire) || 0,
@@ -103,6 +146,8 @@ export function MaterialList() {
                 category: "Matériel Durable",
                 categoryType: "durable",
                 quantity: m.quantite_stock,
+                threshold: m.critical_threshold ?? 10,
+                isActive: m.is_active !== false,
                 unit: "Pièce",
                 lastUpdate: m.date_derniere_modification?.split('T')[0] || '-',
                 location: m.localisation || "Stock Général",
@@ -110,7 +155,8 @@ export function MaterialList() {
                 prixVente: null,
                 dateEnregistrement: m.date_Enregistrement?.split('T')[0] || '-',
                 etat: m.Etat_display || m.Etat,
-                stateCode: m.Etat
+                stateCode: m.Etat,
+                localisation: m.localisation
             }));
 
             setMaterials([...medicaux, ...durables]);
@@ -128,13 +174,49 @@ export function MaterialList() {
                 material.code.toLowerCase().includes(searchTerm.toLowerCase());
             const matchesCategory = filterCategory === "all" || material.category === filterCategory;
 
-            return matchesSearch && matchesCategory;
+            const matchesStatus = filterStatus === "all" || material.isActive === (filterStatus === "active");
+
+            return matchesSearch && matchesCategory && matchesStatus;
         });
     }
+
+    // Chaque message reste affiché 6 secondes, même s'il en suit un autre de près.
+    useEffect(() => {
+        if (!successMessage) return undefined;
+        const timer = setTimeout(() => setSuccessMessage(""), 6000);
+        return () => clearTimeout(timer);
+    }, [successMessage]);
 
     function handleMaterialClick(material) {
         setSelectedMaterial(material);
         setShowDetailModal(true);
+    }
+
+    async function handleSaved(message) {
+        setFormMaterial(undefined);
+        setSuccessMessage(message);
+        await loadData();
+    }
+
+    function openConfirmation(action, material) {
+        setShowDetailModal(false);
+        setActionError("");
+        setConfirmation({ action, material });
+    }
+
+    async function runConfirmedAction() {
+        const { action, material } = confirmation;
+        setActionLoading(true);
+        setActionError("");
+        try {
+            await getMaterialApi(material)[action](material.id);
+            setConfirmation(null);
+            await handleSaved(`« ${material.name} » a été ${CONFIRMATIONS[action].done}.`);
+        } catch (err) {
+            setActionError(formatApiError(err));
+        } finally {
+            setActionLoading(false);
+        }
     }
 
     function formatPrice(price) {
@@ -259,6 +341,12 @@ export function MaterialList() {
                     </div>
                     <div className="flex items-center gap-3">
                         <button
+                            onClick={() => setFormMaterial(null)}
+                            className="flex items-center gap-2 px-4 py-3 bg-primary-start text-white rounded-lg hover:opacity-90 transition-all duration-300 shadow-lg"
+                        >
+                            <FaPlus /> Nouvel article
+                        </button>
+                        <button
                             onClick={loadData}
                             disabled={loading}
                             className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-all"
@@ -280,9 +368,15 @@ export function MaterialList() {
                     </div>
                 )}
 
+                {successMessage && (
+                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg flex items-center gap-2">
+                        <FaCheckCircle /> {successMessage}
+                    </div>
+                )}
+
                 {/* Filtres et recherche */}
                 <div className="bg-white rounded-lg shadow-lg p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="md:col-span-2">
                             <label className="block text-sm font-semibold text-gray-700 mb-2">
                                 <FaSearch className="inline mr-2" />
@@ -310,6 +404,22 @@ export function MaterialList() {
                                 <option value="all">Toutes les catégories</option>
                                 <option value="Matériel Durable">Matériel Durable</option>
                                 <option value="Matériel Médical">Matériel Médical</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                <FaFilter className="inline mr-2" />
+                                Statut
+                            </label>
+                            <select
+                                value={filterStatus}
+                                onChange={(e) => setFilterStatus(e.target.value)}
+                                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end focus:border-transparent transition-all"
+                            >
+                                <option value="active">Actifs</option>
+                                <option value="inactive">Inactifs</option>
+                                <option value="all">Tous</option>
                             </select>
                         </div>
                     </div>
@@ -344,6 +454,9 @@ export function MaterialList() {
                                         </td>
                                         <td className="px-4 py-3 font-medium text-gray-800">
                                             {material.name}
+                                            {!material.isActive && (
+                                                <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-200 text-gray-700">Inactif</span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 text-center">
                                             <span className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${material.category === "Matériel Médical"
@@ -358,7 +471,7 @@ export function MaterialList() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-center">
-                                            <span className={`font-bold ${material.quantity < 10 ? 'text-red-600' : 'text-green-600'}`}>
+                                            <span className={`font-bold ${material.quantity < material.threshold ? 'text-red-600' : 'text-green-600'}`}>
                                                 {material.quantity}
                                             </span>
                                         </td>
@@ -439,15 +552,19 @@ export function MaterialList() {
                                 <div className="bg-gray-50 p-3 rounded-lg">
                                     <p className="text-xs text-gray-500">Catégorie</p>
                                     <p className="font-bold text-gray-800">{selectedMaterial.category}</p>
+                                    {selectedMaterial.medicalCategoryLabel && (
+                                        <p className="text-xs text-gray-500">{selectedMaterial.medicalCategoryLabel}, compté en {selectedMaterial.unit}</p>
+                                    )}
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="bg-gray-50 p-3 rounded-lg">
                                     <p className="text-xs text-gray-500">Quantité en stock</p>
-                                    <p className={`font-bold text-2xl ${selectedMaterial.quantity < 10 ? 'text-red-600' : 'text-green-600'}`}>
+                                    <p className={`font-bold text-2xl ${selectedMaterial.quantity < selectedMaterial.threshold ? 'text-red-600' : 'text-green-600'}`}>
                                         {selectedMaterial.quantity}
                                     </p>
+                                    <p className="text-xs text-gray-500">Seuil critique : {selectedMaterial.threshold}</p>
                                 </div>
                                 <div className="bg-gray-50 p-3 rounded-lg">
                                     <p className="text-xs text-gray-500">Emplacement</p>
@@ -493,12 +610,81 @@ export function MaterialList() {
                             )}
                         </div>
 
-                        <div className="mt-6">
+                        <div className="mt-6 grid grid-cols-3 gap-3">
+                            <button
+                                onClick={() => { setShowDetailModal(false); setFormMaterial(selectedMaterial); }}
+                                className="flex items-center justify-center gap-2 px-3 py-2 border border-primary-start text-primary-start rounded-lg hover:bg-gray-50 transition-all"
+                            >
+                                <FaEdit /> Modifier
+                            </button>
+                            {selectedMaterial.isActive ? (
+                                <button
+                                    onClick={() => openConfirmation("deactivate", selectedMaterial)}
+                                    className="flex items-center justify-center gap-2 px-3 py-2 border border-orange-500 text-orange-600 rounded-lg hover:bg-orange-50 transition-all"
+                                >
+                                    <FaBan /> Désactiver
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => openConfirmation("reactivate", selectedMaterial)}
+                                    className="flex items-center justify-center gap-2 px-3 py-2 border border-green-500 text-green-600 rounded-lg hover:bg-green-50 transition-all"
+                                >
+                                    <FaCheckCircle /> Réactiver
+                                </button>
+                            )}
+                            <button
+                                onClick={() => openConfirmation("delete", selectedMaterial)}
+                                className="flex items-center justify-center gap-2 px-3 py-2 border border-red-500 text-red-600 rounded-lg hover:bg-red-50 transition-all"
+                            >
+                                <FaTrash /> Supprimer
+                            </button>
+                        </div>
+
+                        <div className="mt-3">
                             <button
                                 onClick={() => setShowDetailModal(false)}
                                 className="w-full px-4 py-3 bg-gradient-to-r from-primary-start to-primary-end text-white rounded-lg hover:opacity-90 transition-all"
                             >
                                 Fermer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {formMaterial !== undefined && (
+                <MaterialFormModal
+                    material={formMaterial}
+                    existingCodes={materials.map(m => m.code)}
+                    onClose={() => setFormMaterial(undefined)}
+                    onSaved={handleSaved}
+                />
+            )}
+
+            {confirmation && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md mx-4" role="dialog" aria-label={CONFIRMATIONS[confirmation.action].title}>
+                        <h2 className="text-xl font-bold text-gray-800 mb-2">{CONFIRMATIONS[confirmation.action].title}</h2>
+                        <p className="font-semibold text-gray-700">{confirmation.material.name} ({confirmation.material.code})</p>
+                        <p className="text-gray-600 mt-2">{CONFIRMATIONS[confirmation.action].text}</p>
+                        {actionError && (
+                            <div className="mt-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">{actionError}</div>
+                        )}
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button
+                                onClick={() => setConfirmation(null)}
+                                disabled={actionLoading}
+                                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-all"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                onClick={runConfirmedAction}
+                                disabled={actionLoading}
+                                className="flex items-center gap-2 px-4 py-2 bg-primary-start text-white rounded-lg hover:opacity-90 transition-all disabled:opacity-50"
+                            >
+                                {actionLoading && <FaSpinner className="animate-spin" />}
+                                {CONFIRMATIONS[confirmation.action].button}
                             </button>
                         </div>
                     </div>

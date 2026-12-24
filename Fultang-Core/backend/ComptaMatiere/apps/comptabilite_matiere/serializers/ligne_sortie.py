@@ -2,6 +2,7 @@
 Serializers pour le modèle LigneSortie.
 """
 from rest_framework import serializers
+from apps.comptabilite_matiere.catalogue import inactive_message
 from apps.comptabilite_matiere.models import LigneSortie
 
 
@@ -44,3 +45,8 @@ class LigneSortieCreateSerializer(serializers.ModelSerializer):
             'quantite',
             'prix_unitaire',
         ]
+
+    def validate_id_materiel(self, material):
+        if not material.is_active:
+            raise serializers.ValidationError(inactive_message(material))
+        return material

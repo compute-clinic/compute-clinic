@@ -17,6 +17,7 @@ from collections import defaultdict
 
 from rest_framework import serializers
 
+from apps.comptabilite_matiere.catalogue import inactive_message
 from apps.comptabilite_matiere.models import LigneSortie, Materiel, Sortie
 from apps.comptabilite_matiere.non_conformity import report_defective_output
 from core.tenant_routing.transactions import atomic_etablissement
@@ -62,6 +63,11 @@ class SortieCompleteSerializer(SortieCreateSerializer):
                 m.pk: m for m in
                 Materiel.objects.select_for_update().filter(pk__in=demandes).order_by('pk')
             }
+            inactive_materials = [m for m in verrouilles.values() if not m.is_active]
+            if inactive_materials:
+                raise serializers.ValidationError({
+                    'lignes': [inactive_message(m) for m in inactive_materials], 'code': 'ARTICLE_DESACTIVE',
+                })
             manquants = [
                 f"Stock insuffisant pour « {verrouilles[pk].nom_Materiel} » : "
                 f"disponible {verrouilles[pk].quantite_stock}, demandé {quantite}."

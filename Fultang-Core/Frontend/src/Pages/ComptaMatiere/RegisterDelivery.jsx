@@ -28,6 +28,7 @@ const ERROR_LABELS = {
     prix_achat_unitaire: "Prix d'achat",
     prix_vente_unitaire: "Prix de vente",
     unite_mesure: "Unité",
+    critical_threshold: "Seuil critique",
     categorie: "Catégorie",
     Etat: "État",
     localisation: "Localisation",
@@ -150,6 +151,7 @@ export function RegisterDelivery() {
                 name: m.nom_Materiel,
                 category: "Matériel Médical",
                 quantity: m.quantite_stock,
+                isActive: m.is_active !== false,
                 prixAchat: parseFloat(m.prix_achat_unitaire) || 0
             }));
 
@@ -159,6 +161,7 @@ export function RegisterDelivery() {
                 name: m.nom_Materiel,
                 category: "Matériel Durable",
                 quantity: m.quantite_stock,
+                isActive: m.is_active !== false,
                 prixAchat: parseFloat(m.prix_achat_unitaire) || 0
             }));
 
@@ -325,7 +328,8 @@ export function RegisterDelivery() {
         const commonFields = {
             code_materiel: item.materialCode,
             nom_Materiel: item.material,
-            prix_achat_unitaire: purchasePrice
+            prix_achat_unitaire: purchasePrice,
+            critical_threshold: parseInt(item.seuilAlerte) || 0
         };
         const newMaterial = isMedical ? {
             ...commonFields,
@@ -737,7 +741,7 @@ function DeliveryItemRow({ item, materialsDatabase, onUpdate, onRemove, canRemov
                             required
                         >
                             <option value="">Sélectionner un matériel</option>
-                            {materialsDatabase.map(m => (
+                            {materialsDatabase.filter(m => m.isActive).map(m => (
                                 <option key={m.code} value={m.code}>
                                     {m.name} ({m.code}) - Stock: {m.quantity}
                                 </option>

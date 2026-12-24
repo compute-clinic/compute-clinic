@@ -659,3 +659,27 @@ J'ai ajouté les tests d'intégration de la réception (CM-S3-05) : complète, p
   - `Frontend/src/Pages/ComptaMatiere/` : `RegisterDelivery.jsx`, `MaterialList.jsx`
   - `Frontend/src/Pages/Director/DirectorReports.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`
+
+## 34. Comptabilité matière, Sprint 4 : gestion du catalogue
+
+J'ai corrigé la liste du matériel (CM-S4-01, CAT-1), qui ne permettait que la consultation : le comptable matière peut maintenant créer un article, le modifier (nom, prix, seuil critique, catégorie, unité, état, localisation), le désactiver, le réactiver et le supprimer. La suppression est refusée si l'article a déjà une livraison, une sortie ou un inventaire. Un article qui a encore du stock ne peut pas être désactivé ; un article désactivé ne peut être ni reçu ni sorti.
+
+J'ai corrigé les droits sur le catalogue : tout utilisateur connecté pouvait créer, modifier ou supprimer un article. Seuls le comptable matière et l'administrateur le peuvent maintenant. La lecture ne change pas.
+
+J'ai corrigé la modification du stock depuis la fiche d'un article (RG-CM-05) : un article est créé avec un stock de 0, et son stock ne change que par une livraison, une sortie ou un inventaire. Exception conservée pour les écrans de vente et d'inventaire de la pharmacie : une requête `PATCH` qui ne contient que `quantite_stock`.
+
+J'ai corrigé le « Seuil Alerte » saisi à la réception d'un nouvel article : il n'était pas enregistré. Chaque article a maintenant son seuil critique (10 par défaut).
+
+J'ai corrigé le message d'un code d'article déjà pris : « Un article avec le code … existe déjà. »
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/catalogue.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0018_materiel_catalogue_fields.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_catalogue.py`
+  - `Frontend/src/Pages/ComptaMatiere/Components/MaterialFormModal.jsx`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/materiel.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py` (routes `POST …/{id}/desactiver/` et `POST …/{id}/reactiver/`)
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `materiel.py`, `livraison_complete.py`, `sortie_complete.py`, `ligne_livraison.py`, `ligne_sortie.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_api_views.py`
+  - `Frontend/src/Pages/ComptaMatiere/` : `MaterialList.jsx`, `RegisterDelivery.jsx`, `RegisterOutput.jsx`, `EmitNeed.jsx`
+  - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

@@ -88,6 +88,14 @@ export const materielMedicalApi = {
     delete: async (id) => {
         const response = await apiClient.delete(ROUTES.comptaMatiere.materielsMedicauxParId(id));
         return response.data;
+    },
+    deactivate: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsMedicauxDesactiver(id));
+        return response.data;
+    },
+    reactivate: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsMedicauxReactiver(id));
+        return response.data;
     }
 };
 
@@ -119,6 +127,14 @@ export const materielDurableApi = {
     },
     delete: async (id) => {
         const response = await apiClient.delete(ROUTES.comptaMatiere.materielsDurablesParId(id));
+        return response.data;
+    },
+    deactivate: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsDurablesDesactiver(id));
+        return response.data;
+    },
+    reactivate: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.materielsDurablesReactiver(id));
         return response.data;
     }
 };

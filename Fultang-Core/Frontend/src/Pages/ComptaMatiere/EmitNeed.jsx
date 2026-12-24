@@ -71,7 +71,7 @@ export function EmitNeed() {
             ]);
             const medData = medicaux.results || medicaux || [];
             const durData = durables.results || durables || [];
-            setMateriels([...medData, ...durData]);
+            setMateriels([...medData, ...durData].filter(m => m.is_active !== false));
             const fournRaw = Array.isArray(fournisseursData) ? fournisseursData : (fournisseursData?.results || []);
             setFournisseurs(fournRaw.filter((f) => f.actif !== false));
         } catch (err) {
