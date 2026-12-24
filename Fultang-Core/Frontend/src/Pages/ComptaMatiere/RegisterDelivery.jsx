@@ -5,9 +5,60 @@ import { useState, useEffect } from "react";
 import { FaPlus, FaTrash, FaSave, FaTruck, FaExclamationTriangle, FaCheckCircle } from "react-icons/fa";
 import PropTypes from "prop-types";
 import {
-    livraisonApi, ligneLivraisonApi, materielMedicalApi, materielDurableApi, getPersonnelId
+    livraisonApi, materielMedicalApi, materielDurableApi, getPersonnelId
 } from "../../services/comptabiliteMatiereApi";
 import { getFournisseurs } from "../../services/accountantApi";
+
+const UNIT_CODES = { 'boîte': 'BOITE', 'boite': 'BOITE', 'flacon': 'FLACON', 'unité': 'UNITE', 'unite': 'UNITE', 'plaquette': 'PLAQUETTE' };
+
+const ERROR_LABELS = {
+    bon_livraison_numero: "N° de bon de livraison",
+    contact_fournisseur: "Contact fournisseur",
+    nom_fournisseur: "Fournisseur",
+    date_reception: "Date de réception",
+    code_materiel: "Code",
+    nom_Materiel: "Nom",
+    prix_achat_unitaire: "Prix d'achat",
+    prix_vente_unitaire: "Prix de vente",
+    unite_mesure: "Unité",
+    categorie: "Catégorie",
+    Etat: "État",
+    localisation: "Localisation",
+    material_id: "Matériel",
+    material_type: "Type",
+    quantite_conforme: "Quantité conforme",
+    quantite_non_conforme: "Quantité non conforme",
+    date_peremption: "Date de péremption"
+};
+
+// Met à plat les erreurs du serveur (objets et listes imbriqués) en phrases lisibles.
+function flattenErrors(errors, label = "") {
+    if (Array.isArray(errors)) {
+        return errors.flatMap(error => flattenErrors(error, label));
+    }
+    if (errors && typeof errors === 'object') {
+        return Object.entries(errors).flatMap(([field, value]) => flattenErrors(value, ERROR_LABELS[field] || label));
+    }
+    return [label ? `${label} : ${errors}` : String(errors)];
+}
+
+function formatServerErrors(data, items) {
+    if (!data || typeof data !== 'object') {
+        return ["Le serveur n'a pas pu traiter la demande."];
+    }
+    const { lines: lineErrors, ...headerErrors } = data;
+    const messages = flattenErrors(headerErrors);
+    if (Array.isArray(lineErrors)) {
+        lineErrors.forEach((lineError, index) => {
+            const itemName = items[index]?.material || items[index]?.materialCode;
+            const prefix = typeof lineError === 'object' && itemName ? `« ${itemName} » - ` : "";
+            flattenErrors(lineError).forEach(message => messages.push(prefix + message));
+        });
+    } else if (lineErrors) {
+        messages.push(...flattenErrors(lineErrors));
+    }
+    return messages;
+}
 
 export function RegisterDelivery() {
     const [loading, setLoading] = useState(true);
@@ -63,7 +114,7 @@ export function RegisterDelivery() {
     }, []);
 
     /**
-     * 📡 CHARGEMENT DES DONNÉES
+     * CHARGEMENT DES DONNÉES
      */
     async function loadData() {
         setLoading(true);
@@ -115,9 +166,14 @@ export function RegisterDelivery() {
     }
 
     // Générer un code automatique pour nouveau matériel
-    function generateMaterialCode(type) {
+    function generateMaterialCode(type, itemId) {
         const prefix = type === "Matériel Médical" ? "MED" : "DUR";
-        const existingCodes = materialsDatabase
+        // Les nouveaux articles déjà saisis dans ce formulaire comptent aussi : sans eux,
+        // deux nouveaux articles du même type recevaient le même code.
+        const pendingMaterials = deliveryItems
+            .filter(item => item.isNewMaterial && item.id !== itemId)
+            .map(item => ({ code: item.materialCode }));
+        const existingCodes = [...materialsDatabase, ...pendingMaterials]
             .filter(m => m.code && m.code.startsWith(prefix))
             .map(m => parseInt(m.code.split('-')[1]) || 0);
 
@@ -165,12 +221,12 @@ export function RegisterDelivery() {
 
             // Si on change isNewMaterial, générer un code automatique
             if (field === 'isNewMaterial' && value === true) {
-                updated.materialCode = generateMaterialCode(item.type);
+                updated.materialCode = generateMaterialCode(item.type, id);
             }
 
             // Si on change le type pour un nouveau matériel, régénérer le code
             if (field === 'type' && item.isNewMaterial) {
-                updated.materialCode = generateMaterialCode(value);
+                updated.materialCode = generateMaterialCode(value, id);
             }
 
             // Si on sélectionne un matériel existant
@@ -243,6 +299,38 @@ export function RegisterDelivery() {
         return null;
     }
 
+    function buildLinePayload(item) {
+        const quantities = {
+            quantite_conforme: parseInt(item.quantityConforme) || 0,
+            quantite_non_conforme: parseInt(item.quantityNonConforme) || 0,
+            date_peremption: item.datePeremption || null
+        };
+
+        if (!item.isNewMaterial) {
+            const existingMaterial = materialsDatabase.find(m => m.code === item.materialCode);
+            return { material_id: existingMaterial?.id, ...quantities };
+        }
+
+        const isMedical = item.type === "Matériel Médical";
+        const purchasePrice = parseFloat(item.unitPrice) || 0;
+        const commonFields = {
+            code_materiel: item.materialCode,
+            nom_Materiel: item.material,
+            prix_achat_unitaire: purchasePrice
+        };
+        const newMaterial = isMedical ? {
+            ...commonFields,
+            categorie: item.categorie || "MEDICAMENT",
+            unite_mesure: UNIT_CODES[item.unite] || 'UNITE',
+            prix_vente_unitaire: parseFloat(item.prixVente) || purchasePrice + 100
+        } : {
+            ...commonFields,
+            Etat: 'EN_BON_ETAT', // Valeur refusée par le serveur : à corriger avec CM-S3-03
+            localisation: item.localisation
+        };
+        return { material_type: isMedical ? "MEDICAL" : "DURABLE", new_material: newMaterial, ...quantities };
+    }
+
     async function handleSubmit(e) {
         e.preventDefault();
         setFormError("");
@@ -253,205 +341,22 @@ export function RegisterDelivery() {
             return;
         }
 
-        // Variable pour rollback si nécessaire
-        let createdLivraisonId = null;
+        // Une seule requête : le serveur enregistre la livraison, les nouveaux articles et
+        // le stock dans une même transaction, ou rien du tout (CM-S3-02, LIV-5).
+        const deliveryPayload = {
+            bon_livraison_numero: deliveryInfo.deliveryNoteNumber,
+            nom_fournisseur: deliveryInfo.supplier,
+            contact_fournisseur: deliveryInfo.supplierContact || "",
+            date_reception: `${deliveryInfo.receptionDate}T00:00:00`,
+            id_personnel_receptionnaire: getPersonnelId(),
+            lines: deliveryItems.map(buildLinePayload)
+        };
 
         try {
             setLoading(true);
+            await livraisonApi.registerComplete(deliveryPayload);
 
-            // Map pour tracker les IDs des matériaux traités (nouveaux ou existants)
-            const materialIdsMap = {};
-            const materialErrors = [];
-
-            // ===========================================
-            // ÉTAPE 1: Créer/Valider tous les matériels D'ABORD
-            // (Avant de créer la livraison pour éviter de bloquer le numéro)
-            // ===========================================
-
-            // 2. Traiter chaque article
-            for (const item of deliveryItems) {
-                let materialId = null;
-
-                if (item.isNewMaterial) {
-                    // A. Créer le nouveau matériel
-                    const isMedical = item.type === "Matériel Médical";
-
-                    // Mapping des unités de mesure vers les valeurs backend
-                    const uniteMapping = {
-                        'boîte': 'BOITE', 'boite': 'BOITE', 'BOITE': 'BOITE',
-                        'flacon': 'FLACON', 'FLACON': 'FLACON',
-                        'unité': 'UNITE', 'unite': 'UNITE', 'UNITE': 'UNITE',
-                        'plaquette': 'PLAQUETTE', 'PLAQUETTE': 'PLAQUETTE'
-                    };
-                    const uniteBackend = uniteMapping[item.unite] || 'UNITE';
-
-                    // Ne garder que les champs acceptés par le serializer backend
-                    // Le stock initial est 0 : la ligne de livraison (backend) ajoutera
-                    // la quantité reçue. Éviter de pré-remplir ici sinon double comptage.
-                    const newMatData = isMedical ? {
-                        // Champs MaterielMedicalCreateSerializer
-                        code_materiel: item.materialCode,
-                        nom_Materiel: item.material,
-                        quantite_stock: 0,
-                        prix_achat_unitaire: parseFloat(item.unitPrice) || 0,
-                        categorie: item.categorie || "MEDICAMENT",
-                        unite_mesure: uniteBackend,
-                        prix_vente_unitaire: parseFloat(item.prixVente) || parseFloat(item.unitPrice) + 100 // Par défaut: prix achat + 100
-                    } : {
-                        // Champs MaterielDurableCreateSerializer
-                        code_materiel: item.materialCode,
-                        nom_Materiel: item.material,
-                        quantite_stock: 0,
-                        prix_achat_unitaire: parseFloat(item.unitPrice) || 0,
-                        Etat: 'EN_BON_ETAT', // Valeurs valides: EN_BON_ETAT, EN_REPARATION
-                        localisation: item.localisation || "Non spécifié"
-                    };
-
-                    console.log("📦 Création nouveau matériel:", isMedical ? "MEDICAL" : "DURABLE", newMatData);
-
-                    const api = isMedical ? materielMedicalApi : materielDurableApi;
-                    try {
-                        const createdMat = await api.create(newMatData);
-                        materialId = createdMat.idMateriel || createdMat.materiel_ptr_id;
-                    } catch (matErr) {
-                        const errData = matErr.response?.data;
-                        console.error(`❌ Erreur matériel ${item.material}:`, errData);
-
-                        // Vérifier si c'est une erreur de doublon (code existe déjà)
-                        if (errData?.code_materiel &&
-                            (Array.isArray(errData.code_materiel) && errData.code_materiel.some(e =>
-                                e.includes("existe déjà") || e.includes("already exists") || e.includes("unique")
-                            ))) {
-                            materialErrors.push(`⚠️ "${item.material}" existe déjà dans la base ! Choisissez « Matériel existant » et sélectionnez-le dans la liste.`);
-                        }
-                        // Vérifier si c'est une erreur de prix de vente (plusieurs formats possibles)
-                        else if (errData?.prix_vente_unitaire ||
-                            errData?.non_field_errors?.some(e => e.includes("prix")) ||
-                            (typeof errData === 'string' && errData.includes("prix"))) {
-                            const prixVente = item.prixVente || (parseFloat(item.unitPrice) + 100);
-                            materialErrors.push(`⚠️ "${item.material}": Le prix de vente (${prixVente} FCFA) doit être supérieur au prix d'achat (${item.unitPrice} FCFA).`);
-                        }
-                        // Erreur générique avec détails
-                        else {
-                            let errDetail = "";
-                            if (errData) {
-                                if (typeof errData === 'object') {
-                                    // Formater l'objet d'erreur de manière lisible
-                                    const errorParts = [];
-                                    for (const [field, errors] of Object.entries(errData)) {
-                                        const errorList = Array.isArray(errors) ? errors.join(", ") : String(errors);
-                                        errorParts.push(`${field}: ${errorList}`);
-                                    }
-                                    errDetail = errorParts.join(" | ");
-                                } else {
-                                    errDetail = String(errData);
-                                }
-                            } else {
-                                errDetail = matErr.message;
-                            }
-                            materialErrors.push(`❌ "${item.material}": ${errDetail}`);
-                        }
-                        continue;
-                    }
-
-                } else {
-                    // B. Matériel existant : Récupérer son ID via le code
-                    const existingMat = materialsDatabase.find(m => m.code === item.materialCode);
-                    if (!existingMat) {
-                        materialErrors.push(`Matériel introuvable: ${item.materialCode}`);
-                        continue;
-                    }
-                    materialId = existingMat.id;
-                    // Ne pas modifier le stock ici : la ligne de livraison (backend)
-                    // ajoutera automatiquement la quantité reçue. Un PATCH ici
-                    // provoquerait un double comptage du stock.
-                }
-
-                // Mémoriser l'ID pour usage ultérieur
-                if (materialId) {
-                    materialIdsMap[item.materialCode] = materialId;
-                }
-            }
-
-            // Si AU MOINS UN matériel a échoué, afficher les erreurs et arrêter
-            // La livraison ne sera pas créée tant que tous les matériels ne sont pas OK
-            if (materialErrors.length > 0) {
-                throw new Error("Impossible d'enregistrer la livraison. Corrigez les erreurs suivantes :\n\n" + materialErrors.join("\n"));
-            }
-
-            // Vérifier que TOUS les matériels ont été traités correctement
-            const processedCount = Object.keys(materialIdsMap).length;
-            const expectedCount = deliveryItems.length;
-            if (processedCount !== expectedCount) {
-                // Trouver les articles non traités pour un meilleur message d'erreur
-                const untreatedItems = deliveryItems
-                    .filter(item => !materialIdsMap[item.materialCode])
-                    .map(item => item.material || item.materialCode);
-
-                throw new Error(`Certains matériels n'ont pas pu être validés (${processedCount}/${expectedCount}):\n${untreatedItems.join(", ")}`);
-            }
-
-            // ===========================================
-            // ÉTAPE 2: Créer la livraison (APRÈS les matériels)
-            // ===========================================
-            const deliveryData = {
-                bon_livraison_numero: deliveryInfo.deliveryNoteNumber,
-                nom_fournisseur: deliveryInfo.supplier,
-                contact_fournisseur: deliveryInfo.supplierContact || "",
-                date_reception: `${deliveryInfo.receptionDate}T00:00:00`,
-                montant_total: calculateTotal(),
-                id_personnel_receptionnaire: getPersonnelId(),
-            };
-
-            const createdDelivery = await livraisonApi.create(deliveryData);
-            createdLivraisonId = createdDelivery.idLivraison;
-            console.log("✅ Livraison créée:", createdLivraisonId);
-
-            // ===========================================
-            // ÉTAPE 3: Créer les lignes de livraison
-            // ===========================================
-            for (const item of deliveryItems) {
-                const materialId = materialIdsMap[item.materialCode];
-
-                if (materialId) {
-                    const isMedical = item.type === "Matériel Médical";
-
-                    // Pour matériel existant, récupérer le prix de la base de données
-                    let prixUnitaire = parseFloat(item.unitPrice) || 0;
-                    if (!item.isNewMaterial) {
-                        const existingMat = materialsDatabase.find(m => m.code === item.materialCode);
-                        prixUnitaire = existingMat?.prixAchat || 0;
-                    }
-
-                    const ligneData = {
-                        id_livraison: createdLivraisonId,
-                        type_materiel: isMedical ? "MEDICAL" : "DURABLE",
-                        materiel: materialId,
-                        code_materiel: item.materialCode,
-                        nom_materiel: item.material,
-                        quantite_conforme: parseInt(item.quantityConforme) || 0,
-                        quantite_non_conforme: parseInt(item.quantityNonConforme) || 0,
-                        prix_unitaire_achat: prixUnitaire,
-                        date_peremption: item.datePeremption || null
-                    };
-
-                    console.log("📝 Création ligne livraison:", ligneData);
-                    await ligneLivraisonApi.create(ligneData);
-                }
-            }
-
-            // NOTE: Le matériel non conforme n'entre PAS en stock (seule la
-            // quantité conforme est ajoutée par la ligne de livraison). La
-            // quantité non conforme reste enregistrée sur la ligne de livraison
-            // pour la traçabilité ; aucune sortie n'est nécessaire.
-
-            // Succès
-            let message = `✅ Livraison enregistrée avec succès ! (N° ${deliveryInfo.deliveryNoteNumber})`;
-
-            // Avertir sur les matériels qui ont échoué
-            if (materialErrors.length > 0) {
-                message += ` ⚠️ ${materialErrors.length} matériel(s) non traités.`;
-            }
+            const message = `Livraison enregistrée avec succès (N° ${deliveryInfo.deliveryNoteNumber})`;
 
             const totalNonConformes = deliveryItems.reduce(
                 (acc, item) => acc + (parseInt(item.quantityNonConforme) || 0),
@@ -500,38 +405,13 @@ export function RegisterDelivery() {
 
         } catch (err) {
             console.error("Erreur enregistrement:", err);
-            console.error("❌ Détails de l'erreur backend:", err.response?.data);
-
-            // ROLLBACK: Supprimer la livraison si elle a été créée
-            if (createdLivraisonId) {
-                try {
-                    await livraisonApi.delete(createdLivraisonId);
-                    console.log("🔄 Rollback: Livraison supprimée, numéro à nouveau disponible");
-                } catch (rollbackErr) {
-                    console.error("Erreur rollback:", rollbackErr);
-                }
-            }
-
-            // Formater le message d'erreur de manière lisible
-            let errorMessage = "";
-            if (err.response?.data) {
-                // Si c'est un objet JSON, le formater proprement
-                const data = err.response.data;
-                if (typeof data === 'object') {
-                    // Traiter les erreurs de validation Django
-                    const lines = [];
-                    for (const [field, errors] of Object.entries(data)) {
-                        const errorList = Array.isArray(errors) ? errors.join(", ") : errors;
-                        lines.push(`• ${field}: ${errorList}`);
-                    }
-                    errorMessage = lines.join("\n");
-                } else {
-                    errorMessage = String(data);
-                }
+            if (err.response && err.response.status < 500) {
+                const messages = formatServerErrors(err.response.data, deliveryItems);
+                setFormError("Livraison refusée, rien n'a été enregistré :\n" + messages.map(message => `- ${message}`).join("\n"));
             } else {
-                errorMessage = err.message;
+                // Sans réponse claire du serveur, on ignore si la livraison a été enregistrée.
+                setFormError("Le serveur n'a pas confirmé l'enregistrement. Vérifiez la liste des livraisons avant de recommencer.");
             }
-            setFormError(errorMessage);
         } finally {
             setLoading(false);
         }

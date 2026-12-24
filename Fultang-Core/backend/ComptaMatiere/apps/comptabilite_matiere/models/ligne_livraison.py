@@ -1,4 +1,7 @@
 from django.db import models
+
+from core.tenant_routing.transactions import atomic_etablissement
+
 from .livraison import Livraison
 from .materiel import Materiel
 
@@ -54,6 +57,11 @@ class LigneLivraison(models.Model):
         return f"{self.materiel} - {self.quantite_conforme}+{self.quantite_non_conforme}"
 
     def save(self, *args, **kwargs):
+        # Stock, ligne et montant de la livraison changent ensemble ou pas du tout (CM-S3-02).
+        with atomic_etablissement():
+            self._save_and_update_stock(*args, **kwargs)
+
+    def _save_and_update_stock(self, *args, **kwargs):
         # Seule la quantité CONFORME entre en stock. Le matériel non conforme
         # est comptabilisé sur la ligne (quantite_non_conforme) pour la traçabilité
         # mais n'intègre jamais le stock utilisable.

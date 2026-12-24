@@ -618,3 +618,20 @@ J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « To
   - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
   - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
   - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
+
+## 33. Comptabilité matière, Sprint 3 : livraison « tout ou rien »
+
+J'ai corrigé l'enregistrement d'une livraison (CM-S3-02, BF-22, LIV-5) : l'en-tête, les nouveaux articles, les lignes et la hausse du stock passent maintenant par une seule route, dans une seule transaction ouverte sur la base de l'établissement. Avant, l'écran créait chaque nouvel article, puis la livraison, puis chaque ligne : une livraison refusée laissait au catalogue des articles avec un stock de 0. Maintenant, si une ligne est refusée, rien n'est enregistré et le message dit quel article pose problème. Les anciennes routes (`POST /livraisons/` puis `POST /lignes-livraison/`) sont conservées.
+
+J'ai corrigé l'enregistrement d'une ligne de livraison seule : la hausse du stock et la ligne sont enregistrées ensemble ; une ligne refusée par la base ne laisse plus le stock augmenté.
+
+J'ai corrigé le code proposé pour un nouvel article : deux nouveaux articles du même type saisis dans la même livraison recevaient le même code.
+
+- **Ajoutés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/livraison_complete.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_complete_delivery.py`
+- **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/livraison_sortie.py` (route `POST /livraisons/enregistrer/`)
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/ligne_livraison.py`
+  - `Frontend/src/Pages/ComptaMatiere/RegisterDelivery.jsx`
+  - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

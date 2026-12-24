@@ -398,6 +398,11 @@ export const livraisonApi = {
         const response = await apiClient.post(ROUTES.comptaMatiere.livraisons, data);
         return response.data;
     },
+    // En-tête + nouveaux articles + lignes en une seule transaction côté serveur (CM-S3-02)
+    registerComplete: async (data) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.livraisonsEnregistrer, data);
+        return response.data;
+    },
     update: async (id, data) => {
         const response = await apiClient.put(ROUTES.comptaMatiere.livraisonsParId(id), data);
         return response.data;

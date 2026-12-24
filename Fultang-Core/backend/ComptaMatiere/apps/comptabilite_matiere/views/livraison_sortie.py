@@ -23,7 +23,9 @@ from apps.comptabilite_matiere.serializers import (
     SortieCreateSerializer,
     SortieUpdateSerializer,
     LigneSortieSerializer,
+    LigneLivraisonSerializer,
 )
+from apps.comptabilite_matiere.serializers.livraison_complete import CompleteDeliverySerializer
 from apps.comptabilite_matiere.serializers.sortie_complete import SortieCompleteSerializer
 
 
@@ -54,6 +56,25 @@ class LivraisonViewSet(viewsets.ModelViewSet):
         elif self.action in ['update', 'partial_update']:
             return LivraisonUpdateSerializer
         return LivraisonSerializer
+
+    @action(detail=False, methods=['post'], url_path='enregistrer')
+    def register_complete(self, request):
+        """
+        Enregistrer une livraison, ses nouveaux articles et ses lignes en une seule
+        transaction (CM-S3-02, BF-22, LIV-5).
+
+        Endpoint: POST /api/livraisons/enregistrer/
+        Corps : en-tête de la livraison + "lines", chaque ligne portant soit "material_id",
+        soit "material_type" et "new_material", avec ses quantités.
+        Réponses : 201 livraison créée avec ses lignes ; 400 si une ligne est refusée
+        (rien n'est alors enregistré, ni livraison, ni article, ni stock).
+        """
+        serializer = CompleteDeliverySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        delivery = serializer.save()
+        response_data = LivraisonSerializer(delivery).data
+        response_data['lines'] = LigneLivraisonSerializer(delivery.lignes.all(), many=True).data
+        return Response(response_data, status=status.HTTP_201_CREATED)
     
     @action(detail=False, methods=['get'])
     def par_fournisseur(self, request):

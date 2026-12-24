@@ -229,6 +229,7 @@ export const ROUTES = {
         lignesSortie: '/lignes-sortie/',
         lignesSortieParId: (id) => `/lignes-sortie/${id}/`,
         livraisons: '/livraisons/',
+        livraisonsEnregistrer: '/livraisons/enregistrer/',
         livraisonsParId: (id) => `/livraisons/${id}/`,
         materielsDurables: '/materiels-durables/',
         materielsDurablesParId: (id) => `/materiels-durables/${id}/`,
