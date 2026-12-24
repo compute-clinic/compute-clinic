@@ -219,3 +219,8 @@ SPECTACULAR_SETTINGS = {
 # - BESOIN_CONTROLE_ROLES : seul le directeur approuve ou rejette, seul le comptable matière clôture.
 BESOIN_CATALOGUE_OBLIGATOIRE = env.bool('BESOIN_CATALOGUE_OBLIGATOIRE', default=False)
 BESOIN_CONTROLE_ROLES = env.bool('BESOIN_CONTROLE_ROLES', default=False)
+
+# Rôles qui pilotent l'inventaire (CM-S4-02), en plus de l'administrateur. « ComptableMatiere » et
+# « Pharmacien » sont les noms envoyés par la Gateway. Exemple pour le seul comptable matière :
+# INVENTORY_PILOT_ROLES=ComptableMatiere
+INVENTORY_PILOT_ROLES = env.list('INVENTORY_PILOT_ROLES', default=['ComptableMatiere', 'Pharmacien'])

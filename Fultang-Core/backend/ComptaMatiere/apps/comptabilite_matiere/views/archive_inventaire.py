@@ -7,6 +7,11 @@ from core.permissions import HasFunctionalServiceEnabled
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
+from apps.comptabilite_matiere.inventory import (
+    IsInventoryPilotOrReadOnly,
+    cancel_inventory,
+    start_inventory,
+)
 from apps.comptabilite_matiere.models import (
     ArchiveInventaire,
     LigneArchiveInventaire,
@@ -15,6 +20,7 @@ from apps.comptabilite_matiere.models import (
 from apps.comptabilite_matiere.serializers import (
     ArchiveInventaireSerializer,
     ArchiveInventaireCreateSerializer,
+    InventoryStartSerializer,
     LigneArchiveInventaireSerializer,
     LigneArchiveInventaireUpdateSerializer,
 )
@@ -24,7 +30,9 @@ class ArchiveInventaireViewSet(viewsets.ModelViewSet):
     """
     ViewSet pour les opérations CRUD sur ArchiveInventaire.
     """
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE')]
+    permission_classes = [
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE'), IsInventoryPilotOrReadOnly,
+    ]
     queryset = ArchiveInventaire.objects.all()
     serializer_class = ArchiveInventaireSerializer
     pagination_class = None  # Désactiver la pagination
@@ -44,6 +52,19 @@ class ArchiveInventaireViewSet(viewsets.ModelViewSet):
         if statut:
             queryset = queryset.filter(statut=statut)
         return queryset
+    
+    @action(detail=False, methods=['post'], url_path='demarrer')
+    def start(self, request):
+        """Endpoint : POST /api/compta_matiere/archives-inventaire/demarrer/"""
+        serializer = InventoryStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        archive = start_inventory(request.user, serializer.validated_data['observations'])
+        return Response(ArchiveInventaireSerializer(archive).data, status=status.HTTP_201_CREATED)
+    
+    @action(detail=True, methods=['post'], url_path='annuler')
+    def cancel(self, request, pk=None):
+        """Endpoint : POST /api/compta_matiere/archives-inventaire/{id}/annuler/"""
+        return Response(ArchiveInventaireSerializer(cancel_inventory(self.get_object())).data)
     
     @action(detail=True, methods=['post'])
     def terminer(self, request, pk=None):
@@ -116,7 +137,9 @@ class LigneArchiveInventaireViewSet(viewsets.ModelViewSet):
     """
     ViewSet pour les opérations CRUD sur LigneArchiveInventaire.
     """
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE')]
+    permission_classes = [
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE'), IsInventoryPilotOrReadOnly,
+    ]
     queryset = LigneArchiveInventaire.objects.all()
     serializer_class = LigneArchiveInventaireSerializer
     pagination_class = None  # Désactiver la pagination

@@ -660,7 +660,7 @@ J'ai ajouté les tests d'intégration de la réception (CM-S3-05) : complète, p
   - `Frontend/src/Pages/Director/DirectorReports.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`
 
-## 34. Comptabilité matière, Sprint 4 : gestion du catalogue
+## 34. Comptabilité matière, Sprint 4 : catalogue et inventaire
 
 J'ai corrigé la liste du matériel (CM-S4-01, CAT-1), qui ne permettait que la consultation : le comptable matière peut maintenant créer un article, le modifier (nom, prix, seuil critique, catégorie, unité, état, localisation), le désactiver, le réactiver et le supprimer. La suppression est refusée si l'article a déjà une livraison, une sortie ou un inventaire. Un article qui a encore du stock ne peut pas être désactivé ; un article désactivé ne peut être ni reçu ni sorti.
 
@@ -672,14 +672,23 @@ J'ai corrigé le « Seuil Alerte » saisi à la réception d'un nouvel article :
 
 J'ai corrigé le message d'un code d'article déjà pris : « Un article avec le code … existe déjà. »
 
+J'ai corrigé le déclenchement de l'inventaire (CM-S4-02, BF-26, INV-1) : le comptable matière peut maintenant démarrer un inventaire depuis son tableau de bord ou la page « Inventaires », et annuler un inventaire en cours. Un seul inventaire peut être ouvert à la fois par cette voie. L'écran du pharmacien et l'ancienne route `POST /archives-inventaire/` sont conservés.
+
+J'ai corrigé les droits sur l'inventaire : tout utilisateur connecté pouvait créer, modifier ou clôturer un inventaire. Seuls les rôles du réglage `INVENTORY_PILOT_ROLES` (par défaut le comptable matière et le pharmacien) et l'administrateur le peuvent maintenant. La lecture ne change pas.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/catalogue.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0018_materiel_catalogue_fields.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_catalogue.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/inventory.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_start.py`
   - `Frontend/src/Pages/ComptaMatiere/Components/MaterialFormModal.jsx`
 - **Modifiés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/materiel.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py` (routes `POST …/{id}/desactiver/` et `POST …/{id}/reactiver/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `materiel.py`, `livraison_complete.py`, `sortie_complete.py`, `ligne_livraison.py`, `ligne_sortie.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_api_views.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/archive_inventaire.py` (routes `POST /archives-inventaire/demarrer/` et `POST /archives-inventaire/{id}/annuler/`)
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/archive_inventaire.py`, `backend/ComptaMatiere/core/settings.py`
+  - `Frontend/src/Pages/ComptaMatiere/` : `Accountant.jsx`, `AccountantInventoryArchives.jsx`, `AccountantNavLink.js`
   - `Frontend/src/Pages/ComptaMatiere/` : `MaterialList.jsx`, `RegisterDelivery.jsx`, `RegisterOutput.jsx`, `EmitNeed.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

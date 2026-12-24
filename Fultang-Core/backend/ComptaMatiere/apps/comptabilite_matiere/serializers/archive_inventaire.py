@@ -74,6 +74,12 @@ class ArchiveInventaireCreateSerializer(serializers.ModelSerializer):
         read_only_fields = ['id_archive']
 
 
+class InventoryStartSerializer(serializers.Serializer):
+    """Démarrage d'un inventaire : le code et le responsable sont fixés par le serveur."""
+
+    observations = serializers.CharField(required=False, allow_blank=True, default='', max_length=1000)
+
+
 class LigneArchiveInventaireUpdateSerializer(serializers.ModelSerializer):
     """Serializer pour la mise à jour du nouveau stock dans LigneArchiveInventaire."""
     

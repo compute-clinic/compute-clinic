@@ -164,6 +164,14 @@ export const archiveInventaireApi = {
         const response = await apiClient.patch(ROUTES.comptaMatiere.archivesInventaireParId(id), data);
         return response.data;
     },
+    start: async (observations) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireDemarrer, { observations });
+        return response.data;
+    },
+    cancel: async (id) => {
+        const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireAnnuler(id));
+        return response.data;
+    },
     terminer: async (id) => {
         const response = await apiClient.post(ROUTES.comptaMatiere.archivesInventaireTerminer(id));
         return response.data;

@@ -1,10 +1,11 @@
 /**
- * Page de consultation des inventaires terminés pour le Comptable Matière
+ * Inventaires du Comptable Matière : démarrage (CM-S4-02) et consultation des inventaires terminés
  */
 import { AccountantDashBoard } from "./Components/AccountantDashboard";
 import { AccountantNavLink } from "./AccountantNavLink";
 import { AccountantNavBar } from "./Components/AccountantNavBar";
 import { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
     FaArchive,
     FaEye,
@@ -13,14 +14,27 @@ import {
     FaExclamationTriangle,
     FaHistory,
     FaSyncAlt,
-    FaFilePdf
+    FaFilePdf,
+    FaPlus,
+    FaBan,
+    FaClock
 } from "react-icons/fa";
 import jsPDF from "jspdf";
 import { archiveInventaireApi, ligneArchiveApi, personnelApi } from "../../services/comptabiliteMatiereApi";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 
 export function AccountantInventoryArchives() {
+    const location = useLocation();
+    const navigate = useNavigate();
     const [archives, setArchives] = useState([]);
+    const [openInventories, setOpenInventories] = useState([]);
+    // Fenêtre ouverte : null, { action: "start" } ou { action: "cancel", archive }
+    const [dialog, setDialog] = useState(null);
+    const [notes, setNotes] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [actionLoading, setActionLoading] = useState(false);
+    const [successMessage, setSuccessMessage] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [selectedArchive, setSelectedArchive] = useState(null);
@@ -33,6 +47,42 @@ export function AccountantInventoryArchives() {
         loadData();
     }, []);
 
+    // « Nouvel inventaire » du tableau de bord : la fenêtre s'ouvre à l'arrivée sur la page.
+    useEffect(() => {
+        if (!location.state?.startInventory) return;
+        openDialog({ action: "start" });
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location, navigate]);
+
+    useEffect(() => {
+        if (!successMessage) return undefined;
+        const timer = setTimeout(() => setSuccessMessage(""), 6000);
+        return () => clearTimeout(timer);
+    }, [successMessage]);
+
+    function openDialog(nextDialog) {
+        setNotes("");
+        setActionError("");
+        setDialog(nextDialog);
+    }
+
+    async function confirmDialog() {
+        setActionLoading(true);
+        setActionError("");
+        try {
+            const message = dialog.action === "start"
+                ? `L'inventaire ${(await archiveInventaireApi.start(notes.trim())).code_archive} est démarré.`
+                : `L'inventaire ${(await archiveInventaireApi.cancel(dialog.archive.id_archive)).code_archive} est annulé.`;
+            setDialog(null);
+            setSuccessMessage(message);
+            await loadData();
+        } catch (err) {
+            setActionError(formatApiError(err));
+        } finally {
+            setActionLoading(false);
+        }
+    }
+
     async function loadData() {
         try {
             setLoading(true);
@@ -41,6 +91,8 @@ export function AccountantInventoryArchives() {
             // Charger les archives terminées
             const archivesData = await archiveInventaireApi.getAll();
             const allArchives = Array.isArray(archivesData) ? archivesData : (archivesData.results || []);
+
+            setOpenInventories(allArchives.filter((a) => a.statut === "OUVERT"));
 
             // Filtrer uniquement les archives terminées
             const terminatedArchives = allArchives.filter(
@@ -222,24 +274,73 @@ export function AccountantInventoryArchives() {
                     <div className="flex items-center gap-3">
                         <FaArchive className="text-4xl text-primary-start" />
                         <div>
-                            <h1 className="text-3xl font-bold text-gray-800">Consulter les Inventaires</h1>
-                            <p className="text-gray-500">Liste des inventaires terminés</p>
+                            <h1 className="text-3xl font-bold text-gray-800">Inventaires</h1>
+                            <p className="text-gray-500">Démarrer un inventaire et consulter les précédents</p>
                         </div>
                     </div>
-                    <button
-                        onClick={loadData}
-                        className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-all"
-                        disabled={loading}
-                    >
-                        <FaSyncAlt className={loading ? "animate-spin" : ""} /> Actualiser
-                    </button>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => openDialog({ action: "start" })}
+                            className="flex items-center gap-2 px-4 py-2 bg-primary-start text-white rounded-lg hover:opacity-90 transition-all"
+                        >
+                            <FaPlus /> Nouvel inventaire
+                        </button>
+                        <button
+                            onClick={loadData}
+                            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-all"
+                            disabled={loading}
+                        >
+                            <FaSyncAlt className={loading ? "animate-spin" : ""} /> Actualiser
+                        </button>
+                    </div>
                 </div>
+
+                {successMessage && (
+                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg flex items-center gap-2">
+                        <FaCheckCircle /> {successMessage}
+                    </div>
+                )}
 
                 {/* Message d'erreur */}
                 {error && (
                     <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">
                         <FaExclamationTriangle />
                         {error}
+                    </div>
+                )}
+
+                {/* Inventaires en cours */}
+                {!loading && openInventories.length > 0 && (
+                    <div className="bg-white rounded-lg shadow-lg p-6">
+                        <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                            <FaClock className="text-orange-500" />
+                            En cours ({openInventories.length})
+                        </h2>
+                        <div className="space-y-3">
+                            {openInventories.map(archive => (
+                                <div
+                                    key={archive.id_archive}
+                                    className="flex justify-between items-center p-4 bg-orange-50 rounded-lg border border-orange-200"
+                                >
+                                    <div>
+                                        <span className="font-bold text-gray-800">{archive.code_archive}</span>
+                                        <p className="text-sm text-gray-600 mt-1">
+                                            Démarré le {new Date(archive.date_creation).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                                            {getResponsableName(getResponsableId(archive)) && ` par ${getResponsableName(getResponsableId(archive))}`}
+                                        </p>
+                                        {archive.observations && (
+                                            <p className="text-sm text-gray-500 italic mt-1">{archive.observations}</p>
+                                        )}
+                                    </div>
+                                    <button
+                                        onClick={() => openDialog({ action: "cancel", archive })}
+                                        className="flex items-center gap-1 px-3 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-all"
+                                    >
+                                        <FaBan /> Annuler l&apos;inventaire
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
 
@@ -314,9 +415,54 @@ export function AccountantInventoryArchives() {
                             <div className="text-center py-12 text-gray-500">
                                 <FaArchive className="mx-auto text-5xl text-gray-300 mb-4" />
                                 <p>Aucune archive d&apos;inventaire terminée</p>
-                                <p className="text-sm">Les inventaires terminés par le pharmacien apparaîtront ici</p>
+                                <p className="text-sm">Les inventaires terminés apparaîtront ici</p>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* Démarrage ou annulation */}
+                {dialog && (
+                    <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                        <div className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md" role="dialog" aria-labelledby="inventory-dialog-title">
+                            <h2 id="inventory-dialog-title" className="text-xl font-bold text-gray-800 mb-2">
+                                {dialog.action === "start" ? "Nouvel inventaire" : `Annuler l'inventaire ${dialog.archive.code_archive}`}
+                            </h2>
+                            {dialog.action === "start" ? (
+                                <label className="block">
+                                    <span className="block text-sm font-semibold text-gray-700 mb-1">Observations (facultatif)</span>
+                                    <textarea
+                                        value={notes}
+                                        onChange={(e) => setNotes(e.target.value)}
+                                        rows={3}
+                                        maxLength={1000}
+                                        className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end"
+                                    />
+                                </label>
+                            ) : (
+                                <p className="text-gray-600">Les quantités déjà comptées ne seront pas utilisées. Le stock ne change pas.</p>
+                            )}
+                            {actionError && (
+                                <div className="mt-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">{actionError}</div>
+                            )}
+                            <div className="mt-6 flex justify-end gap-3">
+                                <button
+                                    onClick={() => setDialog(null)}
+                                    disabled={actionLoading}
+                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-all"
+                                >
+                                    Retour
+                                </button>
+                                <button
+                                    onClick={confirmDialog}
+                                    disabled={actionLoading}
+                                    className="flex items-center gap-2 px-4 py-2 bg-primary-start text-white rounded-lg hover:opacity-90 transition-all disabled:opacity-50"
+                                >
+                                    {actionLoading && <FaSpinner className="animate-spin" />}
+                                    {dialog.action === "start" ? "Démarrer" : "Annuler l'inventaire"}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 )}
 

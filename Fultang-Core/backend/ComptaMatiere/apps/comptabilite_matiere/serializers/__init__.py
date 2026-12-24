@@ -38,6 +38,7 @@ from .ligne_sortie import (
 from .archive_inventaire import (
     ArchiveInventaireSerializer,
     ArchiveInventaireCreateSerializer,
+    InventoryStartSerializer,
     LigneArchiveInventaireSerializer,
     LigneArchiveInventaireUpdateSerializer,
 )
@@ -85,6 +86,7 @@ __all__ = [
     # ArchiveInventaire
     'ArchiveInventaireSerializer',
     'ArchiveInventaireCreateSerializer',
+    'InventoryStartSerializer',
     'LigneArchiveInventaireSerializer',
     'LigneArchiveInventaireUpdateSerializer',
     # Rapport

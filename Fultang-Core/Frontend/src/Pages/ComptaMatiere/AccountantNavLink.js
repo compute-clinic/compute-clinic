@@ -56,10 +56,10 @@ export const AccountantNavLink = [
   },
 
   {
-    name: "Consulter Inventaire",
+    name: "Inventaires",
     link: appRoutes.comptaMatiereInventoryArchives,
     icon: FaArchive,
-    description: "Voir les inventaires terminés"
+    description: "Démarrer un inventaire et consulter les précédents"
   },
 
   {

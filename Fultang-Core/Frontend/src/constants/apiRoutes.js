@@ -215,6 +215,8 @@ export const ROUTES = {
     comptaMatiere: {
         archivesInventaire: '/archives-inventaire/',
         archivesInventaireParId: (id) => `/archives-inventaire/${id}/`,
+        archivesInventaireDemarrer: '/archives-inventaire/demarrer/',
+        archivesInventaireAnnuler: (id) => `/archives-inventaire/${id}/annuler/`,
         archivesInventaireTerminer: (id) => `/archives-inventaire/${id}/terminer/`,
         besoins: '/besoins/',
         besoinsParId: (id) => `/besoins/${id}/`,

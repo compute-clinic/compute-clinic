@@ -17,7 +17,8 @@ import {
   FaSyncAlt,
   FaEye,
   FaTimes,
-  FaCheck
+  FaCheck,
+  FaArchive
 } from "react-icons/fa";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
@@ -258,6 +259,13 @@ export function Accountant() {
       onClick: () => navigate("/compta-matiere/register-output"),
     },
     {
+      icon: FaArchive,
+      label: "Nouvel inventaire",
+      description: "Compter le stock réel",
+      color: "bg-teal-500",
+      onClick: () => navigate("/compta-matiere/inventory-archives", { state: { startInventory: true } }),
+    },
+    {
       icon: FaChartLine,
       label: "Voir les rapports",
       description: "Consulter les statistiques",
@@ -370,7 +378,7 @@ export function Accountant() {
           <h2 className="text-xl font-bold text-gray-800 mb-4">
             Actions Rapides
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             {quickActions.map((action, index) => (
               <QuickActionButton
                 key={index}
