@@ -24,6 +24,7 @@ import jsPDF from "jspdf";
 import { archiveInventaireApi, ligneArchiveApi, personnelApi } from "../../services/comptabiliteMatiereApi";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
+import { formatMontantPdf } from '../../Utils/formatMontantPdf.js';
 import { InventoryCountingSheet } from './Components/InventoryCountingSheet';
 import { InventoryGapSummary, InventoryGapTable } from './Components/InventoryGapTable';
 
@@ -196,9 +197,20 @@ export function AccountantInventoryArchives() {
             }
             doc.text(`Date: ${new Date(archive.date_termine).toLocaleDateString('fr-FR')}`, pageWidth - margin, yPos, { align: "right" });
 
+            if (archive.gap_summary) {
+                const { surplus_count, surplus_value, shortage_count, shortage_value, net_value } = archive.gap_summary;
+                yPos += 7;
+                doc.text(
+                    `Excédents : ${surplus_count} (${formatMontantPdf(surplus_value)} FCFA)   Déficits : ${shortage_count} (${formatMontantPdf(shortage_value)} FCFA)   Valeur nette : ${formatMontantPdf(net_value)} FCFA`,
+                    margin, yPos
+                );
+            }
+
             yPos += 12;
 
-            // En-tête du tableau
+            // En-tête du tableau : libellé et bord droit de chaque colonne de chiffres
+            const columns = [["Figé", 88], ["Compté", 104], ["Écart", 118], ["Mouv.", 132], ["Correction", 152], ["Valeur FCFA", 177]];
+            const formatSigned = (value) => (value > 0 ? `+${value}` : String(value));
             doc.setFillColor(26, 115, 163);
             doc.rect(margin, yPos - 5, pageWidth - 2 * margin, 10, 'F');
             doc.setTextColor(255);
@@ -206,10 +218,7 @@ export function AccountantInventoryArchives() {
             doc.setFontSize(9);
             doc.text("Code", margin + 3, yPos);
             doc.text("Matériel", margin + 28, yPos);
-            doc.text("Ancien Stock", margin + 90, yPos);
-            doc.text("Nouveau Stock", margin + 120, yPos);
-            doc.text("Différence", margin + 155, yPos);
-            doc.text("Statut", pageWidth - margin - 20, yPos);
+            columns.forEach(([label, x]) => doc.text(label, margin + x, yPos, { align: "right" }));
 
             yPos += 12;
             doc.setFont(undefined, 'normal');
@@ -230,30 +239,22 @@ export function AccountantInventoryArchives() {
 
                 doc.setTextColor(0);
                 doc.text(line.code_materiel || "", margin + 3, yPos);
-                doc.text((line.nom_materiel || "").substring(0, 25), margin + 28, yPos);
-                doc.text(String(line.quantite_ancien_stock || 0), margin + 95, yPos);
-                doc.text(line.quantite_nouveau_stock !== null ? String(line.quantite_nouveau_stock) : '-', margin + 130, yPos);
-
-                const diff = line.difference;
-                if (diff !== null && diff !== undefined) {
-                    if (diff > 0) {
-                        doc.setTextColor(39, 174, 96);
-                        doc.text(`+${diff}`, margin + 160, yPos);
-                        doc.text("Excédent", pageWidth - margin - 20, yPos);
-                    } else if (diff < 0) {
-                        doc.setTextColor(231, 76, 60);
-                        doc.text(String(diff), margin + 160, yPos);
-                        doc.text("Déficit", pageWidth - margin - 20, yPos);
-                    } else {
-                        doc.setTextColor(52, 152, 219);
-                        doc.text("0", margin + 160, yPos);
-                        doc.text("Conforme", pageWidth - margin - 20, yPos);
-                    }
-                } else {
-                    doc.setTextColor(127, 140, 141);
-                    doc.text("-", margin + 160, yPos);
-                    doc.text("-", pageWidth - margin - 20, yPos);
-                }
+                doc.text(doc.splitTextToSize(line.nom_materiel || "", 50)[0], margin + 28, yPos);
+                const movements = line.stock_at_count === null ? 0 : line.stock_at_count - line.quantite_ancien_stock;
+                const values = [
+                    line.quantite_ancien_stock,
+                    line.quantite_nouveau_stock ?? "-",
+                    line.difference === null ? "-" : formatSigned(line.difference),
+                    movements === 0 ? "-" : formatSigned(movements),
+                    line.correction === null ? "-" : formatSigned(line.correction),
+                    line.correction_value === null ? "-" : formatMontantPdf(line.correction_value)
+                ];
+                values.forEach((value, column) => {
+                    // La correction et sa valeur sont en couleur : vert pour un excédent, rouge pour un déficit.
+                    if (column === 4 && line.correction > 0) doc.setTextColor(39, 174, 96);
+                    if (column === 4 && line.correction < 0) doc.setTextColor(231, 76, 60);
+                    doc.text(String(value), margin + columns[column][1], yPos, { align: "right" });
+                });
 
                 yPos += 8;
             });

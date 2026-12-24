@@ -113,7 +113,7 @@ class Command(BaseCommand):
         return created
 
     def _seed_stock_ouverture(self, ouverture):
-        # Le stock se recalcule par « livré conforme − sorties » (recompute_stock) :
+        # Le stock se recalcule par « livré conforme − sorties + inventaires » (recompute_stock) :
         # un stock saisi directement serait effacé au premier recalcul. Le stock de
         # départ passe donc par une livraison d'ouverture, comme tout autre stock.
         if not ouverture:

@@ -684,6 +684,12 @@ J'ai corrigé la clôture d'un inventaire (CM-S4-04, RG-CM-009) : le comptable m
 
 J'ai corrigé la modification d'un inventaire par `PATCH` ou `DELETE` : son statut ne change plus que par les actions prévues, et un inventaire soumis ou clôturé ne peut plus être supprimé.
 
+J'ai corrigé la commande `recompute_stock` (CM-S4-05) : elle ignorait les inventaires et les sorties « Défectueux », et aurait donc effacé les corrections d'un inventaire approuvé. Elle les compte maintenant. Seuls les rejets de livraison restent hors du calcul, car ils ne sont jamais entrés en stock. Un article dont l'historique est trop ancien pour être recalculé garde son stock, et la commande le signale.
+
+J'ai corrigé l'export PDF d'un inventaire : il affiche aussi les mouvements, la correction appliquée, sa valeur et le total des excédents et des déficits.
+
+J'ai ajouté un test de recette du Sprint 4, qui va de la création d'un article à l'approbation d'un inventaire par les seules routes de l'API.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/catalogue.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0018_materiel_catalogue_fields.py`
@@ -692,11 +698,13 @@ J'ai corrigé la modification d'un inventaire par `PATCH` ou `DELETE` : son stat
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_start.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_counting.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_approval.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_recompute_stock.py`, `test_sprint4_acceptance.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0019_inventory_approval.py`
   - `Frontend/src/Pages/ComptaMatiere/Components/InventoryGapTable.jsx`, `Frontend/src/Pages/Director/DirectorInventories.jsx`
   - `Frontend/src/Pages/ComptaMatiere/Components/InventoryCountingSheet.jsx`
   - `Frontend/src/Pages/ComptaMatiere/Components/MaterialFormModal.jsx`
 - **Modifiés** :
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/management/commands/` : `recompute_stock.py`, `seed_demo_matiere.py` (commentaire)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/materiel.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py` (routes `POST …/{id}/desactiver/` et `POST …/{id}/reactiver/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/` : `materiel.py`, `livraison_complete.py`, `sortie_complete.py`, `ligne_livraison.py`, `ligne_sortie.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_api_views.py`
