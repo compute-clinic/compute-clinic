@@ -223,6 +223,7 @@ export const ROUTES = {
         besoinsChangerStatut: (id) => `/besoins/${id}/changer-statut/`,
         besoinsEvaluation: (id) => `/besoins/${id}/evaluation/`,
         lignesArchive: '/lignes-archive/',
+        lignesArchiveSaisieEnLot: '/lignes-archive/batch_update/',
         lignesArchiveParId: (id) => `/lignes-archive/${id}/`,
         lignesBesoin: '/lignes-besoin/',
         lignesBesoinParId: (id) => `/lignes-besoin/${id}/`,

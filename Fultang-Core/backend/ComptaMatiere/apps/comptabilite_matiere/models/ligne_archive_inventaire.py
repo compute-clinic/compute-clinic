@@ -111,6 +111,9 @@ class LigneArchiveInventaire(models.Model):
                 self.statut_difference = self.StatutDifferenceChoices.DEFICIT
             else:
                 self.statut_difference = self.StatutDifferenceChoices.CONFORME
+        else:
+            self.difference = None
+            self.statut_difference = None
     
     def save(self, *args, **kwargs):
         """Calcule automatiquement la différence avant sauvegarde."""

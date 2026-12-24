@@ -4,12 +4,15 @@ ViewSets pour les modèles ArchiveInventaire et LigneArchiveInventaire.
 from rest_framework import viewsets, status
 from rest_framework.permissions import IsAuthenticated
 from core.permissions import HasFunctionalServiceEnabled
+from core.tenant_routing.transactions import atomic_etablissement
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
 from apps.comptabilite_matiere.inventory import (
     IsInventoryPilotOrReadOnly,
     cancel_inventory,
+    lock_open_inventory,
+    save_counts,
     start_inventory,
 )
 from apps.comptabilite_matiere.models import (
@@ -20,6 +23,8 @@ from apps.comptabilite_matiere.models import (
 from apps.comptabilite_matiere.serializers import (
     ArchiveInventaireSerializer,
     ArchiveInventaireCreateSerializer,
+    InventoryCountsSerializer,
+    InventoryLineSerializer,
     InventoryStartSerializer,
     LigneArchiveInventaireSerializer,
     LigneArchiveInventaireUpdateSerializer,
@@ -141,13 +146,35 @@ class LigneArchiveInventaireViewSet(viewsets.ModelViewSet):
         IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_MATIERE'), IsInventoryPilotOrReadOnly,
     ]
     queryset = LigneArchiveInventaire.objects.all()
-    serializer_class = LigneArchiveInventaireSerializer
+    serializer_class = InventoryLineSerializer
     pagination_class = None  # Désactiver la pagination
+    
+    def get_serializer_class(self):
+        if self.action in ('update', 'partial_update'):
+            return LigneArchiveInventaireUpdateSerializer
+        return InventoryLineSerializer
+    
+    def perform_create(self, serializer):
+        """Le stock théorique est celui de l'article, pas celui envoyé par l'écran."""
+        with atomic_etablissement():
+            lock_open_inventory(serializer.validated_data['id_archive'].pk)
+            material = Materiel.objects.get(pk=serializer.validated_data['id_materiel'].pk)
+            serializer.save(quantite_ancien_stock=material.quantite_stock)
+    
+    def perform_update(self, serializer):
+        with atomic_etablissement():
+            lock_open_inventory(serializer.instance.id_archive_id)
+            serializer.save()
+    
+    def perform_destroy(self, instance):
+        with atomic_etablissement():
+            lock_open_inventory(instance.id_archive_id)
+            instance.delete()
     
     def get_queryset(self):
         """Filtre les lignes par archive si spécifié."""
         queryset = LigneArchiveInventaire.objects.select_related(
-            'id_archive', 'id_materiel'
+            'id_archive', 'id_materiel__materieldurable'
         )
         archive_id = self.request.query_params.get('archive', None)
         if archive_id:
@@ -156,21 +183,13 @@ class LigneArchiveInventaireViewSet(viewsets.ModelViewSet):
     
     @action(detail=False, methods=['put'])
     def batch_update(self, request):
-        """Mise à jour en lot des nouveaux stocks."""
-        updates = request.data.get('updates', [])
-        updated_lines = []
-        
-        for update in updates:
-            try:
-                ligne = LigneArchiveInventaire.objects.get(
-                    id_ligne_archive=update.get('id_ligne_archive')
-                )
-                ligne.quantite_nouveau_stock = update.get('quantite_nouveau_stock')
-                ligne.save()
-                updated_lines.append(ligne.id_ligne_archive)
-            except LigneArchiveInventaire.DoesNotExist:
-                continue
-        
+        """Saisie en lot des quantités comptées : toutes ou aucune."""
+        serializer = InventoryCountsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated_lines = save_counts({
+            update['id_ligne_archive']: update['quantite_nouveau_stock']
+            for update in serializer.validated_data['updates']
+        })
         return Response({
             'message': f'{len(updated_lines)} lignes mises à jour.',
             'updated_ids': updated_lines,

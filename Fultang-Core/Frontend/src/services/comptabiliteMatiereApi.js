@@ -203,6 +203,10 @@ export const ligneArchiveApi = {
         const response = await apiClient.post(ROUTES.comptaMatiere.lignesArchive, data);
         return response.data;
     },
+    saveCounts: async (updates) => {
+        const response = await apiClient.put(ROUTES.comptaMatiere.lignesArchiveSaisieEnLot, { updates });
+        return response.data;
+    },
     update: async (id, data) => {
         const response = await apiClient.put(ROUTES.comptaMatiere.lignesArchiveParId(id), data);
         return response.data;

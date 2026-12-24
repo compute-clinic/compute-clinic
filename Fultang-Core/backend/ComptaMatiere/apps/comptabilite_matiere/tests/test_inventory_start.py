@@ -58,9 +58,7 @@ class InventoryStartTest(APITestCase):
             code_materiel="MED-1", nom_Materiel="A", prix_achat_unitaire=1, prix_vente_unitaire=2,
             quantite_stock=7, categorie="CONSOMMABLE", unite_mesure="BOITE")
         archive_id = self.start().data['id_archive']
-        LigneArchiveInventaire.objects.create(
-            id_archive_id=archive_id, id_materiel=material, code_materiel="MED-1", nom_materiel="A",
-            quantite_ancien_stock=7, quantite_nouveau_stock=3)
+        LigneArchiveInventaire.objects.filter(id_archive=archive_id).update(quantite_nouveau_stock=3)
         response = self.client.post(f"{URL}{archive_id}/annuler/")
         self.assertEqual((response.status_code, response.data['statut']), (status.HTTP_200_OK, "ANNULE"))
         material.refresh_from_db()

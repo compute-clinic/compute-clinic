@@ -17,18 +17,21 @@ import {
     FaFilePdf,
     FaPlus,
     FaBan,
-    FaClock
+    FaClock,
+    FaClipboardList
 } from "react-icons/fa";
 import jsPDF from "jspdf";
 import { archiveInventaireApi, ligneArchiveApi, personnelApi } from "../../services/comptabiliteMatiereApi";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
+import { InventoryCountingSheet } from './Components/InventoryCountingSheet';
 
 export function AccountantInventoryArchives() {
     const location = useLocation();
     const navigate = useNavigate();
     const [archives, setArchives] = useState([]);
     const [openInventories, setOpenInventories] = useState([]);
+    const [countingInventory, setCountingInventory] = useState(null); // Feuille de comptage affichée
     // Fenêtre ouverte : null, { action: "start" } ou { action: "cancel", archive }
     const [dialog, setDialog] = useState(null);
     const [notes, setNotes] = useState("");
@@ -70,11 +73,15 @@ export function AccountantInventoryArchives() {
         setActionLoading(true);
         setActionError("");
         try {
-            const message = dialog.action === "start"
-                ? `L'inventaire ${(await archiveInventaireApi.start(notes.trim())).code_archive} est démarré.`
-                : `L'inventaire ${(await archiveInventaireApi.cancel(dialog.archive.id_archive)).code_archive} est annulé.`;
+            if (dialog.action === "start") {
+                const started = await archiveInventaireApi.start(notes.trim());
+                setSuccessMessage(`L'inventaire ${started.code_archive} est démarré.`);
+                setCountingInventory(started);
+            } else {
+                const cancelled = await archiveInventaireApi.cancel(dialog.archive.id_archive);
+                setSuccessMessage(`L'inventaire ${cancelled.code_archive} est annulé.`);
+            }
             setDialog(null);
-            setSuccessMessage(message);
             await loadData();
         } catch (err) {
             setActionError(formatApiError(err));
@@ -262,6 +269,21 @@ export function AccountantInventoryArchives() {
         }
     }
 
+    if (countingInventory) {
+        return (
+            <AccountantDashBoard
+                linkList={AccountantNavLink}
+                requiredRole={"compta_matiere"} requiredFunctionalService="COMPTA_MATIERE"
+            >
+                <AccountantNavBar />
+                <InventoryCountingSheet
+                    inventory={countingInventory}
+                    onClose={() => { setCountingInventory(null); loadData(); }}
+                />
+            </AccountantDashBoard>
+        );
+    }
+
     return (
         <AccountantDashBoard
             linkList={AccountantNavLink}
@@ -332,12 +354,20 @@ export function AccountantInventoryArchives() {
                                             <p className="text-sm text-gray-500 italic mt-1">{archive.observations}</p>
                                         )}
                                     </div>
-                                    <button
-                                        onClick={() => openDialog({ action: "cancel", archive })}
-                                        className="flex items-center gap-1 px-3 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-all"
-                                    >
-                                        <FaBan /> Annuler l&apos;inventaire
-                                    </button>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={() => setCountingInventory(archive)}
+                                            className="flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition-all"
+                                        >
+                                            <FaClipboardList /> Feuille de comptage
+                                        </button>
+                                        <button
+                                            onClick={() => openDialog({ action: "cancel", archive })}
+                                            className="flex items-center gap-1 px-3 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-all"
+                                        >
+                                            <FaBan /> Annuler l&apos;inventaire
+                                        </button>
+                                    </div>
                                 </div>
                             ))}
                         </div>

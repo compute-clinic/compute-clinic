@@ -676,12 +676,18 @@ J'ai corrigé le déclenchement de l'inventaire (CM-S4-02, BF-26, INV-1) : le co
 
 J'ai corrigé les droits sur l'inventaire : tout utilisateur connecté pouvait créer, modifier ou clôturer un inventaire. Seuls les rôles du réglage `INVENTORY_PILOT_ROLES` (par défaut le comptable matière et le pharmacien) et l'administrateur le peuvent maintenant. La lecture ne change pas.
 
+J'ai corrigé le stock théorique d'un inventaire (CM-S4-03, BF-26) : au démarrage, le serveur crée une ligne pour chaque article actif, médical ou durable, avec son stock du moment. Avant, l'écran créait les lignes une par une, pour les seuls articles médicaux. Le stock figé ne se modifie plus, et les lignes d'un inventaire qui n'est plus ouvert sont verrouillées.
+
+J'ai ajouté la feuille de comptage du comptable matière : stock théorique, emplacement et quantité comptée de chaque article. La saisie en lot (`PUT /lignes-archive/batch_update/`) enregistre toutes les quantités ou aucune ; avant, les lignes inconnues étaient ignorées sans message.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/catalogue.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0018_materiel_catalogue_fields.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_catalogue.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/inventory.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_start.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_inventory_counting.py`
+  - `Frontend/src/Pages/ComptaMatiere/Components/InventoryCountingSheet.jsx`
   - `Frontend/src/Pages/ComptaMatiere/Components/MaterialFormModal.jsx`
 - **Modifiés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/materiel.py`, `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py` (routes `POST …/{id}/desactiver/` et `POST …/{id}/reactiver/`)
@@ -689,6 +695,7 @@ J'ai corrigé les droits sur l'inventaire : tout utilisateur connecté pouvait c
   - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_api_views.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/views/archive_inventaire.py` (routes `POST /archives-inventaire/demarrer/` et `POST /archives-inventaire/{id}/annuler/`)
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/archive_inventaire.py`, `backend/ComptaMatiere/core/settings.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/models/ligne_archive_inventaire.py`
   - `Frontend/src/Pages/ComptaMatiere/` : `Accountant.jsx`, `AccountantInventoryArchives.jsx`, `AccountantNavLink.js`
   - `Frontend/src/Pages/ComptaMatiere/` : `MaterialList.jsx`, `RegisterDelivery.jsx`, `RegisterOutput.jsx`, `EmitNeed.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

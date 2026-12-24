@@ -80,11 +80,43 @@ class InventoryStartSerializer(serializers.Serializer):
     observations = serializers.CharField(required=False, allow_blank=True, default='', max_length=1000)
 
 
-class LigneArchiveInventaireUpdateSerializer(serializers.ModelSerializer):
-    """Serializer pour la mise à jour du nouveau stock dans LigneArchiveInventaire."""
-    
-    class Meta:
-        model = LigneArchiveInventaire
-        fields = [
-            'quantite_nouveau_stock',
+MAX_QUANTITY = 2147483647  # Limite de la colonne dans PostgreSQL
+
+
+class InventoryLineSerializer(LigneArchiveInventaireSerializer):
+    """Ligne de la feuille de comptage, avec le type et l'emplacement de l'article."""
+
+    material_type = serializers.SerializerMethodField()
+    location = serializers.SerializerMethodField()
+
+    class Meta(LigneArchiveInventaireSerializer.Meta):
+        fields = LigneArchiveInventaireSerializer.Meta.fields + ['material_type', 'location']
+
+    def get_material_type(self, line):
+        return 'DURABLE' if hasattr(line.id_materiel, 'materieldurable') else 'MEDICAL'
+
+    def get_location(self, line):
+        durable = getattr(line.id_materiel, 'materieldurable', None)
+        return durable.localisation if durable else ''
+
+
+class LigneArchiveInventaireUpdateSerializer(InventoryLineSerializer):
+    """Seule la quantité comptée se modifie : le stock théorique reste figé (CM-S4-03)."""
+
+    quantite_nouveau_stock = serializers.IntegerField(min_value=0, max_value=MAX_QUANTITY, allow_null=True)
+
+    class Meta(InventoryLineSerializer.Meta):
+        read_only_fields = [
+            field for field in InventoryLineSerializer.Meta.fields if field != 'quantite_nouveau_stock'
         ]
+
+
+class InventoryCountSerializer(serializers.Serializer):
+    id_ligne_archive = serializers.IntegerField()
+    quantite_nouveau_stock = serializers.IntegerField(min_value=0, max_value=MAX_QUANTITY, allow_null=True)
+
+
+class InventoryCountsSerializer(serializers.Serializer):
+    """Saisie en lot des quantités comptées."""
+
+    updates = InventoryCountSerializer(many=True)
