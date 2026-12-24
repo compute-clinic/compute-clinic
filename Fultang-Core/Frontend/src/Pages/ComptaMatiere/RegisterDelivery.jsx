@@ -11,6 +11,13 @@ import { getFournisseurs } from "../../services/accountantApi";
 
 const UNIT_CODES = { 'boîte': 'BOITE', 'boite': 'BOITE', 'flacon': 'FLACON', 'unité': 'UNITE', 'unite': 'UNITE', 'plaquette': 'PLAQUETTE' };
 
+// États acceptés par le serveur pour un matériel durable (MaterielDurable.EtatChoices).
+const DURABLE_STATES = [
+    { value: "BON_ETAT", label: "Bon état" },
+    { value: "EN_REPARATION", label: "En réparation" },
+    { value: "REFORME", label: "Réformé" }
+];
+
 const ERROR_LABELS = {
     bon_livraison_numero: "N° de bon de livraison",
     contact_fournisseur: "Contact fournisseur",
@@ -88,6 +95,7 @@ export function RegisterDelivery() {
             seuilAlerte: "10",
             // Champs pour nouveau matériel durable
             localisation: "",
+            materialState: "BON_ETAT",
             numeroSerie: "",
             dureeGarantie: "",
             // Champs communs
@@ -199,6 +207,7 @@ export function RegisterDelivery() {
             unite: "boîte",
             seuilAlerte: "10",
             localisation: "",
+            materialState: "BON_ETAT",
             numeroSerie: "",
             dureeGarantie: "",
             description: "",
@@ -325,7 +334,7 @@ export function RegisterDelivery() {
             prix_vente_unitaire: parseFloat(item.prixVente) || purchasePrice + 100
         } : {
             ...commonFields,
-            Etat: 'EN_BON_ETAT', // Valeur refusée par le serveur : à corriger avec CM-S3-03
+            Etat: item.materialState,
             localisation: item.localisation
         };
         return { material_type: isMedical ? "MEDICAL" : "DURABLE", new_material: newMaterial, ...quantities };
@@ -397,6 +406,7 @@ export function RegisterDelivery() {
                 unite: "boîte",
                 seuilAlerte: "10",
                 localisation: "",
+                materialState: "BON_ETAT",
                 numeroSerie: "",
                 dureeGarantie: "",
                 description: "",
@@ -926,9 +936,21 @@ function DeliveryItemRow({ item, materialsDatabase, onUpdate, onRemove, canRemov
                                         value={item.localisation}
                                         onChange={(e) => onUpdate(item.id, 'localisation', e.target.value)}
                                         className="w-full p-2 border border-gray-300 rounded-lg text-sm"
-                                        placeholder="Bureau, Salle..."
+                                        placeholder="Magasin, service, salle..."
                                         required
                                     />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 mb-1">État *</label>
+                                    <select
+                                        value={item.materialState}
+                                        onChange={(e) => onUpdate(item.id, 'materialState', e.target.value)}
+                                        className="w-full p-2 border border-gray-300 rounded-lg text-sm"
+                                    >
+                                        {DURABLE_STATES.map(state => (
+                                            <option key={state.value} value={state.value}>{state.label}</option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div>
                                     <label className="block text-xs font-semibold text-gray-700 mb-1">N° Série</label>

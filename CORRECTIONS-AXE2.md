@@ -627,11 +627,16 @@ J'ai corrigé l'enregistrement d'une ligne de livraison seule : la hausse du sto
 
 J'ai corrigé le code proposé pour un nouvel article : deux nouveaux articles du même type saisis dans la même livraison recevaient le même code.
 
+J'ai corrigé la réception d'un nouveau matériel durable, comme un lit (CM-S3-03, LIV-4) : l'écran envoyait un état qui n'existe pas (`EN_BON_ETAT`) et la livraison était toujours refusée. Le formulaire propose maintenant l'état (bon état, en réparation, réformé) à côté de la localisation.
+
+J'ai corrigé l'action « remettre en service » d'un matériel durable, qui tombait en erreur 500 pour la même raison.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/livraison_complete.py`
-  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/test_complete_delivery.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_complete_delivery.py`, `test_durable_delivery.py`
 - **Modifiés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/views/livraison_sortie.py` (route `POST /livraisons/enregistrer/`)
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/views/materiel.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/models/ligne_livraison.py`
   - `Frontend/src/Pages/ComptaMatiere/RegisterDelivery.jsx`
   - `Frontend/src/constants/apiRoutes.js`, `Frontend/src/services/comptabiliteMatiereApi.js`

@@ -229,7 +229,7 @@ class MaterielDurableViewSet(viewsets.ModelViewSet):
         """
         materiel = self.get_object()
         
-        if materiel.Etat == MaterielDurable.EtatChoices.EN_BON_ETAT:
+        if materiel.Etat == MaterielDurable.EtatChoices.BON_ETAT:
             return Response(
                 {'message': 'Le matériel est déjà en bon état.'},
                 status=status.HTTP_400_BAD_REQUEST
