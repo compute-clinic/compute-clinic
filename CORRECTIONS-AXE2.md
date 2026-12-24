@@ -637,9 +637,11 @@ J'ai corrigé la déclaration d'un article défectueux déjà en stock (CM-S3-04
 
 J'ai corrigé l'unité d'un nouvel article reçu en sachet ou en tube : l'écran l'enregistrait en « unité ».
 
+J'ai ajouté les tests d'intégration de la réception (CM-S3-05) : complète, partielle, refusée, matériel durable, non-conformités et livraisons simultanées. Ce dernier test ne s'exécute que sur PostgreSQL.
+
 - **Ajoutés** :
   - `backend/ComptaMatiere/apps/comptabilite_matiere/serializers/livraison_complete.py`
-  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_complete_delivery.py`, `test_durable_delivery.py`, `test_non_conformity.py`
+  - `backend/ComptaMatiere/apps/comptabilite_matiere/tests/` : `test_complete_delivery.py`, `test_durable_delivery.py`, `test_non_conformity.py`, `test_delivery_integration.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/non_conformity.py`
   - `backend/ComptaMatiere/apps/comptabilite_matiere/migrations/0017_sortie_source_delivery.py`
 - **Modifiés** :
