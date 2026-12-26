@@ -15,7 +15,7 @@ import { useAuthentication } from '../../Utils/Provider.jsx';
  * l'en-tête sont choisis d'après le rôle de l'utilisateur connecté, sans dupliquer
  * les pages.
  */
-export function EtablissementLayout({ children }) {
+export function EtablissementLayout({ children, requiredFunctionalService }) {
     const { hasRole } = useAuthentication();
 
     if (hasRole('directeur')) {
@@ -28,7 +28,7 @@ export function EtablissementLayout({ children }) {
     }
 
     return (
-        <CustomDashboard linkList={newAdminNavLink} requiredRole="Admin">
+        <CustomDashboard linkList={newAdminNavLink} requiredRole="Admin" requiredFunctionalService={requiredFunctionalService}>
             <AdminNavBar />
             {children}
         </CustomDashboard>
@@ -37,6 +37,7 @@ export function EtablissementLayout({ children }) {
 
 EtablissementLayout.propTypes = {
     children: PropTypes.node.isRequired,
+    requiredFunctionalService: PropTypes.string,
 };
 
 export default EtablissementLayout;

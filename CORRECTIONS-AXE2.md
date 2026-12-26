@@ -658,3 +658,15 @@ Vérifié : personnel 97 tests OK (85 avant, 12 nouveaux), infrastructures 56 te
   - `backend/service-personnel/service_personnel/api/permissions.py`, `api/views.py`, `api/tests.py`, `service_personnel/settings.py`
   - `backend/Gestion-Infrastructures/config/permissions.py`, `config/settings.py`, `infrastructures/views.py`, `infrastructures/tests.py`, `docker-compose.yml`
   - `backend/docker-compose.yml`
+
+## 35. Personnel et infrastructures : page « Chambres » blanche pour l'administrateur et le directeur (Sprint 2, recette d'IP-S1-04)
+
+J'ai corrigé la page `/admin/chambres`, toute blanche pour l'administrateur comme pour le directeur (scénarios D9 et D10 du guide de test). La page utilisait `CustomDashboard` sans l'importer : une fusion avait ajouté l'import de `EtablissementLayout` sans changer le rendu. Le navigateur levait `ReferenceError: CustomDashboard is not defined`. La page passe maintenant par `EtablissementLayout`, qui montre le menu de l'administrateur ou celui du directeur selon le compte, et qui transmet le contrôle du service fonctionnel `GESTION_INFRASTRUCTURES`.
+
+Vérifié dans Chrome, front reconstruit : la page affiche les 5 salles avec le menu de l'administrateur, puis avec celui du directeur ; plus aucune erreur dans la console.
+
+Reste à faire, noté pour IP-S1-06 : la suppression d'une salle n'a pas de bouton (`handleDelete` n'a jamais été branché), à décider avec la règle des ressources critiques ; la colonne « Service » montre encore « Service #6 ».
+
+- **Modifiés** :
+  - `Fultang-Core/Frontend/src/Pages/AdminViews/AdminChambresPage.jsx`
+  - `Fultang-Core/Frontend/src/Pages/AdminViews/EtablissementLayout.jsx`

@@ -362,8 +362,7 @@ export function AdminChambresPage() {
     ];
 
     return (
-        <CustomDashboard linkList={newAdminNavLink} requiredRole={"Admin"} requiredFunctionalService="GESTION_INFRASTRUCTURES">
-            <AdminNavBar />
+        <EtablissementLayout requiredFunctionalService="GESTION_INFRASTRUCTURES">
             <div className="p-6 bg-gray-50 min-h-screen">
                 {/* Header */}
                 <motion.div
@@ -600,7 +599,7 @@ export function AdminChambresPage() {
                     </div>
                 </div>
             </AntModal>
-        </CustomDashboard>
+        </EtablissementLayout>
     );
 }
 
