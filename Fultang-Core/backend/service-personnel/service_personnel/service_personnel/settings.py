@@ -162,6 +162,7 @@ WSGI_APPLICATION = 'service_personnel.wsgi.application'
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
 import os
+import sys
 
 DATABASES = {
     'default': {
@@ -192,6 +193,10 @@ TENANT_SERVICE_INTERNAL_TOKEN = os.environ.get('TENANT_SERVICE_INTERNAL_TOKEN', 
 # Droits par rôle sur les écritures du personnel (IP-S1-04, AH-29). Éteint par défaut :
 # RH_PERMISSIONS_ENFORCED=1 pour l'allumer (voir api/permissions.py).
 RH_PERMISSIONS_ENFORCED = os.environ.get('RH_PERMISSIONS_ENFORCED', '0').strip().lower() in ('1', 'true', 'oui', 'yes')
+# Les tests ne dépendent pas de l'environnement du conteneur : drapeau éteint, et
+# les tests des droits l'allument eux-mêmes (override_settings).
+if 'test' in sys.argv[1:2]:
+    RH_PERMISSIONS_ENFORCED = False
 
 # Hôpital principal : l'établissement auquel appartiennent les comptes
 # historiques de Fultang (même identifiant fixe dans tenant-service,

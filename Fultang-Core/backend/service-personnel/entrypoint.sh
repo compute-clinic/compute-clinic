@@ -27,7 +27,17 @@ psycopg2.connect(host='${DB_HOST}', port=${DB_PORT}, dbname=os.environ.get('POST
 done
 echo ">>> Base prete. Lancement des migrations..."
 python manage.py migrate --no-input
-echo ">>> Seeding des donnees..."
-python seed_data.py
+# Donnees de demonstration (IP-S1-05) : seulement si SEED_DEMO=1, et sans
+# jamais ecraser un compte existant (mot de passe, statut...). Pour remettre
+# les comptes de demonstration a neuf : python seed_data.py --reinitialiser
+case "$(echo "${SEED_DEMO:-0}" | tr '[:upper:]' '[:lower:]')" in
+    1|true|oui|yes)
+        echo ">>> Donnees de demonstration (non destructif)..."
+        python seed_data.py
+        ;;
+    *)
+        echo ">>> SEED_DEMO absent ou a 0 : pas de donnees de demonstration."
+        ;;
+esac
 echo ">>> Demarrage du serveur Django..."
 exec python manage.py runserver 0.0.0.0:8000

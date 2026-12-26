@@ -1468,3 +1468,115 @@ class DroitsParRoleTests(APITestCase):
                                                     'service': service.pk, 'montant_fcfa': '1000',
                                                     'date_debut': '2026-01-01'}, format='json')
         self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+
+
+# ---------------------------------------------------------------------------
+# IP-S1-05 : données de démonstration non destructives
+# ---------------------------------------------------------------------------
+from django.contrib.auth.hashers import check_password  # noqa: E402
+
+from .models import Infirmiere as _Infirmiere, Service as _Service  # noqa: E402
+
+
+@patch('seed_data.seed_papiers')  # pas de fichiers écrits pendant les tests
+class DonneesDemoNonDestructivesTests(TestCase):
+    """Relancer le chargement de démonstration ne défait pas le travail fait à l'écran."""
+
+    def setUp(self):
+        import seed_data
+        self.seed = seed_data
+        from .tenant_routing.context import reset_tenant_context
+        jeton = set_tenant_context(None)
+        self.addCleanup(reset_tenant_context, jeton)
+
+    def _charger(self, reinitialiser=False):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            services = self.seed.get_service_map(reinitialiser)
+            self.seed.seed_personnel(services, reinitialiser)
+
+    def test_premier_chargement_cree_les_comptes_avec_le_mot_de_passe_de_demonstration(self, _papiers):
+        self._charger()
+        marie = _Infirmiere.objects.get(email='marie.ateba@fultang.local')
+        self.assertTrue(check_password('Fultang@123', marie.mot_de_passe))
+        from django.conf import settings
+        self.assertEqual(str(marie.tenant_id), str(settings.HOPITAL_PRINCIPAL_TENANT_ID))
+
+    def test_relance_garde_mot_de_passe_nom_et_statut_changes_a_l_ecran(self, _papiers):
+        self._charger()
+        marie = _Infirmiere.objects.get(email='marie.ateba@fultang.local')
+        marie.mot_de_passe = make_password('Nouveau@2026')
+        marie.nom = 'Ateba-Essomba'
+        marie.statut = 'Suspendu'
+        marie.save()
+
+        self._charger()
+
+        marie.refresh_from_db()
+        self.assertTrue(check_password('Nouveau@2026', marie.mot_de_passe))
+        self.assertEqual(marie.nom, 'Ateba-Essomba')
+        self.assertEqual(marie.statut, 'Suspendu')
+        self.assertEqual(_Infirmiere.objects.filter(email='marie.ateba@fultang.local').count(), 1)
+
+    def test_relance_garde_le_nom_d_un_service_renomme(self, _papiers):
+        self._charger()
+        _Service.objects.filter(code_analytique='MAT-006').update(nom_service='Maternité et néonatalogie')
+        self._charger()
+        self.assertEqual(_Service.objects.get(code_analytique='MAT-006').nom_service, 'Maternité et néonatalogie')
+
+    def test_relance_complete_seulement_un_service_manquant(self, _papiers):
+        self._charger()
+        _Infirmiere.objects.filter(email='marie.ateba@fultang.local').update(service=None, nom='Gardé')
+        self._charger()
+        marie = _Infirmiere.objects.get(email='marie.ateba@fultang.local')
+        self.assertEqual(marie.service.code_analytique, 'MAT-006')
+        self.assertEqual(marie.nom, 'Gardé')
+
+    def test_reinitialiser_remet_le_mot_de_passe_et_le_nom_de_demonstration(self, _papiers):
+        self._charger()
+        _Infirmiere.objects.filter(email='marie.ateba@fultang.local').update(
+            mot_de_passe=make_password('Nouveau@2026'), nom='Autre')
+        self._charger(reinitialiser=True)
+        marie = _Infirmiere.objects.get(email='marie.ateba@fultang.local')
+        self.assertTrue(check_password('Fultang@123', marie.mot_de_passe))
+        self.assertEqual(marie.nom, 'Ateba')
+
+    def test_changement_de_table_garde_le_mot_de_passe_et_l_identifiant(self, _papiers):
+        from .models import Caissier, Receptionniste
+        self._charger()
+        caissier = Caissier.objects.get(email='paul.talla@fultang.local')
+        identifiant = caissier.id_personnel
+        # Ancien chargement : le caissier était rangé chez les réceptionnistes.
+        caissier.delete()
+        Receptionniste.objects.create(
+            id_personnel=identifiant, email='paul.talla@fultang.local', matricule='CAI001',
+            nom='Talla', prenom='Paul', mot_de_passe=make_password('Perso@2026'),
+            date_naissance='1985-06-15', adresse='x', contact='690000000', date_embauche='2020-01-01',
+            tenant_id=caissier.tenant_id,
+        )
+        self._charger()
+        caissier = Caissier.objects.get(email='paul.talla@fultang.local')
+        self.assertEqual(caissier.id_personnel, identifiant)
+        self.assertTrue(check_password('Perso@2026', caissier.mot_de_passe))
+        self.assertFalse(Receptionniste.objects.filter(email='paul.talla@fultang.local').exists())
+
+
+class PapiersDemoTests(TestCase):
+    """Les faux papiers de démonstration ne vont qu'aux comptes de démonstration."""
+
+    def test_un_agent_cree_a_l_ecran_ne_recoit_pas_de_papiers(self):
+        import contextlib
+        import io
+        import seed_data
+        from .models import DocumentPersonnel
+        from .tenant_routing.context import reset_tenant_context
+        jeton = set_tenant_context(None)
+        self.addCleanup(reset_tenant_context, jeton)
+        agent = _create_medecin('recrue@fultang.local', 'Recrue@2026', uuid.uuid4())
+        with patch('django.db.models.fields.files.FieldFile.save') as enregistrer, \
+                contextlib.redirect_stdout(io.StringIO()):
+            seed_data.seed_papiers()
+        self.assertFalse(enregistrer.called)
+        self.assertFalse(DocumentPersonnel.objects.filter(personnel_id=agent.id_personnel).exists())
+

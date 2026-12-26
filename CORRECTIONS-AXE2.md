@@ -670,3 +670,23 @@ Reste à faire, noté pour IP-S1-06 : la suppression d'une salle n'a pas de bout
 - **Modifiés** :
   - `Fultang-Core/Frontend/src/Pages/AdminViews/AdminChambresPage.jsx`
   - `Fultang-Core/Frontend/src/Pages/AdminViews/EtablissementLayout.jsx`
+
+## 36. Personnel : données de démonstration non destructives (Sprint 2, ticket IP-S1-05)
+
+J'ai corrigé le chargement des données de démonstration du personnel (`seed_data.py`), lancé à chaque démarrage du conteneur. Il réécrivait chaque compte de démonstration : mot de passe, nom, statut, service. Il renommait aussi les services modifiés à l'écran. Un redémarrage défaisait donc le travail du RH et les mots de passe changés, et chaque bascule de drapeau d'IP-S1-04 remettait les mots de passe.
+
+Désormais :
+- au démarrage, le chargement n'a lieu que si `SEED_DEMO=1` (`entrypoint.sh`). La pile locale (`backend/docker-compose.yml`) le met à 1 par défaut, pour garder les comptes de `credentials.md` ; `SEED_DEMO=0` ne charge rien ;
+- un compte ou un service qui existe déjà n'est pas modifié ; seul un service manquant est complété ;
+- un compte rangé dans la table d'un autre poste (ancien chargement) change de table en gardant son identifiant, son mot de passe et son statut ;
+- les papiers de démonstration (CNI, contrat, CV) ne sont attachés qu'aux comptes de démonstration, jamais à un agent créé à l'écran ;
+- pour remettre volontairement les comptes de démonstration à neuf, mots de passe compris : `python seed_data.py --reinitialiser` (utilisé par `reset_and_seed.sh`).
+
+J'ai aussi rendu les tests indépendants de l'environnement du conteneur : avec `RH_PERMISSIONS_ENFORCED=1` dans le conteneur, 5 tests échouaient et 2 tombaient en erreur, parce qu'ils supposaient le drapeau éteint. Pendant `manage.py test`, les deux drapeaux d'IP-S1-04 sont maintenant éteints, et les tests des droits les allument eux-mêmes.
+
+Vérifié : personnel 104 tests OK (97 avant, 7 nouveaux), drapeau allumé dans le conteneur ; infrastructures 56 OK. En vrai : un champ d'un compte de démonstration modifié en base est resté tel quel après un redémarrage du personnel ; les empreintes des mots de passe, noms et statuts sont identiques avant et après.
+
+- **Modifiés** :
+  - `backend/service-personnel/service_personnel/seed_data.py`, `api/tests.py`, `service_personnel/settings.py`
+  - `backend/service-personnel/entrypoint.sh`, `backend/docker-compose.yml`, `backend/reset_and_seed.sh`
+  - `backend/Gestion-Infrastructures/config/settings.py`

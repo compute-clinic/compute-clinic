@@ -4,8 +4,17 @@ Mots de passe :
   - Personnel (défaut système) : Fultang@123
   - admin@fultang.local : adminpass
   - jean.dupont@fultang.local : password123
+
+Non destructif (IP-S1-05) : un compte ou un service qui existe déjà n'est pas
+modifié (mot de passe, nom, statut, service gardés) ; seuls un établissement ou
+un service manquants sont complétés. Le chargement au démarrage du conteneur
+n'a lieu que si SEED_DEMO=1 (voir entrypoint.sh).
+
+Pour remettre les comptes de démonstration dans leur état d'origine, mots de
+passe compris : python seed_data.py --reinitialiser
 """
 import os
+import sys
 import django
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'service_personnel.settings')
@@ -98,7 +107,10 @@ _MINI_PDF = (
 
 
 def seed_papiers():
-    """Attache CNI, contrat et CV de démonstration à chaque agent."""
+    """Attache CNI, contrat et CV de démonstration aux comptes de démonstration.
+
+    Un agent créé à l'écran ne reçoit jamais de faux papiers (IP-S1-05)."""
+    emails_demo = [row[0] for row in PERSONNEL]
     from django.core.files.base import ContentFile
     roles = (
         Medecin, MedecinGeneraliste, Infirmiere, Receptionniste,
@@ -112,7 +124,7 @@ def seed_papiers():
     )
     n = 0
     for model_cls in roles:
-        for agent in model_cls.objects.all():
+        for agent in model_cls.objects.filter(email__in=emails_demo):
             for type_doc, libelle in pieces:
                 exists = DocumentPersonnel.objects.filter(
                     personnel_id=agent.id_personnel,
@@ -135,21 +147,30 @@ def seed_papiers():
     print(f"Papiers RH : {n} pièce(s) ajoutée(s).")
 
 
-def get_service_map():
+# Champs qu'un chargement non destructif complète s'ils sont vides ; tout le
+# reste d'un compte existant (mot de passe, nom, statut...) est laissé tel quel.
+CHAMPS_A_COMPLETER = ('tenant_id', 'service')
+
+
+def get_service_map(reinitialiser=False):
+    """Crée les services manquants ; un service renommé à l'écran garde son nom,
+    sauf avec reinitialiser=True."""
     mapping = {}
     for nom, code in SERVICES:
         svc, _ = Service.objects.get_or_create(
             code_analytique=code,
             defaults={'nom_service': nom},
         )
-        if svc.nom_service != nom:
+        if reinitialiser and svc.nom_service != nom:
             svc.nom_service = nom
             svc.save(update_fields=['nom_service'])
         mapping[nom] = svc
     return mapping
 
 
-def upsert_person(model_cls, email, matricule, defaults):
+def upsert_person(model_cls, email, matricule, defaults, reinitialiser=False):
+    """Crée le compte s'il manque. Un compte existant n'est réécrit qu'avec
+    reinitialiser=True ; sinon on complète seulement CHAMPS_A_COMPLETER."""
     # Tout agent appartient à un établissement : les comptes de démonstration
     # sont ceux de l'hôpital principal (identifiant fixe, voir settings).
     from django.conf import settings
@@ -157,13 +178,20 @@ def upsert_person(model_cls, email, matricule, defaults):
     obj = model_cls.objects.filter(email=email).first()
     if not obj:
         obj = model_cls.objects.filter(matricule=matricule).first()
-        
-    if obj:
+
+    if obj and reinitialiser:
         for k, v in defaults.items():
             setattr(obj, k, v)
         obj.email = email
         obj.matricule = matricule
         obj.save()
+        return obj, False
+    if obj:
+        manquants = [k for k in CHAMPS_A_COMPLETER if getattr(obj, k) is None and defaults.get(k) is not None]
+        for k in manquants:
+            setattr(obj, k, defaults[k])
+        if manquants:
+            obj.save(update_fields=manquants)
         return obj, False
     else:
         clean_defaults = {k: v for k, v in defaults.items() if k not in ('email', 'matricule')}
@@ -171,7 +199,7 @@ def upsert_person(model_cls, email, matricule, defaults):
         return obj, True
 
 
-def ensure_person_role(email, target_model, matricule, defaults):
+def ensure_person_role(email, target_model, matricule, defaults, reinitialiser=False):
     """Range le compte dans la table de son poste, en gardant son identifiant.
 
     Un compte rangé dans une autre table (ancien chargement) y est retiré. Son
@@ -192,14 +220,18 @@ def ensure_person_role(email, target_model, matricule, defaults):
             if old is None:
                 continue
             identifiant = identifiant or old.id_personnel
+            if not reinitialiser:
+                # Le compte change de table, pas de propriétaire : il garde
+                # son mot de passe et son statut.
+                defaults = dict(defaults, mot_de_passe=old.mot_de_passe, statut=old.statut)
             old.delete()
             print(f"  ! changement de poste : {email} → {target_model.__name__}")
         if identifiant and not target_model.objects.filter(email=email).exists():
             defaults = dict(defaults, id_personnel=identifiant)
-        return upsert_person(target_model, email, matricule, defaults)
+        return upsert_person(target_model, email, matricule, defaults, reinitialiser)
 
 
-def seed_personnel(services):
+def seed_personnel(services, reinitialiser=False):
     created = 0
     for row in PERSONNEL:
         email, matricule, nom, prenom, role, extra, svc_name, pwd = row
@@ -214,34 +246,34 @@ def seed_personnel(services):
             'service': svc,
         }
         if role == 'receptionniste':
-            _, is_new = upsert_person(Receptionniste, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(Receptionniste, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'comptable_financier':
-            _, is_new = ensure_person_role(email, ComptableFinancier, matricule, {**base, **extra})
+            _, is_new = ensure_person_role(email, ComptableFinancier, matricule, {**base, **extra}, reinitialiser)
         elif role == 'comptable_matiere':
-            _, is_new = ensure_person_role(email, ComptableMatiere, matricule, {**base, **extra})
+            _, is_new = ensure_person_role(email, ComptableMatiere, matricule, {**base, **extra}, reinitialiser)
         elif role == 'caissier':
-            _, is_new = ensure_person_role(email, Caissier, matricule, {**base, **extra})
+            _, is_new = ensure_person_role(email, Caissier, matricule, {**base, **extra}, reinitialiser)
         elif role == 'infirmiere':
-            _, is_new = upsert_person(Infirmiere, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(Infirmiere, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'laborantin':
-            _, is_new = upsert_person(Laborantin, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(Laborantin, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'pharmacien':
-            _, is_new = upsert_person(Pharmacien, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(Pharmacien, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'medecin':
-            _, is_new = upsert_person(Medecin, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(Medecin, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'medecin_generaliste':
-            _, is_new = upsert_person(MedecinGeneraliste, email, matricule, {**base, **extra})
+            _, is_new = upsert_person(MedecinGeneraliste, email, matricule, {**base, **extra}, reinitialiser)
         elif role == 'directeur':
-            _, is_new = upsert_person(Directeur, email, matricule, base)
+            _, is_new = upsert_person(Directeur, email, matricule, base, reinitialiser)
         elif role == 'admin':
-            _, is_new = upsert_person(Admin, email, matricule, base)
+            _, is_new = upsert_person(Admin, email, matricule, base, reinitialiser)
         elif role == 'rh':
-            _, is_new = upsert_person(ResponsableRH, email, matricule, base)
+            _, is_new = upsert_person(ResponsableRH, email, matricule, base, reinitialiser)
         else:
             continue
         if is_new:
             created += 1
-        print(f"  {'+' if is_new else '~'} {role}: {email}")
+        print(f"  {'+' if is_new else ('~' if reinitialiser else '=')} {role}: {email}")
 
     print(f"\nPersonnel : {created} créé(s), {len(PERSONNEL)} profils au total.")
     try:
@@ -261,8 +293,11 @@ if __name__ == '__main__':
     from api.tenant_routing.context import set_tenant_context
     set_tenant_context(None)
 
-    print('=== Seed personnel Fultang ===\n')
-    svc_map = get_service_map()
+    reinitialiser = '--reinitialiser' in sys.argv[1:]
+    print('=== Seed personnel Fultang ===')
+    print('Mode : réinitialisation (comptes de démonstration remis à neuf)\n' if reinitialiser
+          else 'Mode : non destructif (+ créé, = existant gardé tel quel)\n')
+    svc_map = get_service_map(reinitialiser)
     print(f"Services : {len(svc_map)}")
-    seed_personnel(svc_map)
-    print('\nIdentifiants : Fultang@123 (sauf adminpass / password123 pour Jean Dupont)')
+    seed_personnel(svc_map, reinitialiser)
+    print('\nIdentifiants des comptes créés : Fultang@123 (sauf adminpass / password123 pour Jean Dupont)')

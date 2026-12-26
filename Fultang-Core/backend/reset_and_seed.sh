@@ -9,7 +9,7 @@ docker-compose -f "$ROOT/service-personnel/docker-compose.yml" exec -T backend p
 
 echo "=== Personnel & services ==="
 docker cp "$ROOT/service-personnel/service_personnel/seed_data.py" fultang-personnel:/app/service_personnel/seed_data.py
-docker-compose -f "$ROOT/docker-compose.yml" exec -T service-personnel python /app/service_personnel/seed_data.py
+docker-compose -f "$ROOT/docker-compose.yml" exec -T service-personnel python /app/service_personnel/seed_data.py --reinitialiser
 
 echo "=== Compta financière (flush + seed) ==="
 docker-compose -f "$ROOT/fultang-compta-financiere/docker-compose.yml" exec -T backend python manage.py seed_demo --flush
