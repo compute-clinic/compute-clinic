@@ -690,3 +690,22 @@ Vérifié : personnel 104 tests OK (97 avant, 7 nouveaux), drapeau allumé dans 
   - `backend/service-personnel/service_personnel/seed_data.py`, `api/tests.py`, `service_personnel/settings.py`
   - `backend/service-personnel/entrypoint.sh`, `backend/docker-compose.yml`, `backend/reset_and_seed.sh`
   - `backend/Gestion-Infrastructures/config/settings.py`
+
+## 37. Personnel : corrections d'écran issues de la recette (Sprint 2, ticket IP-S2-R1)
+
+J'ai corrigé les écarts d'écran relevés à la recette du 26/12 dans l'espace RH et sur l'accueil de l'administrateur :
+- l'espace RH (accueil, personnel, services, rapports) n'avait pas de barre d'en-tête : il a maintenant celle des autres rôles (nom de l'agent connecté, changement de mot de passe, déconnexion) ;
+- l'accueil RH comptait tout le personnel sous « Personnel actif » : il ne compte plus que les agents au statut « Actif » ;
+- l'accueil de l'administrateur disait que le personnel était géré « par le module RH (Infrastructures) » : il dit maintenant que c'est le responsable RH, depuis son espace. La carte « Compte responsable RH » et son bouton réagissent au survol, comme les autres cartes ;
+- la fenêtre d'ajout d'un agent :
+  - a un bouton « Copier les identifiants » après la création, qui marche aussi quand on ouvre l'application par l'adresse IP du poste ;
+  - ne propose plus de service pour un compte RH, administrateur ou directeur, et n'envoie plus de service pour ces postes ;
+  - choisit le poste d'office quand un seul est possible (« Créer un compte RH »), sans le sélecteur de catégorie ;
+- la page « Rapports reçus » du RH dit d'où viennent les rapports (le comptable matière) et qu'ouvrir un rapport le marque comme lu.
+
+Vérifié dans Chrome, front reconstruit : en-tête présent sur la page « Rapports reçus » du RH ; fenêtre « Créer un compte RH » de l'administrateur avec le poste choisi, sans service ni catégorie ; nouveau texte de l'accueil de l'administrateur.
+
+- **Ajouté** : `Fultang-Core/Frontend/src/Pages/Infrastructure/RhNavBar.jsx`
+- **Modifiés** :
+  - `Fultang-Core/Frontend/src/Pages/Infrastructure/RhHomePage.jsx`, `RhPersonnelPage.jsx`, `RhServicesPage.jsx`, `RhRapportsPage.jsx`
+  - `Fultang-Core/Frontend/src/Pages/AdminViews/AdminHomePage.jsx`, `Personnel/AddPersonnelModal.jsx`

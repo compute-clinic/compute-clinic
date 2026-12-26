@@ -3,6 +3,7 @@ import { Table, Tag, Input, Select, message, Button } from 'antd';
 import { UserPlus, Search, FileText } from 'lucide-react';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
+import { RhNavBar } from './RhNavBar.jsx';
 import { getAllPersonnel } from '../../services/personnelApi.js';
 import { getAllServices } from '../../services/servicesApi.js';
 import { AddPersonnelModal } from '../AdminViews/Personnel/AddPersonnelModal.jsx';
@@ -111,6 +112,7 @@ export function RhPersonnelPage() {
 
     return (
         <CustomDashboard linkList={infrastructureRhNavLink} requiredRole="rh">
+            <RhNavBar />
             <div className="p-6 max-w-6xl mx-auto">
                 <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
                     <div>

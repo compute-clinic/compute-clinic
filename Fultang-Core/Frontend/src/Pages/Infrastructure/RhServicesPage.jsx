@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Table, Tag } from 'antd';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
+import { RhNavBar } from './RhNavBar.jsx';
 import { getAllServices } from '../../services/servicesApi.js';
 import { getAllPersonnel } from '../../services/personnelApi.js';
 
@@ -41,6 +42,7 @@ export function RhServicesPage() {
 
     return (
         <CustomDashboard linkList={infrastructureRhNavLink} requiredRole="rh">
+            <RhNavBar />
             <div className="p-6 max-w-5xl mx-auto">
                 <h1 className="text-2xl font-bold mb-4">Services de l&apos;établissement</h1>
                 <Table

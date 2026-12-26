@@ -163,6 +163,7 @@ export function AdminHomePage() {
                         initial={{ opacity: 0, x: -30 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ duration: 0.6, delay: 0.3 }}
+                        whileHover={{ y: -4, boxShadow: '0 12px 24px rgba(0,0,0,0.08)' }}
                         className="bg-white rounded-xl shadow-md p-6 border border-gray-100"
                     >
                         <div className="flex items-center gap-2 mb-4">
@@ -170,16 +171,18 @@ export function AdminHomePage() {
                             <h2 className="text-lg font-semibold text-gray-800">Compte responsable RH</h2>
                         </div>
                         <p className="text-sm text-gray-500 mb-4">
-                            Le recrutement et l&apos;affectation du personnel sont gérés par le module RH (Infrastructures).
-                            Créez ici le compte RH initial si nécessaire.
+                            Le recrutement et l&apos;affectation du personnel sont faits par le responsable RH, depuis son propre espace.
+                            Créez ici son compte s&apos;il n&apos;existe pas encore.
                         </p>
-                        <button
+                        <motion.button
                             type="button"
+                            whileHover={{ scale: 1.04 }}
+                            whileTap={{ scale: 0.97 }}
                             onClick={() => setRhModalOpen(true)}
-                            className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold"
+                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
                         >
                             Créer un compte RH
-                        </button>
+                        </motion.button>
                     </motion.div>
 
                     {/* Quick Actions */}

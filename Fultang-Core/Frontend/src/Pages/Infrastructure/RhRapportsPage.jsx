@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Modal, Table, Tag } from 'antd';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
+import { RhNavBar } from './RhNavBar.jsx';
 import { rapportApi } from '../../services/comptabiliteMatiereApi';
 import { getLoggedPersonnelId } from '../../Utils/personnelUtils';
 
@@ -71,8 +72,13 @@ export function RhRapportsPage() {
 
     return (
         <CustomDashboard linkList={infrastructureRhNavLink} requiredRole="rh">
+            <RhNavBar />
             <div className="p-6 max-w-5xl mx-auto">
-                <h1 className="text-2xl font-bold mb-4">Rapports reçus</h1>
+                <h1 className="text-2xl font-bold mb-1">Rapports reçus</h1>
+                <p className="mb-4 text-sm text-gray-500">
+                    Rapports que le comptable matière vous adresse (inventaires, matériel affecté au personnel, écarts
+                    constatés). Ouvrir un rapport le marque comme lu.
+                </p>
                 {erreur && <p className="mb-4 text-red-600">{erreur}</p>}
                 <Table
                     rowKey={(r) => String(r.id)}

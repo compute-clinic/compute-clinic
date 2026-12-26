@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Modal, Alert } from 'antd';
+import { Modal, Alert, message } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { User } from 'lucide-react';
+import { User, Copy } from 'lucide-react';
 import { createPersonnel, uploadPersonnelPapier, TYPES_PAPIERS_RH } from '../../../services/personnelApi';
 import { createMedecin } from '../../../services/medecinsApi';
 import { getAllServices } from '../../../services/servicesApi';
@@ -28,6 +28,27 @@ import {
  * ensuite (seule sa version hashée est stockée).
  * Si le poste est 'medecin', utilise l'endpoint /api/medecins/ avec le champ specialite.
  */
+// Comptes de direction et RH : rattachés à l'établissement, pas à un service.
+const POSTES_SANS_SERVICE = ['rh', 'admin', 'directeur'];
+
+/** Copie un texte, y compris hors contexte sécurisé (accès par l'adresse IP du poste). */
+async function copierTexte(texte) {
+    if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(texte);
+        return;
+    }
+    const zone = document.createElement('textarea');
+    zone.value = texte;
+    zone.setAttribute('readonly', '');
+    zone.style.position = 'fixed';
+    zone.style.opacity = '0';
+    document.body.appendChild(zone);
+    zone.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(zone);
+    if (!ok) throw new Error('copie refusée');
+}
+
 export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = [], includeOnlyPostes = null, enablePapiers = false }) {
     const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
@@ -56,6 +77,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
         filteredPostes = filteredPostes.filter((p) => !excludePostes.includes(p.value));
     }
 
+    const posteUnique = filteredPostes.length === 1 && includeOnlyPostes?.length === 1 ? filteredPostes[0].value : '';
     const [formData, setFormData] = useState({
         nom: '',
         prenom: '',
@@ -76,6 +98,13 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
             setApiError(null);
         }
     }, [isOpen]);
+
+    // Un seul poste possible (ex. « Créer un compte RH » de l'administrateur) : déjà choisi.
+    useEffect(() => {
+        if (isOpen && posteUnique && !formData.poste) {
+            setFormData((prev) => ({ ...prev, poste: posteUnique }));
+        }
+    }, [isOpen, posteUnique, formData.poste]);
 
     const fetchFunctionalServices = async () => {
         try {
@@ -151,7 +180,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                 poste: formData.poste,
             };
 
-            if (formData.service) {
+            if (formData.service && !POSTES_SANS_SERVICE.includes(formData.poste)) {
                 dataToSend.service = parseInt(formData.service, 10);
             }
             if (formData.adresse?.trim()) {
@@ -242,6 +271,21 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                         <p><span className="text-gray-500">Email :</span> {createdCredentials.email}</p>
                         <p><span className="text-gray-500">Mot de passe temporaire :</span> {createdCredentials.password}</p>
                     </div>
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            try {
+                                await copierTexte(`Email : ${createdCredentials.email}\nMot de passe temporaire : ${createdCredentials.password}`);
+                                message.success('Identifiants copiés');
+                            } catch {
+                                message.error('Copie impossible : sélectionnez le texte et copiez-le à la main');
+                            }
+                        }}
+                        className="mt-3 inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                    >
+                        <Copy className="w-4 h-4" />
+                        Copier les identifiants
+                    </button>
                 </div>
             </Modal>
         );
@@ -320,6 +364,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                         <p className="text-xs text-gray-500 mt-1">{t('services.phoneFormat')}</p>
                         {errors.contact && <p className="text-red-500 text-xs mt-1">{errors.contact}</p>}
                     </div>
+                    {!posteUnique && (
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Catégorie</label>
                         <select value={categorie} onChange={(e) => { setCategorie(e.target.value); setFormData(prev => ({ ...prev, poste: '' })); }}
@@ -329,6 +374,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                             <option value="admin">{POSTE_CATEGORIES.admin.label}</option>
                         </select>
                     </div>
+                    )}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                             {t('personnel.position')} <span className="text-red-500">*</span>
@@ -353,6 +399,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                             {errors.specialite && <p className="text-red-500 text-xs mt-1">{errors.specialite}</p>}
                         </div>
                     )}
+                    {!POSTES_SANS_SERVICE.includes(formData.poste) && (
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.service')}</label>
                         <select name="service" value={formData.service} onChange={handleChange}
@@ -364,6 +411,7 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                             })}
                         </select>
                     </div>
+                    )}
                     <div className="col-span-2">
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.address')}</label>
                         <input type="text" name="adresse" value={formData.adresse} onChange={handleChange}

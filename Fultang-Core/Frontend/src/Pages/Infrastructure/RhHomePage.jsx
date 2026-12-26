@@ -4,6 +4,7 @@ import { Card, Statistic, Row, Col } from 'antd';
 import { Users, Building2, UserPlus } from 'lucide-react';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
+import { RhNavBar } from './RhNavBar.jsx';
 import { getAllPersonnel } from '../../services/personnelApi.js';
 import { getAllServices } from '../../services/servicesApi.js';
 import { AppRoutesPaths } from '../../Router/appRouterPaths.js';
@@ -21,7 +22,7 @@ export function RhHomePage() {
                 ? (s.value.results || s.value.data || s.value || [])
                 : [];
             setStats({
-                personnel: Array.isArray(plist) ? plist.length : 0,
+                personnel: Array.isArray(plist) ? plist.filter((a) => (a.statut || 'Actif') === 'Actif').length : 0,
                 services: Array.isArray(slist) ? slist.length : 0,
             });
         });
@@ -29,6 +30,7 @@ export function RhHomePage() {
 
     return (
         <CustomDashboard linkList={infrastructureRhNavLink} requiredRole="rh">
+            <RhNavBar />
             <div className="p-6 bg-gray-50 min-h-screen max-w-5xl mx-auto">
                 <h1 className="text-2xl font-bold text-gray-800 mb-2">Ressources humaines</h1>
                 <p className="text-gray-500 mb-6 text-sm">
