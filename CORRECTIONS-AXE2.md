@@ -736,3 +736,25 @@ Vérifié :
   - `backend/service-personnel/service_personnel/api/models.py`, `api/serializers.py`, `api/views.py`, `api/tests.py`
   - `backend/api-gateway/app/main.py`
   - `Fultang-Core/Frontend/src/Utils/Provider.jsx`, `GlobalComponents/AppHeader.jsx`, `Pages/AdminViews/Personnel/EditPersonnelModal.jsx`, `Pages/Infrastructure/RhPersonnelPage.jsx`, `i18n/locales/fr.json`, `i18n/locales/en.json`
+
+## 39. Personnel : compte RH d'un établissement créé une seule fois, mots de passe temporaires robustes (Sprint 2, ticket IP-S1-02)
+
+J'ai ajouté la commande `ensure_rh_account` (position E du sous-groupe), qui crée le compte du responsable RH d'un établissement pour l'outil de provisionnement de l'Axe 1 :
+
+`python manage.py ensure_rh_account <tenant_id> --email … --nom … --prenom … --date-naissance AAAA-MM-JJ [--date-embauche …] [--contact …] [--adresse …] [--autre-rh]`
+
+Elle écrit une seule ligne JSON. Relancée, elle ne change rien :
+- `cree` : compte créé dans la base de l'établissement, avec un mot de passe temporaire renvoyé une seule fois ; le RH devra le changer à sa première connexion ;
+- `existant` : un compte RH avec cet e-mail existe déjà, il est laissé tel quel (mot de passe compris) ;
+- `deja_un_rh` : l'établissement a déjà un autre responsable RH ; rien n'est créé, sauf avec `--autre-rh` ;
+- `conflit` (code de sortie 1) : l'e-mail appartient à un agent d'un autre poste ;
+- `erreur` (code de sortie 1) : identifiant d'établissement ou date invalide.
+
+J'ai aussi corrigé la faiblesse des mots de passe temporaires (création d'un agent, réinitialisation) : ils valaient « Fultang@ » suivi de 3 chiffres, soit 900 valeurs, devinables malgré la limite de 5 connexions par minute. Ils gardent le préfixe « Fultang@ », suivi de 6 caractères alphanumériques et d'un chiffre tirés par le module `secrets` (plus de 10^11 valeurs). Ils respectent les règles de la fenêtre de changement de mot de passe.
+
+Vérifié :
+- personnel 121 tests OK (115 avant, 6 nouveaux) ;
+- en vrai, sur l'hôpital principal : `existant` pour `rh@fultang.local`, `deja_un_rh` pour un autre e-mail, `cree` puis `existant` avec `--autre-rh`, `conflit` pour l'e-mail d'une infirmière. Le RH d'essai s'est connecté par la passerelle avec le rôle `ResponsableRH`, avec le mot de passe à changer, puis il a été supprimé.
+
+- **Ajouté** : `backend/service-personnel/service_personnel/api/management/commands/ensure_rh_account.py`
+- **Modifiés** : `backend/service-personnel/service_personnel/api/utils.py`, `api/tests.py`

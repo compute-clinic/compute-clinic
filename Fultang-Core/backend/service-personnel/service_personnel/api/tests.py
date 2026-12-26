@@ -1706,3 +1706,86 @@ class ConnexionRenforceeTests(APITestCase):
         self.client.patch(f'/api/medecins/{self.medecin.id_personnel}/', {'doit_changer_mot_de_passe': False}, format='json')
         self.medecin.refresh_from_db()
         self.assertTrue(self.medecin.doit_changer_mot_de_passe)
+
+
+# ---------------------------------------------------------------------------
+# IP-S1-02 : compte RH d'un établissement, créé une seule fois
+# ---------------------------------------------------------------------------
+class EnsureRhAccountTests(TestCase):
+    def setUp(self):
+        patcher = patch('api.tenant_routing.router.ensure_connection_alias', return_value='default')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tenant = str(uuid.uuid4())
+        from api.tenant_routing.context import reset_tenant_context
+        jeton = set_tenant_context(self.tenant)
+        self.addCleanup(reset_tenant_context, jeton)
+
+    def _lancer(self, *extra, email='rh.nouveau@hopital.test', tenant=None):
+        import io
+        import json
+        from django.core.management import call_command
+        sortie = io.StringIO()
+        code = 0
+        try:
+            call_command('ensure_rh_account', tenant or self.tenant, '--email', email, '--nom', 'Mvondo',
+                         '--prenom', 'Sandrine', '--date-naissance', '1985-04-12', *extra, stdout=sortie)
+        except SystemExit as exc:
+            code = exc.code
+        return code, json.loads(sortie.getvalue().strip().splitlines()[-1])
+
+    def test_cree_puis_ne_change_rien_a_la_relance(self):
+        code, premier = self._lancer()
+        self.assertEqual((code, premier['statut']), (0, 'cree'))
+        rh = ResponsableRH.objects.get(id_personnel=premier['id'])
+        self.assertTrue(rh.doit_changer_mot_de_passe)
+        self.assertEqual(str(rh.tenant_id), self.tenant)
+        from django.contrib.auth.hashers import check_password
+        self.assertTrue(check_password(premier['mot_de_passe_temporaire'], rh.mot_de_passe))
+        empreinte = rh.mot_de_passe
+
+        code, second = self._lancer()
+        self.assertEqual((code, second['statut'], second['id']), (0, 'existant', premier['id']))
+        self.assertNotIn('mot_de_passe_temporaire', second)
+        rh.refresh_from_db()
+        self.assertEqual(rh.mot_de_passe, empreinte)
+        self.assertEqual(ResponsableRH.objects.filter(tenant_id=self.tenant).count(), 1)
+
+    def test_un_seul_rh_par_etablissement_sauf_demande_explicite(self):
+        self._lancer()
+        code, resultat = self._lancer(email='rh.second@hopital.test')
+        self.assertEqual((code, resultat['statut']), (0, 'deja_un_rh'))
+        self.assertEqual(ResponsableRH.objects.filter(tenant_id=self.tenant).count(), 1)
+        code, resultat = self._lancer('--autre-rh', email='rh.second@hopital.test')
+        self.assertEqual(resultat['statut'], 'cree')
+        self.assertEqual(ResponsableRH.objects.filter(tenant_id=self.tenant).count(), 2)
+
+    def test_email_d_un_autre_agent_refuse(self):
+        _creer_agent(Medecin, 'docteur@hopital.test', self.tenant, specialite='X')
+        code, resultat = self._lancer(email='docteur@hopital.test')
+        self.assertEqual((code, resultat['statut']), (1, 'conflit'))
+        self.assertFalse(ResponsableRH.objects.filter(email='docteur@hopital.test').exists())
+
+    def test_meme_email_dans_un_autre_etablissement_est_un_autre_compte(self):
+        self._lancer()
+        code, resultat = self._lancer(tenant=str(uuid.uuid4()))
+        self.assertEqual(resultat['statut'], 'cree')
+
+    def test_entrees_invalides(self):
+        code, resultat = self._lancer(tenant='pas-un-uuid')
+        self.assertEqual((code, resultat['statut']), (1, 'erreur'))
+        code, resultat = self._lancer('--date-embauche', '05/01/2026')
+        self.assertEqual((code, resultat['statut']), (1, 'erreur'))
+        self.assertFalse(ResponsableRH.objects.exists())
+
+
+class MotDePasseTemporaireRobusteTests(TestCase):
+    def test_assez_long_et_conforme_aux_regles_de_la_fenetre(self):
+        import re
+        tirages = {generate_temporary_password() for _ in range(200)}
+        self.assertEqual(len(tirages), 200)
+        for mdp in tirages:
+            self.assertGreaterEqual(len(mdp), 15)
+            for motif in (r'[A-Z]', r'[a-z]', r'[0-9]', r'[@]'):
+                self.assertRegex(mdp, motif)
+            self.assertTrue(re.fullmatch(r'Fultang@[A-Za-z0-9]{6}[0-9]', mdp))
