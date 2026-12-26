@@ -808,3 +808,16 @@ Vérifié dans Chrome, front reconstruit : vue d'ensemble des infrastructures du
   - `Fultang-Core/Frontend/src/Pages/Director/DirectorNavLink.js`
   - `Fultang-Core/Frontend/src/Router/AppRouter.jsx`
   - `Fultang-Core/Frontend/src/services/infrastructureApi.js`, `constants/apiRoutes.js`
+
+## 42. Personnel : page « Services » du responsable RH (Sprint 2, ticket IP-S1-08, deuxième partie)
+
+J'ai refait la page « Services » de l'espace RH, qui n'était qu'une liste (nom, description, effectif, code) sans usage pour le RH. Pour chaque service, elle montre :
+- le chef de service, ou « Aucun chef désigné » ;
+- l'effectif par poste et le nombre d'agents non actifs ;
+- la liste des agents, avec poste, statut et un sélecteur d'affectation (affecter, muter, retirer d'un service).
+
+En tête, trois tuiles (services, agents affectés, agents sans service) et un encadré « À affecter » pour les agents sans service. Une recherche filtre les services. Les comptes de direction (RH, administrateur, directeur) n'apparaissent pas : ils ne dépendent d'aucun service. Un texte rappelle que l'ouverture d'un service passe par le circuit administrateur → directeur → CompuClinic. La page n'est jamais blanche : chargement, erreur avec « Réessayer », ou état vide.
+
+Vérifié dans Chrome, front reconstruit : 10 services, 18 agents affectés ; le panneau « Chirurgie » montre ses 2 agents, leurs postes, leurs statuts et leur affectation. L'affectation utilise la modification d'un agent (`PATCH /personnel/personnel/<id>/`), permise au RH et vérifiée par les tests du § 34.
+
+- **Modifié** : `Fultang-Core/Frontend/src/Pages/Infrastructure/RhServicesPage.jsx`
