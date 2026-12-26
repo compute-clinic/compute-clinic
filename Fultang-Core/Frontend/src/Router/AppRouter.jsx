@@ -1,5 +1,5 @@
 import React from "react"
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { Loading } from "../GlobalComponents/Loading.jsx";
 import { AppRoutesPaths } from "./appRouterPaths.js";
 
@@ -189,7 +189,8 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.adminHomePage} element={<AdminHomePage />} />
                 <Route path={AppRoutesPaths.adminServicesPage} element={<AdminServicesPage />} />
                 <Route path={AppRoutesPaths.adminServiceRequestsPage} element={<AdminServiceRequestsPage />} />
-                <Route path={AppRoutesPaths.adminPersonnelPage} element={<Navigate to={AppRoutesPaths.infrastructureRhPersonnel} replace />} />
+                {/* Vue « Personnel » de la direction (IP-S1-08) : lecture, réinitialisation, comptes de direction. */}
+                <Route path={AppRoutesPaths.adminPersonnelPage} element={<AdminPersonnelPage />} />
                 <Route path={AppRoutesPaths.infrastructureRhHome} element={<RhHomePage />} />
                 <Route path={AppRoutesPaths.infrastructureRhPersonnel} element={<RhPersonnelPage />} />
                 <Route path={AppRoutesPaths.infrastructureRhServices} element={<RhServicesPage />} />

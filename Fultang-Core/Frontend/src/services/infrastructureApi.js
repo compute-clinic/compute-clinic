@@ -27,3 +27,9 @@ export const getTypesBatiment = async () => {
     const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.typesBatiment));
     return response.data;
 };
+
+/** Bâtiments → étages → salles en une réponse, avec le nom réel des services (IP-S1-06). */
+export const getArborescence = async () => {
+    const response = await axiosInstance.get(urlPasserelle('infrastructure', ROUTES.infrastructure.arborescence));
+    return response.data;
+};

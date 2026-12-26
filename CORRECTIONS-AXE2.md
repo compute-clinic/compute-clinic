@@ -784,3 +784,27 @@ Vérifié :
   - `backend/Gestion-Infrastructures/config/settings.py`, `docker-compose.yml`, `seed_infrastructure.py`
   - `Fultang-Core/Frontend/src/i18n/i18n.js`, `Utils/formatApiError.js`, `Pages/AdminViews/AdminChambresPage.jsx`
   - `backend/tests/passerelle/verif_personnel_infrastructures.py` (l'arborescence rejoint la partie A)
+
+## 41. Personnel et infrastructures : vue « Personnel » de la direction et vue d'ensemble des infrastructures (Sprint 2, ticket IP-S1-08, première partie)
+
+J'ai ajouté deux écrans qui manquaient :
+- **vue « Personnel » de la direction** (`/admin/personnel`, menu « Personnel » de l'administrateur et du directeur). La route renvoyait vers l'espace RH, interdit à l'administrateur : la direction ne voyait aucun agent, ne pouvait ni réinitialiser un mot de passe ni gérer les comptes de direction que l'API lui réserve (scénarios D4 à D6 de la recette). La page :
+  - montre tout le personnel (recherche et filtres) ;
+  - explique que les agents ordinaires sont recrutés et modifiés par le responsable RH ;
+  - ne propose la modification et la suppression que pour les comptes de direction (responsable RH, administrateur, directeur) ;
+  - garde la réinitialisation du mot de passe pour tous, et affiche le nouveau mot de passe une fois, avec un bouton « Copier les identifiants ». Avant, elle annonçait l'envoi d'un e-mail qui n'existe pas ;
+  - son bouton « Ajouter un compte de direction » ne propose que ces trois postes ;
+- **vue d'ensemble des infrastructures** (SAL-2) : la page `/admin/room-list` n'affichait que « AdminHospitalRooms Page ». Elle montre maintenant, comme le nouvel onglet « Vue d'ensemble » de la page « Infrastructures », l'arbre bâtiments → étages → salles de `GET /infrastructure/arborescence/`. On y voit les totaux, le service, le statut et les places libres de chaque salle. La page n'est jamais blanche : elle montre un chargement, un état vide, ou un message d'erreur avec « Réessayer ». Un bandeau prévient quand le personnel ne répond pas et que les salles n'ont que le numéro de leur service.
+
+La copie des identifiants est mise en commun (`Utils/copierTexte.js`), pour la fenêtre d'ajout d'un agent et pour la réinitialisation.
+
+Vérifié dans Chrome, front reconstruit : vue d'ensemble des infrastructures du directeur (1 bâtiment, 3 étages, 5 salles, avec leur service) ; vue « Personnel » de l'administrateur (20 agents, réinitialisation pour tous, modification seulement pour la direction). La fenêtre du nouveau mot de passe n'a pas été cliquée à l'écran, pour ne pas changer le mot de passe d'un compte de démonstration : l'appel à l'API qu'elle utilise est vérifié (§ 38).
+
+- **Ajoutés** :
+  - `Fultang-Core/Frontend/src/Pages/AdminViews/Infrastructures/ArborescenceInfrastructures.jsx`
+  - `Fultang-Core/Frontend/src/Utils/copierTexte.js`
+- **Modifiés** :
+  - `Fultang-Core/Frontend/src/Pages/AdminViews/AdminPersonnelPage.jsx`, `AdminHospitalRooms.jsx`, `AdminChambresPage.jsx`, `newAdminNavLink.js`, `Personnel/AddPersonnelModal.jsx`
+  - `Fultang-Core/Frontend/src/Pages/Director/DirectorNavLink.js`
+  - `Fultang-Core/Frontend/src/Router/AppRouter.jsx`
+  - `Fultang-Core/Frontend/src/services/infrastructureApi.js`, `constants/apiRoutes.js`

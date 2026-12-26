@@ -277,6 +277,7 @@ export const ROUTES = {
         sallesParId: (id) => `/salles/${id}/`,
         typesBatiment: '/types-batiment/',
         typesSalle: '/types-salle/',
+        arborescence: '/arborescence/',
     },
     tenants: {
         adminLogs: '/admin-logs/',

@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import { Users, Plus, Search, Edit3, Trash2, Eye, KeyRound, AlertTriangle, X } from 'lucide-react';
+import { Users, Plus, Search, Edit3, Trash2, Eye, KeyRound, AlertTriangle, X, Copy, Info } from 'lucide-react';
 import { Table, message, Modal as AntModal, Tag, Input, Select } from 'antd';
-import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
-import { AdminNavBar } from './AdminNavBar.jsx';
-import { newAdminNavLink } from './newAdminNavLink.js';
+import { EtablissementLayout } from './EtablissementLayout.jsx';
+import { copierTexte } from '../../Utils/copierTexte.js';
 import { getAllPersonnel, deletePersonnel, resetPersonnelPassword, getPersonnelDependencies } from '../../services/personnelApi';
 import { getAllServices } from '../../services/servicesApi';
 import { getMyFunctionalServices } from '../../services/tenantConfigApi';
@@ -20,6 +19,9 @@ import { buildPostesOptions, BACKEND_STATUTS, POSTE_CATEGORIES, POSTE_TO_FUNCTIO
  * Page de gestion du personnel hospitalier.
  * Liste complète avec filtres, recherche, et actions CRUD.
  */
+// Comptes que la direction gère elle-même ; les autres agents relèvent du RH (IP-S1-04, IP-S1-08).
+const POSTES_DIRECTION = ['rh', 'admin', 'directeur'];
+
 export function AdminPersonnelPage() {
     const { t } = useTranslation();
     const { userData } = useAuthentication();
@@ -39,6 +41,7 @@ export function AdminPersonnelPage() {
     const [detailsModalOpen, setDetailsModalOpen] = useState(false);
     const [primesModalOpen, setPrimesModalOpen] = useState(false);
     const [selectedPersonnel, setSelectedPersonnel] = useState(null);
+    const [motDePasseReinitialise, setMotDePasseReinitialise] = useState(null);
 
     const POSTES = buildPostesOptions(t);
 
@@ -171,8 +174,10 @@ export function AdminPersonnelPage() {
             cancelText: t('common.cancel'),
             onOk: async () => {
                 try {
-                    await resetPersonnelPassword(person.email);
-                    message.success(t('personnel.resetPasswordSuccess'));
+                    const reponse = await resetPersonnelPassword(person.email);
+                    // Aucun e-mail n'est envoyé : le nouveau mot de passe est montré une fois,
+                    // pour être transmis à l'agent, qui devra le changer à sa connexion.
+                    setMotDePasseReinitialise({ email: person.email, nom: `${person.prenom || ''} ${person.nom || ''}`.trim(), motDePasse: reponse?.new_password });
                 } catch (error) {
                     console.error('Error resetting password:', error);
                     const msg = error.response?.data?.detail || 'Erreur lors de la réinitialisation';
@@ -283,6 +288,7 @@ export function AdminPersonnelPage() {
                     >
                         <Eye className="w-4 h-4" />
                     </button>
+                    {POSTES_DIRECTION.includes(record.poste) && (
                     <button
                         onClick={() => { setSelectedPersonnel(record); setEditModalOpen(true); }}
                         className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
@@ -290,6 +296,7 @@ export function AdminPersonnelPage() {
                     >
                         <Edit3 className="w-4 h-4" />
                     </button>
+                    )}
                     <button
                         onClick={() => handleResetPassword(record)}
                         className="p-2 rounded-lg bg-purple-50 text-purple-600 hover:bg-purple-100 transition-colors"
@@ -297,6 +304,7 @@ export function AdminPersonnelPage() {
                     >
                         <KeyRound className="w-4 h-4" />
                     </button>
+                    {POSTES_DIRECTION.includes(record.poste) && (
                     <button
                         onClick={() => handleDelete(record)}
                         className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
@@ -304,14 +312,14 @@ export function AdminPersonnelPage() {
                     >
                         <Trash2 className="w-4 h-4" />
                     </button>
+                    )}
                 </div>
             )
         }
     ];
 
     return (
-        <CustomDashboard linkList={newAdminNavLink} requiredRole={"Admin"}>
-            <AdminNavBar />
+        <EtablissementLayout>
             <div className="p-6 bg-gray-50 min-h-screen">
                 {/* Header */}
                 <motion.div
@@ -327,6 +335,12 @@ export function AdminPersonnelPage() {
                                 {t('personnel.title')}
                             </h1>
                             <p className="text-gray-500 mt-1">{t('admin.manageHospitalPersonnel')}</p>
+                            <p className="mt-2 flex items-start gap-2 text-sm text-gray-500 max-w-2xl">
+                                <Info className="w-4 h-4 mt-0.5 shrink-0 text-primary-end" />
+                                Médecins, infirmières et autres agents sont recrutés et modifiés par le responsable RH.
+                                Ici, la direction consulte tout le personnel, réinitialise les mots de passe et gère les
+                                comptes de direction (responsable RH, administrateur, directeur).
+                            </p>
                         </div>
                         <motion.button
                             whileHover={{ scale: 1.05 }}
@@ -335,7 +349,7 @@ export function AdminPersonnelPage() {
                             className="flex items-center gap-2 bg-gradient-to-r from-primary-start to-primary-end text-white px-5 py-3 rounded-xl shadow-lg hover:shadow-xl transition-shadow font-medium"
                         >
                             <Plus className="w-5 h-5" />
-                            {t('personnel.addPersonnel')}
+                            Ajouter un compte de direction
                         </motion.button>
                     </div>
                 </motion.div>
@@ -445,7 +459,44 @@ export function AdminPersonnelPage() {
                 isOpen={addModalOpen}
                 onClose={() => setAddModalOpen(false)}
                 onSuccess={fetchPersonnel}
+                includeOnlyPostes={POSTES_DIRECTION}
             />
+            <AntModal
+                open={Boolean(motDePasseReinitialise)}
+                title="Mot de passe réinitialisé"
+                onOk={() => setMotDePasseReinitialise(null)}
+                onCancel={() => setMotDePasseReinitialise(null)}
+                okText="J'ai transmis ce mot de passe"
+                cancelButtonProps={{ style: { display: 'none' } }}
+            >
+                {motDePasseReinitialise && (
+                    <div className="space-y-3">
+                        <p className="text-sm text-gray-600">
+                            Transmettez-le vous-même à {motDePasseReinitialise.nom || 'l\'agent'} : il ne sera plus affiché,
+                            et l&apos;agent devra le changer à sa prochaine connexion.
+                        </p>
+                        <div className="rounded-lg bg-gray-50 border border-gray-200 p-4 font-mono text-sm space-y-1">
+                            <p><span className="text-gray-500">Email :</span> {motDePasseReinitialise.email}</p>
+                            <p><span className="text-gray-500">Nouveau mot de passe :</span> {motDePasseReinitialise.motDePasse}</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    await copierTexte(`Email : ${motDePasseReinitialise.email}\nMot de passe temporaire : ${motDePasseReinitialise.motDePasse}`);
+                                    message.success('Identifiants copiés');
+                                } catch {
+                                    message.error('Copie impossible : sélectionnez le texte et copiez-le à la main');
+                                }
+                            }}
+                            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                        >
+                            <Copy className="w-4 h-4" />
+                            Copier les identifiants
+                        </button>
+                    </div>
+                )}
+            </AntModal>
             <EditPersonnelModal
                 isOpen={editModalOpen}
                 onClose={() => { setEditModalOpen(false); setSelectedPersonnel(null); }}
@@ -464,7 +515,7 @@ export function AdminPersonnelPage() {
                 personnel={selectedPersonnel}
                 services={services}
             />
-        </CustomDashboard>
+        </EtablissementLayout>
     );
 }
 

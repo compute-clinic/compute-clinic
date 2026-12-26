@@ -9,6 +9,7 @@ import { getMyFunctionalServices } from '../../../services/tenantConfigApi';
 import { FultangDatePicker } from '../../../GlobalComponents/FultangDatePicker.jsx';
 import { isValidPhone, phoneErrorMessage } from '../../../Utils/phoneValidation.js';
 import { formatApiError } from '../../../Utils/formatApiError.js';
+import { copierTexte } from '../../../Utils/copierTexte.js';
 import {
     buildPostesOptions,
     getServiceId,
@@ -30,24 +31,6 @@ import {
  */
 // Comptes de direction et RH : rattachés à l'établissement, pas à un service.
 const POSTES_SANS_SERVICE = ['rh', 'admin', 'directeur'];
-
-/** Copie un texte, y compris hors contexte sécurisé (accès par l'adresse IP du poste). */
-async function copierTexte(texte) {
-    if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(texte);
-        return;
-    }
-    const zone = document.createElement('textarea');
-    zone.value = texte;
-    zone.setAttribute('readonly', '');
-    zone.style.position = 'fixed';
-    zone.style.opacity = '0';
-    document.body.appendChild(zone);
-    zone.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(zone);
-    if (!ok) throw new Error('copie refusée');
-}
 
 export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = [], includeOnlyPostes = null, enablePapiers = false }) {
     const { t } = useTranslation();

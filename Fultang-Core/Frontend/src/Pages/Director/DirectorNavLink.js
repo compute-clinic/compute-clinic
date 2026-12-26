@@ -1,4 +1,4 @@
-import { FaHome, FaFileAlt, FaHistory, FaClipboardCheck, FaPenFancy, FaHospital, FaBed, FaSlidersH } from "react-icons/fa";
+import { FaHome, FaFileAlt, FaHistory, FaClipboardCheck, FaPenFancy, FaHospital, FaBed, FaSlidersH, FaUsers } from "react-icons/fa";
 import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 
 /**
@@ -16,6 +16,11 @@ export const DirectorNavLink = [
         name: "Services",
         link: AppRoutesPaths.adminServicesPage,
         icon: FaHospital
+    },
+    {
+        name: "Personnel",
+        link: AppRoutesPaths.adminPersonnelPage,
+        icon: FaUsers
     },
     {
         name: "Infrastructures",

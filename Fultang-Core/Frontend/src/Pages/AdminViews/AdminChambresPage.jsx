@@ -9,6 +9,7 @@ import { getAllServices } from '../../services/servicesApi';
 import { getAllBatiments, createBatiment, getAllEtages, createEtage, getTypesBatiment } from '../../services/infrastructureApi.js';
 import { getServiceId } from '../../constants/personnelPostes.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
+import { ArborescenceInfrastructures } from './Infrastructures/ArborescenceInfrastructures.jsx';
 
 /**
  * Page de gestion des chambres hospitalières.
@@ -395,11 +396,14 @@ export function AdminChambresPage() {
                     onChange={setActiveTab}
                     className="mb-4"
                     items={[
+                        { key: 'ensemble', label: "Vue d'ensemble" },
                         { key: 'salles', label: 'Salles / Chambres' },
                         { key: 'batiments', label: 'Bâtiments' },
                         { key: 'etages', label: 'Étages' },
                     ]}
                 />
+
+                {activeTab === 'ensemble' && <ArborescenceInfrastructures />}
 
                 {activeTab === 'salles' && (
                 <motion.div
