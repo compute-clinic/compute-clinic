@@ -1124,7 +1124,7 @@ class FunctionalServiceEnforcementEndpointTests(APITestCase):
         headers = self._authenticated(TENANT_A_UUID)
         payload = {
             'poste': 'pharmacien', 'nom': 'Kamga', 'prenom': 'Alice',
-            'email': 'alice@example.test', 'date_naissance': '1990-01-01',
+            'email': 'alice@example.test', 'date_naissance': '1990-01-01', 'date_embauche': '2026-01-05',
         }
         with patch.object(functional_service_cache, 'get', return_value=False):
             response = self.client.post('/api/personnel/', payload, format='json', **headers)
@@ -1134,7 +1134,7 @@ class FunctionalServiceEnforcementEndpointTests(APITestCase):
         headers = self._authenticated(TENANT_A_UUID)
         payload = {
             'poste': 'pharmacien', 'nom': 'Kamga', 'prenom': 'Alice',
-            'email': 'alice2@example.test', 'date_naissance': '1990-01-01',
+            'email': 'alice2@example.test', 'date_naissance': '1990-01-01', 'date_embauche': '2026-01-05',
         }
         with patch.object(functional_service_cache, 'get', return_value=True):
             response = self.client.post('/api/personnel/', payload, format='json', **headers)
@@ -1145,7 +1145,7 @@ class FunctionalServiceEnforcementEndpointTests(APITestCase):
         headers = self._authenticated(TENANT_A_UUID)
         payload = {
             'poste': 'directeur', 'nom': 'Mballa', 'prenom': 'Paul',
-            'email': 'paul@example.test', 'date_naissance': '1975-01-01',
+            'email': 'paul@example.test', 'date_naissance': '1975-01-01', 'date_embauche': '2026-01-05',
         }
         with patch.object(functional_service_cache, 'get', side_effect=AssertionError("ne doit pas être appelé")):
             response = self.client.post('/api/personnel/', payload, format='json', **headers)
@@ -1244,13 +1244,18 @@ class PersonnelViewSetPasswordTests(APITestCase):
         routeur = patch('api.tenant_routing.router.ensure_connection_alias', return_value='default')
         routeur.start()
         self.addCleanup(routeur.stop)
+        # Les services fonctionnels (dont SOINS_INFIRMIERS) sont activés pour l'établissement de test :
+        # sans cela, le résultat dépendait du cache laissé par les autres tests (404 seul, 400 en suite).
+        services = patch('api.permissions.functional_service_cache.get', return_value=True)
+        services.start()
+        self.addCleanup(services.stop)
         self.addCleanup(lambda: set_tenant_context(None))
         self.client.credentials(**{'HTTP_X_USER_ID': 'admin-test', 'HTTP_X_USER_ROLES': 'Admin',
                                    'HTTP_X_TENANT_ID': str(TENANT_A)})
 
     def _personnel_payload(self, **overrides):
         payload = {
-            'poste': 'infirmier', 'nom': 'Ateba', 'prenom': 'Marie', 'date_naissance': '1990-01-01',
+            'poste': 'infirmier', 'nom': 'Ateba', 'prenom': 'Marie', 'date_naissance': '1990-01-01', 'date_embauche': '2026-01-05',
             'email': 'marie.ateba.hash@example.test', 'contact': '+237611111111',
         }
         payload.update(overrides)
@@ -1261,7 +1266,7 @@ class PersonnelViewSetPasswordTests(APITestCase):
         response_a = self.client.post('/api/personnel/', self._personnel_payload(email='a@example.test'), format='json')
         response_b = self.client.post('/api/personnel/', self._personnel_payload(email='b@example.test'), format='json')
 
-        self.assertEqual(response_a.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response_a.status_code, status.HTTP_201_CREATED, response_a.data)
         self.assertEqual(response_b.status_code, status.HTTP_201_CREATED)
         self.assertNotEqual(response_a.data['temporary_password'], response_b.data['temporary_password'])
 

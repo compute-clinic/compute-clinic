@@ -1,12 +1,46 @@
+from unittest.mock import patch
+
 from django.test import RequestFactory, TestCase
 from rest_framework.test import APITestCase
 from rest_framework import status
 from config.authentication import GatewayHeaderAuthentication
+from config.tenant_routing.context import set_tenant_context
 from .models import Batiment, Etage, Salle, TypeBatiment, TypeSalle
 
-class InfrastructuresAPITests(APITestCase):
+# Établissement de test (commun/memoire/2026-12-14-tests-dans-un-etablissement.md) :
+# chaque requête porte l'identité ajoutée par la passerelle ; seule la base est simulée.
+ETABLISSEMENT_TEST = "11111111-1111-4111-8111-111111111111"
+ADMIN_TEST = "9b914558-975f-4b3a-bdaa-d67e95740837"
+
+
+class DansUnEtablissementMixin:
+    """Place le test dans un établissement de test, comme le fait la passerelle (AH-15)."""
+
+    roles_test = "Admin"
 
     def setUp(self):
+        # La base de l'établissement de test est la base de test.
+        patcher = patch("config.tenant_routing.router.ensure_connection_alias", return_value="default")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # Le service « Gestion des infrastructures » est activé pour cet établissement.
+        patcher = patch("config.permissions.functional_service_cache.get", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        set_tenant_context(ETABLISSEMENT_TEST)
+        self.addCleanup(lambda: set_tenant_context(None))
+        self.client.credentials(
+            HTTP_X_USER_ID=ADMIN_TEST,
+            HTTP_X_USER_ROLES=self.roles_test,
+            HTTP_X_TENANT_ID=ETABLISSEMENT_TEST,
+        )
+        super().setUp()
+
+
+class InfrastructuresAPITests(DansUnEtablissementMixin, APITestCase):
+
+    def setUp(self):
+        super().setUp()
         self.type_bat = TypeBatiment.objects.create(nom="HOPITAL_PRINCIPAL", description="Bâtiment principal")
         self.type_salle = TypeSalle.objects.create(nom="REPOS", description="Salle de repos")
 
@@ -85,7 +119,7 @@ class InfrastructuresAPITests(APITestCase):
         data = {
             'nom': 'Chambre 102',
             'type': self.type_salle.id,
-            'capacite': 2,
+            'nb_places_total': 2,  # nom du champ de l'API (source : capacite), celui qu'envoie l'écran
             'numero': '102B',
             'statut': 'OCCUPEE',
             'etage': self.etage.id

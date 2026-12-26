@@ -618,3 +618,21 @@ J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « To
   - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
   - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
   - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
+
+## 33. Personnel et infrastructures : base de non-régression (Sprint 2, ticket IP-S1-01)
+
+J'ai corrigé les 7 tests des infrastructures qui échouaient en 401 (AH-15) : ils appelaient l'API sans l'identité ajoutée par la passerelle. Ils tournent maintenant dans un établissement de test (`DansUnEtablissementMixin` : en-têtes `X-User-ID`, `X-User-Roles`, `X-Tenant-ID`, seule la base est simulée, service « Gestion des infrastructures » déclaré activé). Le test de création d'une salle envoie la capacité sous le nom de l'API, `nb_places_total`, comme l'écran.
+
+J'ai corrigé les 5 tests du personnel en échec : ils créaient un agent sans date d'embauche, devenue obligatoire (`views.py`, CORR-A4-006). Deux d'entre eux dépendaient aussi de l'ordre des tests (404 seuls, 400 dans la suite) : leur établissement de test déclare maintenant ses services fonctionnels activés.
+
+J'ai ajouté une vérification par la passerelle : chaque profil de démonstration se connecte puis fait un appel métier, et les points encore ouverts sont signalés sans compter comme un échec (droits par rôle AH-29, nom du service des salles).
+
+Aucun code de l'application n'est modifié. Résultat : personnel 85 tests OK (avant : 5 en échec), infrastructures 52 tests OK (avant : 7 en échec).
+
+Constaté, à corriger avec IP-S1-06 : une salle créée sans capacité arrive vide en base et le serveur répond 500 au lieu de 400.
+
+- **Ajoutés** :
+  - `backend/tests/passerelle/verif_personnel_infrastructures.py`
+- **Modifiés** :
+  - `backend/Gestion-Infrastructures/infrastructures/tests.py`
+  - `backend/service-personnel/service_personnel/api/tests.py`
