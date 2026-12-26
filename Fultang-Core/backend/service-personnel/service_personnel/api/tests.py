@@ -1325,3 +1325,146 @@ class FunctionalServiceInvalidateEndpointTests(APITestCase):
             HTTP_X_INTERNAL_SERVICE_TOKEN='test-internal-token',
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+def _creer_agent(modele, email, tenant_id, mot_de_passe='Secret#2026', **extra):
+    return modele.objects.using('default').create(
+        nom="Test", prenom="Agent", date_naissance="1985-01-01", adresse="Yaoundé",
+        email=email, contact="+237600000009", matricule=f"T-{uuid.uuid4().hex[:8]}",
+        date_embauche="2020-01-01", mot_de_passe=make_password(mot_de_passe),
+        tenant_id=tenant_id, **extra,
+    )
+
+
+class DroitsParRoleTests(APITestCase):
+    """IP-S1-04 (AH-29) : qui peut écrire dans le personnel, drapeau RH_PERMISSIONS_ENFORCED allumé ou éteint."""
+
+    def setUp(self):
+        for cible, valeur in (('api.tenant_routing.router.ensure_connection_alias', 'default'),
+                              ('api.permissions.functional_service_cache.get', True)):
+            patcher = patch(cible, return_value=valeur)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        set_tenant_context(TENANT_A)
+        self.addCleanup(lambda: set_tenant_context(None))
+        self.medecin = _creer_agent(Medecin, 'medecin.droits@example.test', TENANT_A, specialite='Cardiologie')
+        self.admin = _creer_agent(Admin, 'admin.droits@example.test', TENANT_A)
+        self.rh = _create_responsable_rh('rh.droits@example.test', 'Secret#2026', TENANT_A)
+
+    def _en_tant_que(self, role, user_id=None):
+        self.client.credentials(HTTP_X_USER_ID=str(user_id or uuid.uuid4()), HTTP_X_USER_ROLES=role,
+                                HTTP_X_TENANT_ID=str(TENANT_A))
+
+    def _medecin_a_creer(self, email):
+        return {'poste': 'medecin', 'nom': 'Nouveau', 'prenom': 'Docteur', 'date_naissance': '1990-01-01',
+                'date_embauche': '2026-01-05', 'email': email, 'contact': '+237611111112',
+                'specialite': 'Pédiatrie'}
+
+    # --- drapeau éteint : rien ne change ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=False)
+    def test_drapeau_eteint_la_reception_modifie_encore_un_agent(self):
+        self._en_tant_que('Receptionniste')
+        reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/', {'nom': 'Modifie'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+
+    # --- création ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_administrateur_ne_cree_plus_un_medecin(self):
+        self._en_tant_que('Admin')
+        reponse = self.client.post('/api/personnel/', self._medecin_a_creer('refuse@example.test'), format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN, reponse.data)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_rh_cree_un_medecin(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.post('/api/personnel/', self._medecin_a_creer('accepte@example.test'), format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_rh_ne_cree_pas_un_administrateur(self):
+        self._en_tant_que('ResponsableRH')
+        donnees = {**self._medecin_a_creer('nouvel.admin@example.test'), 'poste': 'admin'}
+        reponse = self.client.post('/api/personnel/', donnees, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN, reponse.data)
+
+    # --- modification et suppression ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_reception_refusee_avant_meme_de_savoir_si_l_agent_existe(self):
+        self._en_tant_que('Receptionniste')
+        reponse = self.client.patch(f'/api/personnel/{uuid.uuid4()}/', {'nom': 'x'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        reponse = self.client.delete(f'/api/personnel/{self.medecin.id_personnel}/')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Medecin.objects.using('default').filter(pk=self.medecin.pk).exists())
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_rh_modifie_un_medecin_mais_pas_un_administrateur(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/', {'nom': 'Modifie'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        reponse = self.client.patch(f'/api/personnel/{self.admin.id_personnel}/', {'nom': 'Modifie'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_rh_ne_definit_pas_le_mot_de_passe_d_un_autre(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/',
+                                    {'mot_de_passe': 'Pirate#2026'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self.medecin.refresh_from_db()
+        self.assertTrue(check_password('Secret#2026', self.medecin.mot_de_passe))
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_personne_ne_supprime_son_propre_compte(self):
+        self._en_tant_que('Admin', user_id=self.admin.id_personnel)
+        reponse = self.client.delete(f'/api/personnel/{self.admin.id_personnel}/')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Admin.objects.using('default').filter(pk=self.admin.pk).exists())
+
+    # --- mots de passe ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_reinitialisation_reservee_a_la_direction(self):
+        self._en_tant_que('Receptionniste')
+        reponse = self.client.post('/api/personnel/reset-password/', {'email': self.medecin.email}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertNotIn('new_password', reponse.data)
+        self._en_tant_que('Admin')
+        reponse = self.client.post('/api/personnel/reset-password/', {'email': self.medecin.email}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_changer_son_mot_de_passe_vise_toujours_le_compte_connecte(self):
+        # Le médecin connecté envoie l'e-mail du RH : c'est son propre mot de passe qui change.
+        self._en_tant_que('Medecin', user_id=self.medecin.id_personnel)
+        reponse = self.client.post('/api/personnel/change-password/', {
+            'email': self.rh.email, 'old_password': 'Secret#2026', 'new_password': 'Nouveau#2026',
+        }, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        self.medecin.refresh_from_db()
+        self.rh.refresh_from_db()
+        self.assertTrue(check_password('Nouveau#2026', self.medecin.mot_de_passe))
+        self.assertTrue(check_password('Secret#2026', self.rh.mot_de_passe))
+
+    # --- routes par poste, services, primes ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_routes_par_poste_lecture_libre_ecriture_reservee(self):
+        self._en_tant_que('Receptionniste')
+        self.assertEqual(self.client.get('/api/medecins/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.delete(f'/api/medecins/{self.medecin.id_personnel}/').status_code,
+                         status.HTTP_403_FORBIDDEN)
+        self._en_tant_que('ResponsableRH')
+        self.assertEqual(self.client.delete(f'/api/admins/{self.admin.id_personnel}/').status_code,
+                         status.HTTP_403_FORBIDDEN)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_services_et_primes(self):
+        from .models import Service
+        service = Service.objects.using('default').create(nom_service='Cardiologie Test', code_analytique='CARD-T')
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/services/{service.pk}/', {'desc_service': 'x'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self._en_tant_que('Receptionniste')
+        reponse = self.client.post('/api/primes/', {'personnel_id': str(self.medecin.id_personnel),
+                                                    'service': service.pk, 'montant_fcfa': '1000',
+                                                    'date_debut': '2026-01-01'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)

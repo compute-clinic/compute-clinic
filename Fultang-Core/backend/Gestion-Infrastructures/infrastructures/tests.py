@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from rest_framework.test import APITestCase
 from rest_framework import status
 from config.authentication import GatewayHeaderAuthentication
@@ -172,3 +172,49 @@ class GatewayHeaderAuthenticationTenantTests(TestCase):
         """Comportement inchangé : sans X-User-ID, pas d'authentification."""
         request = self.factory.get("/api/batiments/")
         self.assertIsNone(self.auth.authenticate(request))
+
+
+class DroitsParRoleTests(DansUnEtablissementMixin, APITestCase):
+    """IP-S1-04 (AH-29) : qui peut écrire dans les infrastructures, drapeau INFRA_PERMISSIONS_ENFORCED."""
+
+    roles_test = "Receptionniste"
+
+    def setUp(self):
+        super().setUp()
+        self.type_bat = TypeBatiment.objects.create(nom="PRINCIPAL")
+        self.batiment = Batiment.objects.create(nom="Bloc A", type=self.type_bat, nb_etages=1,
+                                                date_construction="2000-01-01")
+
+    def _en_tant_que(self, role):
+        self.client.credentials(HTTP_X_USER_ID=ADMIN_TEST, HTTP_X_USER_ROLES=role,
+                                HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
+
+    @override_settings(INFRA_PERMISSIONS_ENFORCED=False)
+    def test_drapeau_eteint_la_reception_supprime_encore_un_batiment(self):
+        reponse = self.client.delete(f'/api/batiments/{self.batiment.id}/')
+        self.assertEqual(reponse.status_code, status.HTTP_204_NO_CONTENT)
+
+    @override_settings(INFRA_PERMISSIONS_ENFORCED=True)
+    def test_reception_lit_mais_ne_modifie_rien(self):
+        self.assertEqual(self.client.get('/api/batiments/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get('/api/salles/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.delete(f'/api/batiments/{self.batiment.id}/').status_code,
+                         status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post('/api/types-salle/', {'nom': 'X'}, format='json').status_code,
+                         status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete('/api/salles/999999/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Batiment.objects.filter(pk=self.batiment.pk).exists())
+
+    @override_settings(INFRA_PERMISSIONS_ENFORCED=True)
+    def test_infirmiere_et_rh_refusees_en_ecriture(self):
+        for role in ('Infirmiere', 'ResponsableRH', 'ComptableMatiere'):
+            self._en_tant_que(role)
+            reponse = self.client.patch(f'/api/batiments/{self.batiment.id}/', {'nom': 'x'}, format='json')
+            self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN, role)
+
+    @override_settings(INFRA_PERMISSIONS_ENFORCED=True)
+    def test_direction_ecrit(self):
+        for role in ('Admin', 'Directeur'):
+            self._en_tant_que(role)
+            reponse = self.client.patch(f'/api/batiments/{self.batiment.id}/', {'nom': f'Bloc {role}'}, format='json')
+            self.assertEqual(reponse.status_code, status.HTTP_200_OK, role)

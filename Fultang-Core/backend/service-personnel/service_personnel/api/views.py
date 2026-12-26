@@ -22,7 +22,11 @@ from django.contrib.auth.hashers import check_password
 
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
-from .permissions import HasFunctionalServiceEnabled, IsInternalService
+from .permissions import (
+    HasFunctionalServiceEnabled, IsInternalService,
+    EcritureParPoste, EcritureReservee, ROLES_DIRECTION, ROLES_GESTION_PERSONNEL,
+    droits_rh_actifs, peut_gerer_poste, roles_de,
+)
 from .tenant_routing.context import get_current_tenant_context, set_tenant_context
 from .utils import generate_temporary_password
 from .tenant_routing.pool_registry import (
@@ -49,6 +53,10 @@ class TemporaryPasswordResponseMixin:
     hashé) — à charge de l'administrateur de le transmettre, ou de la
     personne de le changer via le flux "mot de passe oublié" existant.
     """
+
+    def get_permissions(self):
+        # IP-S1-04 : sur les routes par poste, le poste décide qui peut écrire (drapeau RH_PERMISSIONS_ENFORCED).
+        return super().get_permissions() + [EcritureParPoste()]
 
     def perform_create(self, serializer):
         super().perform_create(serializer)
@@ -78,6 +86,8 @@ class ServiceViewSet(viewsets.ModelViewSet):
     queryset = Service.objects.all()
     serializer_class = ServiceSerializer
     pagination_class = None
+    # IP-S1-04 : modifier un service est réservé à la direction (drapeau RH_PERMISSIONS_ENFORCED).
+    permission_classes = [IsAuthenticated, EcritureReservee.pour(ROLES_DIRECTION)]
 
     _SERVICE_MUTATION_FORBIDDEN = (
         "Création ou modification directe interdite pour l'établissement. "
@@ -638,6 +648,25 @@ class PersonnelViewSet(viewsets.ViewSet):
     """
     ViewSet polymorphe pour gerer tout le personnel hospitalier.
     """
+    # --- IP-S1-04 : droits par rôle, actifs seulement avec RH_PERMISSIONS_ENFORCED ---
+    _REFUS_GESTION = "Seuls le responsable RH et la direction gèrent le personnel."
+    _REFUS_POSTE = ("Ce compte est géré par le responsable RH ; les comptes de direction et RH "
+                    "par l'administrateur ou le directeur.")
+
+    def _refus(self, message):
+        return Response({"detail": message}, status=status.HTTP_403_FORBIDDEN)
+
+    def _refus_si_pas_gestionnaire(self, request):
+        """Refus avant toute recherche : un rôle sans droit n'apprend même pas si l'agent existe."""
+        if droits_rh_actifs() and not (roles_de(request) & ROLES_GESTION_PERSONNEL):
+            return self._refus(self._REFUS_GESTION)
+        return None
+
+    def _refus_si_poste_interdit(self, request, model):
+        if droits_rh_actifs() and not peut_gerer_poste(roles_de(request), classe=model.__name__):
+            return self._refus(self._REFUS_POSTE)
+        return None
+
     def get_user_and_model(self, pk):
         personnel_models = [
             Medecin, MedecinGeneraliste, Infirmiere, Receptionniste, ComptableFinancier, 
@@ -694,6 +723,8 @@ class PersonnelViewSet(viewsets.ViewSet):
                 {"poste": ["Ce champ est obligatoire."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if droits_rh_actifs() and not peut_gerer_poste(roles_de(request), poste_code=poste):
+            return self._refus(self._REFUS_POSTE)
         if not data.get('date_embauche'):
             return Response(
                 {"date_embauche": ["La date d'embauche est obligatoire (CORR-A4-006)."]},
@@ -791,11 +822,19 @@ class PersonnelViewSet(viewsets.ViewSet):
         return Response(response_data, status=status.HTTP_201_CREATED)
 
     def update(self, request, pk=None):
+        refus = self._refus_si_pas_gestionnaire(request)
+        if refus:
+            return refus
         user, model = self.get_user_and_model(pk)
         if not user:
             return Response({"detail": "Personnel introuvable"}, status=status.HTTP_404_NOT_FOUND)
-            
+        refus = self._refus_si_poste_interdit(request, model)
+        if refus:
+            return refus
+
         data = request.data
+        if droits_rh_actifs() and 'mot_de_passe' in data and not (roles_de(request) & ROLES_DIRECTION):
+            return self._refus("Seule la direction peut définir le mot de passe d'un autre agent.")
         user.nom = data.get('nom', user.nom)
         user.prenom = data.get('prenom', user.prenom)
         if 'date_naissance' in data:
@@ -842,14 +881,24 @@ class PersonnelViewSet(viewsets.ViewSet):
         return self.update(request, pk)
 
     def destroy(self, request, pk=None):
+        refus = self._refus_si_pas_gestionnaire(request)
+        if refus:
+            return refus
         user, model = self.get_user_and_model(pk)
         if not user:
             return Response({"detail": "Personnel introuvable"}, status=status.HTTP_404_NOT_FOUND)
+        refus = self._refus_si_poste_interdit(request, model)
+        if refus:
+            return refus
+        if droits_rh_actifs() and str(user.id_personnel) == str(getattr(request.user, 'id', '')):
+            return self._refus("Vous ne pouvez pas supprimer votre propre compte.")
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['post'], url_path='reset-password')
     def reset_password(self, request):
+        if droits_rh_actifs() and not (roles_de(request) & ROLES_DIRECTION):
+            return self._refus("Seule la direction peut réinitialiser un mot de passe.")
         email = request.data.get('email')
         if not email:
             return Response({"detail": "Email requis"}, status=status.HTTP_400_BAD_REQUEST)
@@ -871,6 +920,8 @@ class PersonnelViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['post'], url_path='change-password')
     def change_password(self, request):
+        if droits_rh_actifs():
+            return self._changer_son_mot_de_passe(request)
         email = (
             request.data.get('email')
             or request.META.get('HTTP_X_USER_EMAIL')
@@ -903,6 +954,21 @@ class PersonnelViewSet(viewsets.ViewSet):
             except model.DoesNotExist:
                 continue
         return Response({"detail": "Email introuvable"}, status=status.HTTP_404_NOT_FOUND)
+
+    def _changer_son_mot_de_passe(self, request):
+        """Le compte visé est toujours le compte connecté (X-User-ID) ; l'e-mail envoyé est ignoré."""
+        old_password = request.data.get('old_password')
+        new_password = request.data.get('new_password')
+        if not old_password or not new_password:
+            return Response({"detail": "Ancien et nouveau mot de passe requis"}, status=status.HTTP_400_BAD_REQUEST)
+        user, _ = self.get_user_and_model(getattr(request.user, 'id', None))
+        if not user:
+            return Response({"detail": "Compte connecté introuvable"}, status=status.HTTP_404_NOT_FOUND)
+        if not check_password(old_password, user.mot_de_passe):
+            return Response({"detail": "Ancien mot de passe incorrect"}, status=status.HTTP_400_BAD_REQUEST)
+        user.mot_de_passe = make_password(new_password)
+        user.save()
+        return Response({"detail": "Mot de passe modifie avec succes"})
 
     @action(detail=True, methods=['get'])
     def dependencies(self, request, pk=None):
@@ -990,6 +1056,8 @@ class PrimeViewSet(viewsets.ModelViewSet):
     queryset = Prime.objects.select_related('service').all()
     serializer_class = PrimeSerializer
     pagination_class = None
+    # IP-S1-04 : les primes sont gérées par le RH et la direction (drapeau RH_PERMISSIONS_ENFORCED).
+    permission_classes = [IsAuthenticated, EcritureReservee.pour(ROLES_GESTION_PERSONNEL)]
 
     def get_queryset(self):
         qs = super().get_queryset()

@@ -636,3 +636,25 @@ Constaté, à corriger avec IP-S1-06 : une salle créée sans capacité arrive v
 - **Modifiés** :
   - `backend/Gestion-Infrastructures/infrastructures/tests.py`
   - `backend/service-personnel/service_personnel/api/tests.py`
+
+## 34. Personnel et infrastructures : droits par rôle sur les écritures (Sprint 2, ticket IP-S1-04)
+
+J'ai corrigé l'absence de contrôle de rôle sur les écritures du personnel et des infrastructures (AH-29) : tout compte connecté pouvait modifier ou supprimer un agent, réinitialiser le mot de passe d'un autre (le nouveau mot de passe lui était renvoyé), modifier un service, créer une prime, supprimer un bâtiment ou une salle. Les nouveaux droits sont derrière deux drapeaux, éteints par défaut : `RH_PERMISSIONS_ENFORCED` (personnel) et `INFRA_PERMISSIONS_ENFORCED` (infrastructures). Drapeau éteint, rien ne change.
+
+Drapeaux allumés :
+- la lecture reste ouverte à tout compte connecté (l'accueil lit les médecins, les soins lisent les salles) ;
+- un agent ordinaire est créé, modifié et supprimé par le responsable RH seulement ; un compte administrateur, directeur ou RH par la direction seulement (position B du sous-groupe, à confirmer avec l'Axe 1) ; la même règle s'applique aux routes par poste (`/medecins/`, `/admins/`…) ;
+- seule la direction définit le mot de passe d'un autre agent et réinitialise un mot de passe ;
+- « changer son mot de passe » vise toujours le compte connecté (`X-User-ID`) : l'e-mail envoyé est ignoré ;
+- personne ne supprime son propre compte ;
+- modifier un service : direction ; primes : RH et direction ;
+- bâtiments, étages, salles et leurs types : direction (un circuit de validation des bâtiments, comme pour les services, reste à concevoir).
+
+Un rôle sans droit est refusé avant toute recherche : il n'apprend pas si l'agent existe.
+
+Vérifié : personnel 97 tests OK (85 avant, 12 nouveaux), infrastructures 56 tests OK (52 avant, 4 nouveaux) ; à travers la passerelle, drapeaux allumés, la vérification de la section 33 garde toute sa partie A et passe à « FERMÉ » les trois sondes de droits.
+
+- **Modifiés** :
+  - `backend/service-personnel/service_personnel/api/permissions.py`, `api/views.py`, `api/tests.py`, `service_personnel/settings.py`
+  - `backend/Gestion-Infrastructures/config/permissions.py`, `config/settings.py`, `infrastructures/views.py`, `infrastructures/tests.py`, `docker-compose.yml`
+  - `backend/docker-compose.yml`

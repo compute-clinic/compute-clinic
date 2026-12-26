@@ -15,7 +15,7 @@ import hmac
 
 from django.conf import settings
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .tenant_routing.context import require_tenant_context
 from .tenant_routing.functional_service_client import (
@@ -79,3 +79,34 @@ class HasFunctionalServiceEnabled(BasePermission):
                 'message': "Ce service n'existe pas pour cet établissement.",
             })
         return True
+
+
+# ---------------------------------------------------------------------------
+# Droits par rôle sur les écritures (Sprint 2, ticket IP-S1-04, AH-29)
+#
+# Drapeau INFRA_PERMISSIONS_ENFORCED (variable d'environnement, éteint par défaut).
+# Allumé : tout compte connecté lit (accueil, soins, caisse lisent les salles) ;
+# seule la direction crée, modifie ou supprime bâtiments, étages, salles et types.
+# À venir : un bâtiment, ressource critique, passera par une validation comme les
+# services (demande, signature du directeur) ; ce n'est pas encore le cas.
+# ---------------------------------------------------------------------------
+ROLES_DIRECTION = frozenset({'Admin', 'Directeur', 'PLATFORM_ADMIN'})
+
+
+def droits_infra_actifs():
+    return bool(getattr(settings, 'INFRA_PERMISSIONS_ENFORCED', False))
+
+
+def roles_de(request):
+    return set(getattr(getattr(request, 'user', None), 'roles', None) or [])
+
+
+class EcritureReservee(BasePermission):
+    """Écriture réservée à la direction quand le drapeau est allumé ; lecture libre."""
+
+    message = "Seuls l'administrateur et le directeur modifient les infrastructures."
+
+    def has_permission(self, request, view):
+        if not droits_infra_actifs() or request.method in SAFE_METHODS:
+            return True
+        return bool(roles_de(request) & ROLES_DIRECTION)

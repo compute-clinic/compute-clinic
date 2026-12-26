@@ -189,6 +189,10 @@ DATABASE_ROUTERS = ['api.tenant_routing.router.TenantDatabaseRouter']
 TENANT_SERVICE_URL = os.environ.get('TENANT_SERVICE_URL', 'http://fultang-tenant-web:8000')
 TENANT_SERVICE_INTERNAL_TOKEN = os.environ.get('TENANT_SERVICE_INTERNAL_TOKEN', '')
 
+# Droits par rôle sur les écritures du personnel (IP-S1-04, AH-29). Éteint par défaut :
+# RH_PERMISSIONS_ENFORCED=1 pour l'allumer (voir api/permissions.py).
+RH_PERMISSIONS_ENFORCED = os.environ.get('RH_PERMISSIONS_ENFORCED', '0').strip().lower() in ('1', 'true', 'oui', 'yes')
+
 # Hôpital principal : l'établissement auquel appartiennent les comptes
 # historiques de Fultang (même identifiant fixe dans tenant-service,
 # tenants/hopital_principal.py). Tout agent appartient à un établissement :

@@ -50,6 +50,8 @@ services:
       # POSTGRES_USER/PASSWORD ci-dessus.
       - TENANT_DB_USER=admin
       - TENANT_DB_PASSWORD=password
+      # Droits par rôle (IP-S1-04) : éteints par défaut ; RH_PERMISSIONS_ENFORCED=1 pour les allumer.
+      - RH_PERMISSIONS_ENFORCED=${RH_PERMISSIONS_ENFORCED:-0}
     # Bind-mount du code source (comme les autres microservices) : les modifs
     # sont prises en compte par runserver sans rebuild d'image.
     volumes:
