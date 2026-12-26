@@ -758,3 +758,29 @@ Vérifié :
 
 - **Ajouté** : `backend/service-personnel/service_personnel/api/management/commands/ensure_rh_account.py`
 - **Modifiés** : `backend/service-personnel/service_personnel/api/utils.py`, `api/tests.py`
+
+## 40. Infrastructures : arborescence, vrai nom du service des salles, contrôle du service, capacité obligatoire, responsable en UUID, langue (Sprint 2, ticket IP-S1-06)
+
+J'ai corrigé et complété le service des infrastructures :
+- **nom du service** : les salles affichaient « Service #6 », parce que l'API n'avait que l'identifiant. Elle lit maintenant le nom au personnel (`config/personnel_client.py`), en transmettant l'identité reçue de la passerelle (`X-User-ID`, `X-User-Roles`, `X-Tenant-ID`), avec 3 s de délai et 60 s de cache par établissement. Une liste de salles ne lit le personnel qu'une fois. Si le personnel ne répond pas, la liste s'affiche quand même, avec « Service #n » ;
+- **contrôle du service** (drapeau `VALIDATE_SERVICE_ID`, éteint par défaut) : une salle liée à un service qui n'existe pas dans l'établissement est refusée (400, « Le service n° … n'existe pas dans cet établissement »). Un service créé entre-temps est relu avant de refuser ; si le personnel ne répond pas, 503 et rien n'est enregistré ;
+- **capacité** : créer une salle sans `nb_places_total` donnait une erreur serveur (500) ; c'est maintenant un 400 avec un message ;
+- **arborescence** : `GET /api/arborescence/` (passerelle : `/infrastructure/arborescence/`) renvoie bâtiments → étages → salles, avec le nom réel des services, les totaux (bâtiments, étages, salles, places, places disponibles) et `noms_des_services_lus`. Sans bâtiment, la réponse est `{"batiments": []}`, jamais une erreur ;
+- **responsable d'un bâtiment** : `Batiment.responsable_id` était un entier, qui ne pouvait désigner aucun agent (les agents ont des UUID) ; c'est maintenant un UUID (migration 0006). La seule valeur en base (`1`) ne désignait personne : elle est vidée ;
+- **page « Chambres »** : un refus de l'API s'affiche avec son motif au lieu de « Erreur lors de la sauvegarde ».
+
+**Langue de l'interface** (fichier commun `i18n/i18n.js`) : la langue suivait celle du navigateur, avec l'anglais par défaut. Un navigateur réglé en `en-US` affichait donc les écrans traduits en anglais au milieu de textes écrits en français, et l'en-tête affichait « FR » parce qu'il ne reconnaissait pas `en-US`. Le français est maintenant la langue par défaut, l'anglais reste au choix de l'agent dans le sélecteur de l'en-tête, et une ancienne langue détectée (`en-US`) est oubliée.
+
+Vérifié :
+- infrastructures 69 tests OK (56 avant, 13 nouveaux) ;
+- en vrai par la passerelle, avec le vrai personnel : les 5 salles portent leur service (Maternité, Radiologie, Chirurgie) ; arborescence de 1 bâtiment, 3 étages, 5 salles ; service 99 refusé (400) ; salle sans capacité refusée (400) ; salle d'essai créée avec « Maternité » puis supprimée ;
+- à l'écran, dans Chrome réglé en anglais : page « Chambres » du directeur en français, avec le nom réel des services.
+
+- **Ajoutés** :
+  - `backend/Gestion-Infrastructures/config/personnel_client.py`
+  - `backend/Gestion-Infrastructures/infrastructures/migrations/0006_batiment_responsable_uuid.py`
+- **Modifiés** :
+  - `backend/Gestion-Infrastructures/infrastructures/models.py`, `serializers.py`, `views.py`, `urls.py`, `tests.py`
+  - `backend/Gestion-Infrastructures/config/settings.py`, `docker-compose.yml`, `seed_infrastructure.py`
+  - `Fultang-Core/Frontend/src/i18n/i18n.js`, `Utils/formatApiError.js`, `Pages/AdminViews/AdminChambresPage.jsx`
+  - `backend/tests/passerelle/verif_personnel_infrastructures.py` (l'arborescence rejoint la partie A)

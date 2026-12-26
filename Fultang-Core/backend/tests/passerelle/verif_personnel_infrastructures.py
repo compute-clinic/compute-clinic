@@ -109,6 +109,13 @@ def main():
                      f"{agent.get('poste')} ({agent.get('poste_libelle')})")
         code, _ = appel("POST", "/auth/refresh", corps={"refresh_token": rh["refresh_token"]})
         verifier("Renouvellement du jeton", code == 200, str(code))
+    admin = sessions.get("admin@fultang.local")
+    if admin:
+        # IP-S1-06 : l'arborescence répond toujours, même vide.
+        code, corps = appel("GET", "/infrastructure/arborescence/", admin["access_token"])
+        totaux = corps.get("totaux", {}) if isinstance(corps, dict) else {}
+        verifier("Arborescence des infrastructures", code == 200 and "batiments" in (corps or {}),
+                 f"{code}, {totaux.get('batiments')} bâtiment(s), {totaux.get('salles')} salle(s)")
 
     print("\nB. Reste à corriger (ne compte pas comme un échec)")
     accueil = sessions.get("claire.b@fultang.local")
@@ -121,7 +128,6 @@ def main():
         code, _ = appel("POST", "/personnel/personnel/reset-password/", jeton,
                         {"email": "personne-inexistante@exemple.invalid"})
         constat("Réception refusée en réinitialisation d'un mot de passe", code == 403, f"réponse {code}, 403 attendu")
-    admin = sessions.get("admin@fultang.local")
     if admin:
         code, corps = appel("GET", "/infrastructure/salles/", admin["access_token"])
         noms = sorted({str(s.get("service_nom")) for s in liste(corps)})

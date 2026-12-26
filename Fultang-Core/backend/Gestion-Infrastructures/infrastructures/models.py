@@ -26,7 +26,9 @@ class Batiment(models.Model):
     type = models.ForeignKey(TypeBatiment, on_delete=models.RESTRICT, related_name='batiments')
     nb_etages = models.IntegerField()
     date_construction = models.DateField()
-    responsable_id = models.IntegerField(null=True, blank=True)
+    # Identifiant (UUID) de l'agent responsable, dans le personnel (IP-S1-06) ;
+    # c'était un entier, qui ne pouvait désigner aucun agent.
+    responsable_id = models.UUIDField(null=True, blank=True)
 
     def __str__(self):
         return self.nom

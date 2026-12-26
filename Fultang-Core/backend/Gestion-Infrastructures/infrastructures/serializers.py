@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from config.personnel_client import noms_des_services, verifier_service
 from .models import TypeBatiment, TypeSalle, Batiment, Etage, Salle
 
 
@@ -51,12 +52,25 @@ class SalleSerializer(serializers.ModelSerializer):
             'nb_places_total', 'service', 'service_nom',
         ]
 
+    def _noms_des_services(self):
+        # Une seule lecture au personnel pour toute une liste de salles : le
+        # contexte est partagé par les salles d'une même réponse.
+        if '_noms_des_services' not in self.context:
+            self.context['_noms_des_services'] = noms_des_services(self.context.get('request'))
+        return self.context['_noms_des_services']
+
     def get_service_nom(self, obj):
         if not obj.service_id:
             return "Non affecté"
-        return f"Service #{obj.service_id}"
+        # Nom réel lu au personnel (IP-S1-06) ; « Service #n » seulement s'il ne répond pas.
+        return self._noms_des_services().get(int(obj.service_id)) or f"Service #{obj.service_id}"
 
     def validate(self, attrs):
+        if self.instance is None and attrs.get('capacite') is None:
+            # Sans capacité, la base refusait la salle : erreur serveur (500) au lieu d'un message.
+            raise serializers.ValidationError({"nb_places_total": ["La capacité (nombre de places) est obligatoire."]})
+        if 'service_id' in attrs:
+            verifier_service(self.context.get('request'), attrs['service_id'])
         capacite = attrs.get('capacite')
         if capacite is None and self.instance:
             capacite = self.instance.capacite

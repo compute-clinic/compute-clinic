@@ -8,9 +8,12 @@ import fr from './locales/fr.json';
  * Configuration i18next pour l'internationalisation de l'application.
  * 
  * Fonctionnalites:
- * - Detection automatique de la langue du navigateur
- * - Sauvegarde de la preference dans localStorage
- * - Fallback vers l'anglais si langue non supportee
+ * - Français par défaut : l'application est écrite en français, et la langue du
+ *   navigateur (souvent « en-US ») mélangeait écrans traduits en anglais et textes
+ *   français (recette du 26/12). L'anglais reste au choix de l'agent (sélecteur
+ *   de l'en-tête), gardé dans localStorage.
+ * - « en-US », « fr-CM »… sont ramenés à « en », « fr » : l'en-tête montre alors
+ *   la vraie langue affichée.
  */
 
 const resources = {
@@ -22,16 +25,28 @@ const resources = {
     }
 };
 
+// Une langue gardée avec une région (« en-US ») vient de l'ancienne détection par le
+// navigateur, jamais du sélecteur (qui enregistre « fr » ou « en ») : on l'oublie.
+try {
+    const gardee = localStorage.getItem('i18nextLng');
+    if (gardee && gardee.includes('-')) localStorage.removeItem('i18nextLng');
+} catch {
+    // localStorage indisponible : la langue par défaut s'applique.
+}
+
 i18n
     .use(LanguageDetector)
     .use(initReactI18next)
     .init({
         resources,
-        fallbackLng: 'en',
+        fallbackLng: 'fr',
+        supportedLngs: ['fr', 'en'],
+        nonExplicitSupportedLngs: true,
+        load: 'languageOnly',
         debug: false,
 
         detection: {
-            order: ['localStorage', 'navigator'],
+            order: ['localStorage'],
             caches: ['localStorage'],
             lookupLocalStorage: 'i18nextLng',
         },

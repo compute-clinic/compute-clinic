@@ -27,6 +27,14 @@ class DansUnEtablissementMixin:
         patcher = patch("config.permissions.functional_service_cache.get", return_value=True)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Le personnel n'est jamais appelé pour de vrai : faux personnel avec ses services (IP-S1-06).
+        from config import personnel_client
+        personnel_client.vider_le_cache()
+        self.addCleanup(personnel_client.vider_le_cache)
+        self.services_du_personnel = {1: "Chirurgie", 6: "Maternité"}
+        patcher = patch("config.personnel_client._lire_services", side_effect=lambda request: dict(self.services_du_personnel))
+        self.lire_services = patcher.start()
+        self.addCleanup(patcher.stop)
         set_tenant_context(ETABLISSEMENT_TEST)
         self.addCleanup(lambda: set_tenant_context(None))
         self.client.credentials(
@@ -49,7 +57,7 @@ class InfrastructuresAPITests(DansUnEtablissementMixin, APITestCase):
             type=self.type_bat,
             nb_etages=2,
             date_construction='1990-01-01',
-            responsable_id=1
+            responsable_id=None
         )
         
         self.etage = Etage.objects.create(
@@ -218,3 +226,114 @@ class DroitsParRoleTests(DansUnEtablissementMixin, APITestCase):
             self._en_tant_que(role)
             reponse = self.client.patch(f'/api/batiments/{self.batiment.id}/', {'nom': f'Bloc {role}'}, format='json')
             self.assertEqual(reponse.status_code, status.HTTP_200_OK, role)
+
+
+class ServicesEtArborescenceTests(DansUnEtablissementMixin, APITestCase):
+    """IP-S1-06 : nom réel du service, contrôle du service (VALIDATE_SERVICE_ID), capacité obligatoire, arbre."""
+
+    def setUp(self):
+        super().setUp()
+        type_bat = TypeBatiment.objects.create(nom="PRINCIPAL")
+        self.type_salle = TypeSalle.objects.create(nom="HOSPITALISATION")
+        self.batiment = Batiment.objects.create(nom="Pavillon A", type=type_bat, nb_etages=2,
+                                                date_construction="2020-01-01")
+        self.etage = Etage.objects.create(numero=1, batiment=self.batiment)
+        self.salle = Salle.objects.create(nom="Chambre 101", type=self.type_salle, capacite=2, numero="101",
+                                          etage=self.etage, service_id=6, nb_lits=2, nb_places_disponibles=1)
+
+    def _nouvelle_salle(self, **extra):
+        return {"numero": "102", "type": self.type_salle.id, "etage": self.etage.id, "nb_places_total": 2, **extra}
+
+    def test_la_salle_porte_le_nom_reel_de_son_service(self):
+        reponse = self.client.get(f"/api/salles/{self.salle.id}/")
+        self.assertEqual(reponse.data["service_nom"], "Maternité")
+
+    def test_une_liste_de_salles_lit_le_personnel_une_seule_fois(self):
+        Salle.objects.create(nom="Chambre 102", type=self.type_salle, capacite=1, numero="102",
+                             etage=self.etage, service_id=1)
+        reponse = self.client.get("/api/salles/")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.lire_services.call_count, 1)
+
+    def test_personnel_muet_la_liste_s_affiche_quand_meme(self):
+        from config.personnel_client import PersonnelIndisponible
+        self.lire_services.side_effect = PersonnelIndisponible()
+        reponse = self.client.get(f"/api/salles/{self.salle.id}/")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        self.assertEqual(reponse.data["service_nom"], "Service #6")
+
+    def test_salle_sans_capacite_refusee_avec_un_message(self):
+        donnees = self._nouvelle_salle()
+        donnees.pop("nb_places_total")
+        reponse = self.client.post("/api/salles/", donnees, format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("nb_places_total", reponse.data)
+
+    @override_settings(VALIDATE_SERVICE_ID=True)
+    def test_drapeau_allume_service_inexistant_refuse(self):
+        reponse = self.client.post("/api/salles/", self._nouvelle_salle(service=99), format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("service", reponse.data)
+        self.assertFalse(Salle.objects.filter(numero="102").exists())
+
+    @override_settings(VALIDATE_SERVICE_ID=True)
+    def test_drapeau_allume_service_existant_accepte(self):
+        reponse = self.client.post("/api/salles/", self._nouvelle_salle(service=1), format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
+        self.assertEqual(reponse.data["service_nom"], "Chirurgie")
+
+    @override_settings(VALIDATE_SERVICE_ID=True)
+    def test_drapeau_allume_personnel_muet_503(self):
+        from config.personnel_client import PersonnelIndisponible
+        self.lire_services.side_effect = PersonnelIndisponible()
+        reponse = self.client.patch(f"/api/salles/{self.salle.id}/", {"service": 1}, format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.salle.refresh_from_db()
+        self.assertEqual(self.salle.service_id, 6)
+
+    @override_settings(VALIDATE_SERVICE_ID=True)
+    def test_service_cree_entre_temps_relu_avant_de_refuser(self):
+        self.client.get(f"/api/salles/{self.salle.id}/")  # remplit le cache sans le service 7
+        self.services_du_personnel[7] = "Pédiatrie"
+        reponse = self.client.patch(f"/api/salles/{self.salle.id}/", {"service": 7}, format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+
+    @override_settings(VALIDATE_SERVICE_ID=False)
+    def test_drapeau_eteint_rien_ne_change(self):
+        reponse = self.client.post("/api/salles/", self._nouvelle_salle(service=99), format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
+
+    def test_identite_de_la_requete_transmise_au_personnel(self):
+        from config import personnel_client
+        from django.test import RequestFactory
+        requete = RequestFactory().get("/", HTTP_X_USER_ID="u1", HTTP_X_USER_ROLES="Admin",
+                                       HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
+        entetes = personnel_client._entetes(requete)
+        self.assertEqual((entetes["X-User-ID"], entetes["X-Tenant-ID"]), ("u1", ETABLISSEMENT_TEST))
+
+    def test_arborescence(self):
+        reponse = self.client.get("/api/arborescence/")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        [batiment] = reponse.data["batiments"]
+        [etage] = batiment["etages"]
+        [salle] = etage["salles"]
+        self.assertEqual((batiment["nom"], etage["numero"], salle["numero"]), ("Pavillon A", 1, "101"))
+        self.assertEqual(salle["service_nom"], "Maternité")
+        self.assertEqual(reponse.data["totaux"], {"batiments": 1, "etages": 1, "salles": 1, "places": 2,
+                                                  "places_disponibles": 1})
+        self.assertTrue(reponse.data["noms_des_services_lus"])
+
+    def test_arborescence_vide_sans_erreur(self):
+        Batiment.objects.all().delete()
+        reponse = self.client.get("/api/arborescence/")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        self.assertEqual(reponse.data["batiments"], [])
+        self.assertEqual(reponse.data["totaux"]["salles"], 0)
+
+    def test_responsable_du_batiment_est_un_uuid(self):
+        reponse = self.client.patch(f"/api/batiments/{self.batiment.id}/",
+                                    {"responsable_id": "74732c3f-e7a7-440b-9af9-e818bacb3ddb"}, format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        reponse = self.client.patch(f"/api/batiments/{self.batiment.id}/", {"responsable_id": "pas-un-agent"}, format="json")
+        self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
+

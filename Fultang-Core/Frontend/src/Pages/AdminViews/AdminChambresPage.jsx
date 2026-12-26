@@ -8,6 +8,7 @@ import { getAllChambres, createChambre, updateChambre, deleteChambre, getTypesSa
 import { getAllServices } from '../../services/servicesApi';
 import { getAllBatiments, createBatiment, getAllEtages, createEtage, getTypesBatiment } from '../../services/infrastructureApi.js';
 import { getServiceId } from '../../constants/personnelPostes.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 
 /**
  * Page de gestion des chambres hospitalières.
@@ -235,10 +236,8 @@ export function AdminChambresPage() {
             fetchChambres();
         } catch (error) {
             console.error('Error saving chambre:', error);
-            const msg = error.response?.data?.detail || error.response?.data?.erreurs
-                ? JSON.stringify(error.response?.data?.erreurs || error.response?.data?.detail)
-                : 'Erreur lors de la sauvegarde';
-            message.error(msg);
+            // Motif du refus en clair (service inexistant, capacité manquante… IP-S1-06).
+            message.error(formatApiError(error, 'Erreur lors de la sauvegarde'));
         } finally {
             setFormLoading(false);
         }

@@ -198,7 +198,13 @@ CORS_ALLOWED_ORIGINS = [
 # Droits par rôle sur les écritures des infrastructures (IP-S1-04, AH-29). Éteint par défaut :
 # INFRA_PERMISSIONS_ENFORCED=1 pour l'allumer (voir config/permissions.py).
 INFRA_PERMISSIONS_ENFORCED = os.environ.get('INFRA_PERMISSIONS_ENFORCED', '0').strip().lower() in ('1', 'true', 'oui', 'yes')
+
+# Service des salles vérifié auprès du personnel à chaque écriture (IP-S1-06). Éteint par défaut :
+# VALIDATE_SERVICE_ID=1 pour l'allumer (voir config/personnel_client.py).
+VALIDATE_SERVICE_ID = os.environ.get('VALIDATE_SERVICE_ID', '0').strip().lower() in ('1', 'true', 'oui', 'yes')
+PERSONNEL_SERVICE_URL = os.environ.get('PERSONNEL_SERVICE_URL', 'http://fultang-personnel:8000')
 # Les tests ne dépendent pas de l'environnement du conteneur : drapeau éteint, et
 # les tests des droits l'allument eux-mêmes (override_settings).
 if 'test' in sys.argv[1:2]:
     INFRA_PERMISSIONS_ENFORCED = False
+    VALIDATE_SERVICE_ID = False

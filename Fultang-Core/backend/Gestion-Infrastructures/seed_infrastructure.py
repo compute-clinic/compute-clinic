@@ -26,7 +26,7 @@ def seed():
             'type': tb_medical,
             'nb_etages': 5,
             'date_construction': '2020-01-01',
-            'responsable_id': 1
+            'responsable_id': None
         }
     )
     

@@ -35,6 +35,9 @@ services:
       - TENANT_DB_PASSWORD=password
       # Droits par rôle (IP-S1-04) : éteints par défaut ; INFRA_PERMISSIONS_ENFORCED=1 pour les allumer.
       - INFRA_PERMISSIONS_ENFORCED=${INFRA_PERMISSIONS_ENFORCED:-0}
+      # Service des salles vérifié auprès du personnel (IP-S1-06) : VALIDATE_SERVICE_ID=1 pour l'allumer.
+      - VALIDATE_SERVICE_ID=${VALIDATE_SERVICE_ID:-0}
+      - PERSONNEL_SERVICE_URL=http://fultang-personnel:8000
     depends_on:
       infrastructure-db:
         condition: service_healthy

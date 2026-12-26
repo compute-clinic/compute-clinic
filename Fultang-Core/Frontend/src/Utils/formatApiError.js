@@ -16,6 +16,7 @@ const FIELD_LABELS = {
     quartier: 'Quartier',
     poste: 'Poste',
     service: 'Service',
+    nb_places_total: 'Capacité',
     patient: 'Patient',
     motif: 'Motif',
     detail: 'Détail',
