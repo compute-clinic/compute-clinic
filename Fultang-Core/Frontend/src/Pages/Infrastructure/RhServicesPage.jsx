@@ -4,13 +4,15 @@ import { Building2, Search, UserCheck, UserX, Users } from 'lucide-react';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
 import { RhNavBar } from './RhNavBar.jsx';
+import { BACKEND_STATUTS } from '../../constants/personnelPostes.js';
 import { getAllServices } from '../../services/servicesApi.js';
 import { getAllPersonnel, updatePersonnel } from '../../services/personnelApi.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
 
 // Comptes de direction : rattachés à l'établissement, jamais à un service.
 const POSTES_DIRECTION = ['rh', 'admin', 'directeur'];
-const COULEURS_STATUT = { Actif: 'green', 'Congé': 'gold', Suspendu: 'orange', 'Licencié': 'red', 'Retraité': 'blue', Autre: 'default' };
+// Couleurs des statuts : la liste commune de l'interface (IP-S1-03).
+const COULEURS_STATUT = Object.fromEntries(BACKEND_STATUTS.map((s) => [s.value, s.couleur]));
 
 const idDuService = (s) => s.id_service ?? s.id;
 

@@ -9,11 +9,11 @@ import { getAllServices } from '../../services/servicesApi.js';
 import { AddPersonnelModal } from '../AdminViews/Personnel/AddPersonnelModal.jsx';
 import { EditPersonnelModal } from '../AdminViews/Personnel/EditPersonnelModal.jsx';
 import { PersonnelPapiersModal } from './PersonnelPapiersModal.jsx';
-import { POSTES_RESERVES_RH, getServiceId } from '../../constants/personnelPostes.js';
+import { BACKEND_STATUTS, POSTES_RESERVES_RH, getServiceId } from '../../constants/personnelPostes.js';
 import { getPersonnelPosteLabel } from '../../Utils/personnelUtils.js';
 
-// Une couleur par statut du modèle (IP-S1-03).
-const COULEURS_STATUT = { Actif: 'green', 'Congé': 'gold', Suspendu: 'orange', 'Licencié': 'red', 'Retraité': 'blue', Autre: 'default' };
+// Couleurs des statuts : la liste commune de l'interface (IP-S1-03).
+const COULEURS_STATUT = Object.fromEntries(BACKEND_STATUTS.map((s) => [s.value, s.couleur]));
 
 export function RhPersonnelPage() {
     const [personnel, setPersonnel] = useState([]);
