@@ -68,6 +68,14 @@ function useLogin() {
     localStorage.removeItem("user_name");
   }
 
+  function marquerMotDePasseChange() {
+    setUserData((precedent) => {
+      const suivant = { ...precedent, doit_changer_mot_de_passe: false };
+      localStorage.setItem("user_data_fultang", JSON.stringify(suivant));
+      return suivant;
+    });
+  }
+
   async function login(data) {
     try {
       const gatewayURL = getGatewayBaseUrl();
@@ -141,6 +149,9 @@ function useLogin() {
           poste: effectiveRole,
           service_id: gatewayUser.service_id ?? null,
           service_nom: gatewayUser.service_nom || '',
+          // Mot de passe fixé par quelqu'un d'autre (création, réinitialisation) :
+          // l'en-tête impose de le changer avant tout (IP-S1-03).
+          doit_changer_mot_de_passe: Boolean(gatewayUser.doit_changer_mot_de_passe),
         };
 
         setUserData(user);
@@ -379,6 +390,7 @@ function useLogin() {
       hasRole,
       userRole,
       logout,
+      marquerMotDePasseChange,
     }),
     [isLoading, userData, isLogged, userRole, logout]
   );

@@ -1580,3 +1580,129 @@ class PapiersDemoTests(TestCase):
         self.assertFalse(enregistrer.called)
         self.assertFalse(DocumentPersonnel.objects.filter(personnel_id=agent.id_personnel).exists())
 
+
+
+# ---------------------------------------------------------------------------
+# IP-S1-03 : statuts fiables, compte non actif refusé, mot de passe à changer
+# ---------------------------------------------------------------------------
+class ConnexionRenforceeTests(APITestCase):
+    """Statuts toujours écrits comme le modèle, compte non actif refusé à la connexion
+    (drapeau RH allumé), et mot de passe à changer après création ou réinitialisation."""
+
+    def setUp(self):
+        for cible, valeur in (('api.tenant_routing.router.ensure_connection_alias', 'default'),
+                              ('api.permissions.functional_service_cache.get', True)):
+            patcher = patch(cible, return_value=valeur)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        set_tenant_context(TENANT_A)
+        self.addCleanup(lambda: set_tenant_context(None))
+        self.medecin = _creer_agent(Medecin, 'medecin.connexion@example.test', TENANT_A, specialite='Cardiologie')
+
+    def _en_tant_que(self, role, user_id=None):
+        self.client.credentials(HTTP_X_USER_ID=str(user_id or uuid.uuid4()), HTTP_X_USER_ROLES=role,
+                                HTTP_X_TENANT_ID=str(TENANT_A))
+
+    def _connexion(self, email='medecin.connexion@example.test', mot_de_passe='Secret#2026'):
+        self.client.credentials()
+        return self.client.post('/api/auth/verify/', {'email': email, 'password': mot_de_passe,
+                                                      'tenant_id': str(TENANT_A)}, format='json')
+
+    # --- statuts ---
+    def test_statut_ecrit_en_minuscules_est_remis_a_la_valeur_du_modele(self):
+        self._en_tant_que('ResponsableRH')
+        for envoye, attendu in (('actif', 'Actif'), ('licencie', 'Licencié'), ('RETRAITE', 'Retraité'),
+                                ('conge', 'Congé')):
+            reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/', {'statut': envoye}, format='json')
+            self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+            self.medecin.refresh_from_db()
+            self.assertEqual(self.medecin.statut, attendu)
+
+    def test_statut_inconnu_refuse(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/', {'statut': 'en vacances'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('statut', reponse.data)
+        self.medecin.refresh_from_db()
+        self.assertEqual(self.medecin.statut, 'Actif')
+
+    def test_route_par_poste_accepte_aussi_le_statut_en_minuscules(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/medecins/{self.medecin.id_personnel}/', {'statut': 'suspendu'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        self.medecin.refresh_from_db()
+        self.assertEqual(self.medecin.statut, 'Suspendu')
+
+    def test_reprise_des_statuts_mal_ecrits(self):
+        import importlib
+        from django.apps import apps
+        from types import SimpleNamespace
+        migration = importlib.import_module('api.migrations.0013_statuts_et_mot_de_passe_a_changer')
+        Medecin.objects.filter(pk=self.medecin.pk).update(statut='actif')
+        autre = _creer_agent(Medecin, 'medecin.bizarre@example.test', TENANT_A, specialite='X')
+        Medecin.objects.filter(pk=autre.pk).update(statut='n importe quoi')
+        migration.remettre_les_statuts(apps, SimpleNamespace(connection=SimpleNamespace(alias='default')))
+        self.assertEqual(Medecin.objects.get(pk=self.medecin.pk).statut, 'Actif')
+        self.assertEqual(Medecin.objects.get(pk=autre.pk).statut, 'Autre')
+
+    # --- connexion ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_compte_suspendu_refuse_avec_un_message_clair(self):
+        Medecin.objects.filter(pk=self.medecin.pk).update(statut='Suspendu')
+        reponse = self._connexion()
+        self.assertEqual(reponse.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(reponse.data['code'], 'compte_non_actif')
+        self.assertIn('Suspendu', reponse.data['detail'])
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_mauvais_mot_de_passe_d_un_compte_suspendu_reste_401(self):
+        Medecin.objects.filter(pk=self.medecin.pk).update(statut='Suspendu')
+        reponse = self._connexion(mot_de_passe='faux')
+        self.assertEqual(reponse.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=False)
+    def test_drapeau_eteint_le_compte_suspendu_se_connecte_encore(self):
+        Medecin.objects.filter(pk=self.medecin.pk).update(statut='Suspendu')
+        self.assertEqual(self._connexion().status_code, status.HTTP_200_OK)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_reponse_de_connexion_inchangee_plus_le_drapeau(self):
+        reponse = self._connexion()
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK)
+        for champ in ('id', 'email', 'roles', 'nom', 'prenom', 'service_id', 'service_nom'):
+            self.assertIn(champ, reponse.data)
+        self.assertIs(reponse.data['doit_changer_mot_de_passe'], False)
+
+    # --- mot de passe à changer ---
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_agent_cree_par_le_rh_doit_changer_son_mot_de_passe_puis_plus(self):
+        self._en_tant_que('ResponsableRH')
+        reponse = self.client.post('/api/personnel/', {
+            'poste': 'infirmier', 'nom': 'Nouvelle', 'prenom': 'Infirmiere', 'date_naissance': '1992-03-04',
+            'date_embauche': '2026-01-05', 'email': 'recrue.ide@example.test', 'contact': '+237611111113',
+        }, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
+        temporaire = reponse.data['temporary_password']
+        connexion = self._connexion('recrue.ide@example.test', temporaire)
+        self.assertIs(connexion.data['doit_changer_mot_de_passe'], True)
+
+        self._en_tant_que('Infirmiere', user_id=connexion.data['id'])
+        changement = self.client.post('/api/personnel/change-password/', {
+            'old_password': temporaire, 'new_password': 'Choisi#2026'}, format='json')
+        self.assertEqual(changement.status_code, status.HTTP_200_OK, changement.data)
+        self.assertIs(self._connexion('recrue.ide@example.test', 'Choisi#2026').data['doit_changer_mot_de_passe'], False)
+
+    @override_settings(RH_PERMISSIONS_ENFORCED=True)
+    def test_reinitialisation_impose_un_nouveau_changement(self):
+        self._en_tant_que('Admin')
+        reponse = self.client.post('/api/personnel/reset-password/', {'email': 'medecin.connexion@example.test'}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        connexion = self._connexion(mot_de_passe=reponse.data['new_password'])
+        self.assertIs(connexion.data['doit_changer_mot_de_passe'], True)
+
+    def test_un_client_ne_peut_pas_effacer_le_drapeau(self):
+        Medecin.objects.filter(pk=self.medecin.pk).update(doit_changer_mot_de_passe=True)
+        self._en_tant_que('ResponsableRH')
+        self.client.patch(f'/api/medecins/{self.medecin.id_personnel}/', {'doit_changer_mot_de_passe': False}, format='json')
+        self.medecin.refresh_from_db()
+        self.assertTrue(self.medecin.doit_changer_mot_de_passe)

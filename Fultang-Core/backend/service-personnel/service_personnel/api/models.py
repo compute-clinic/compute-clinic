@@ -37,7 +37,26 @@ class Statut(models.TextChoices):
     ACTIF = 'Actif', 'Actif'
     CONGE = 'Congé', 'Congé'
     SUSPENDU = 'Suspendu', 'Suspendu'
+    LICENCIE = 'Licencié', 'Licencié'
+    RETRAITE = 'Retraité', 'Retraité'
     AUTRE = 'Autre', 'Autre'
+
+
+def _sans_accent(texte):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', texte) if unicodedata.category(c) != 'Mn').lower()
+
+
+def normaliser_statut(valeur):
+    """Valeur exacte du modèle pour un statut écrit librement (« actif », « conge »,
+    « LICENCIE »…), ou None s'il n'en désigne aucun (IP-S1-03)."""
+    if valeur is None:
+        return None
+    cle = _sans_accent(str(valeur).strip())
+    for choix in Statut.values:
+        if _sans_accent(choix) == cle:
+            return choix
+    return None
 
 class Service(models.Model):
     id_service = models.AutoField(primary_key=True)
@@ -93,6 +112,9 @@ class Personnel(models.Model):
     date_embauche = models.DateField()
     statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ACTIF)
     mot_de_passe = models.CharField(max_length=255)
+    # Vrai quand le mot de passe a été fixé par quelqu'un d'autre (création,
+    # réinitialisation) : l'agent doit le changer à sa prochaine connexion (IP-S1-03).
+    doit_changer_mot_de_passe = models.BooleanField(default=False)
 
     # Le personnel n'est plus obligé d'appartenir à un service
     service = models.ForeignKey(Service, on_delete=models.SET_NULL, null=True, blank=True, related_name='%(class)s_personnels')

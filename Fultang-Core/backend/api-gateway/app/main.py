@@ -688,6 +688,14 @@ async def login(credentials: LoginCredentials, request: Request):
             f"{settings.SERVICE_PERSONNEL_URL}/api/auth/verify/",
             json={**credentials.model_dump(exclude_none=True), "tenant_id": tenant_id}
         )
+        if response.status_code == 403:
+            # Bon mot de passe, mais compte refusé (en attente d'activation, non
+            # actif) : le message du personnel est transmis tel quel (IP-S1-03).
+            try:
+                detail = response.json().get("detail") or "Ce compte ne peut pas se connecter."
+            except ValueError:
+                detail = "Ce compte ne peut pas se connecter."
+            raise HTTPException(status_code=403, detail=detail)
         if response.status_code != 200:
             raise HTTPException(status_code=401, detail="Identifiants invalides")
 

@@ -709,3 +709,30 @@ Vérifié dans Chrome, front reconstruit : en-tête présent sur la page « Rapp
 - **Modifiés** :
   - `Fultang-Core/Frontend/src/Pages/Infrastructure/RhHomePage.jsx`, `RhPersonnelPage.jsx`, `RhServicesPage.jsx`, `RhRapportsPage.jsx`
   - `Fultang-Core/Frontend/src/Pages/AdminViews/AdminHomePage.jsx`, `Personnel/AddPersonnelModal.jsx`
+
+## 38. Personnel : statuts fiables, compte non actif refusé, mot de passe à changer (Sprint 2, ticket IP-S1-03)
+
+J'ai corrigé trois défauts liés à la connexion des agents.
+
+**Statuts.** La fenêtre de modification du RH envoyait `actif`, `licencie`, `retraite`, et la modification générique (`PUT/PATCH /api/personnel/<id>/`) les enregistrait tels quels. Ce ne sont pas des valeurs du modèle (`Actif`, `Congé`, `Suspendu`, `Autre`) : la liste affichait un statut gris, et la passerelle, qui refuse au renouvellement du jeton tout statut différent de `Actif`, aurait déconnecté l'agent. Désormais :
+- deux statuts rejoignent le modèle, `Licencié` et `Retraité` ;
+- toute écriture (route générique et routes par poste) remet en forme un statut écrit en minuscules ou sans accent, et refuse un statut inconnu (400) ;
+- la migration 0013 a corrigé les statuts mal écrits déjà en base (un médecin était en `actif`) ; une valeur qui ne désigne aucun statut devient `Autre` ;
+- la fenêtre de modification propose les six statuts du modèle, chacun avec sa couleur dans la liste du RH.
+
+**Compte non actif.** Drapeau `RH_PERMISSIONS_ENFORCED` allumé, un agent dont le statut n'est pas `Actif` est refusé à la connexion (403, `code: compte_non_actif`), avec le message « Ce compte n'est pas actif (statut : …). Adressez-vous au responsable RH. » Le contrôle a lieu après celui du mot de passe : avec un mauvais mot de passe, la réponse reste « Identifiants invalides » et ne dit rien du statut. La passerelle transformait toute réponse autre que 200 en « Identifiants invalides » (401) : elle transmet maintenant un 403 du personnel avec son message, ce qui sert aussi au compte administrateur en attente d'activation.
+
+**Mot de passe à changer.** Nouveau champ `doit_changer_mot_de_passe`, en lecture seule pour les clients. Il est posé quand quelqu'un d'autre fixe le mot de passe (création par le RH ou par une route par poste, réinitialisation, mot de passe défini par la direction), et levé quand l'agent change le sien. La réponse de connexion garde ses champs (`id`, `email`, `roles`, `nom`, `prenom`, `service_id`, `service_nom`) et ajoute `doit_changer_mot_de_passe`. L'en-tête commun ouvre alors la fenêtre « Première connexion », qu'on ne peut pas fermer avant le changement.
+
+Vérifié :
+- personnel 115 tests OK (104 avant, 11 nouveaux), infrastructures 56 OK, passerelle 60 OK (3 nouveaux) ;
+- en vrai, par la passerelle, avec un agent d'essai supprimé ensuite : création par le RH, première connexion avec `doit_changer_mot_de_passe` vrai, changement, reconnexion à faux ; « suspendu » écrit en minuscules enregistré `Suspendu` ; connexion refusée avec le message ;
+- à l'écran, dans Chrome : message du compte suspendu sur la page de connexion ; fenêtre « Première connexion » après une réinitialisation par l'administrateur.
+
+- **Ajouté** :
+  - `backend/service-personnel/service_personnel/api/migrations/0013_statuts_et_mot_de_passe_a_changer.py`
+  - `backend/api-gateway/tests/test_login_compte_non_actif.py`
+- **Modifiés** :
+  - `backend/service-personnel/service_personnel/api/models.py`, `api/serializers.py`, `api/views.py`, `api/tests.py`
+  - `backend/api-gateway/app/main.py`
+  - `Fultang-Core/Frontend/src/Utils/Provider.jsx`, `GlobalComponents/AppHeader.jsx`, `Pages/AdminViews/Personnel/EditPersonnelModal.jsx`, `Pages/Infrastructure/RhPersonnelPage.jsx`, `i18n/locales/fr.json`, `i18n/locales/en.json`

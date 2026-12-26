@@ -12,6 +12,9 @@ import { PersonnelPapiersModal } from './PersonnelPapiersModal.jsx';
 import { POSTES_RESERVES_RH, getServiceId } from '../../constants/personnelPostes.js';
 import { getPersonnelPosteLabel } from '../../Utils/personnelUtils.js';
 
+// Une couleur par statut du modèle (IP-S1-03).
+const COULEURS_STATUT = { Actif: 'green', 'Congé': 'gold', Suspendu: 'orange', 'Licencié': 'red', 'Retraité': 'blue', Autre: 'default' };
+
 export function RhPersonnelPage() {
     const [personnel, setPersonnel] = useState([]);
     const [filtered, setFiltered] = useState([]);
@@ -88,7 +91,7 @@ export function RhPersonnelPage() {
         {
             title: 'Statut',
             dataIndex: 'statut',
-            render: (s) => <Tag color={s === 'Actif' ? 'green' : 'default'}>{s}</Tag>,
+            render: (s) => <Tag color={COULEURS_STATUT[s] || 'default'}>{s}</Tag>,
         },
         {
             title: '',

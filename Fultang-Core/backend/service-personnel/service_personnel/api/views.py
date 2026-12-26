@@ -8,7 +8,7 @@ from .models import (
     Service, Medecin, MedecinGeneraliste, Infirmiere, Receptionniste,
     ComptableFinancier, ComptableMatiere, Caissier, Laborantin,
     Pharmacien, Directeur, Admin, ResponsableRH, Prime, AdminActivationToken,
-    DocumentPersonnel, TypeDocumentPersonnel,
+    DocumentPersonnel, TypeDocumentPersonnel, Statut, normaliser_statut,
 )
 from .serializers import (
     ServiceSerializer, MedecinSerializer, MedecinGeneralisteSerializer, InfirmiereSerializer, ReceptionnisteSerializer,
@@ -462,6 +462,15 @@ class AuthVerifyView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            # Compte non actif (congé, suspendu, licencié, retraité…) : refusé,
+            # avec un message clair, une fois le mot de passe vérifié (IP-S1-03).
+            if droits_rh_actifs() and user.statut != Statut.ACTIF:
+                return Response(
+                    {'detail': f"Ce compte n'est pas actif (statut : {user.statut}). Adressez-vous au responsable RH.",
+                     'code': 'compte_non_actif'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             svc = getattr(user, 'service', None)
             return Response({
                 "id": user.id_personnel,
@@ -471,6 +480,7 @@ class AuthVerifyView(APIView):
                 "prenom": user.prenom,
                 "service_id": svc.id_service if svc else None,
                 "service_nom": svc.nom_service if svc else None,
+                "doit_changer_mot_de_passe": bool(getattr(user, 'doit_changer_mot_de_passe', False)),
             })
         
         return Response({"detail": "Identifiants invalides"}, status=status.HTTP_401_UNAUTHORIZED)
@@ -618,6 +628,7 @@ def serialize_personnel(instance, model_class):
         'date_embauche': str(instance.date_embauche) if instance.date_embauche else None,
         'date_joined': str(instance.date_embauche) if instance.date_embauche else None,
         'statut': instance.statut,
+        'doit_changer_mot_de_passe': bool(getattr(instance, 'doit_changer_mot_de_passe', False)),
         'service': instance.service.id_service if instance.service else None,
         'service_nom': instance.service.nom_service if instance.service and hasattr(instance.service, 'nom_service') else None,
         'poste': poste,
@@ -778,6 +789,11 @@ class PersonnelViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        statut = normaliser_statut(data.get('statut') or Statut.ACTIF)
+        if statut is None:
+            return Response({"statut": [f"Statut inconnu : « {data.get('statut')} ». Valeurs possibles : {', '.join(Statut.values)}."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+
         create_data = {
             'nom': data.get('nom'),
             'prenom': data.get('prenom', ''),
@@ -787,8 +803,10 @@ class PersonnelViewSet(viewsets.ViewSet):
             'contact': data.get('contact', ''),
             'matricule': data.get('matricule') or generate_matricule(poste),
             'date_embauche': data.get('date_embauche'),
-            'statut': data.get('statut', 'Actif'),
+            'statut': statut,
             'mot_de_passe': make_password(temporary_password),
+            # Mot de passe choisi par quelqu'un d'autre : à changer à la première connexion.
+            'doit_changer_mot_de_passe': True,
             'tenant_id': tenant_context.tenant_id,
         }
         
@@ -842,7 +860,12 @@ class PersonnelViewSet(viewsets.ViewSet):
         user.adresse = data.get('adresse', user.adresse)
         user.email = data.get('email', user.email)
         user.contact = data.get('contact', user.contact)
-        user.statut = data.get('statut', user.statut)
+        if 'statut' in data:
+            statut = normaliser_statut(data.get('statut'))
+            if statut is None:
+                return Response({"statut": [f"Statut inconnu : « {data.get('statut')} ». Valeurs possibles : {', '.join(Statut.values)}."]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            user.statut = statut
         
         if 'service' in data:
             service_id = data.get('service')
@@ -859,6 +882,8 @@ class PersonnelViewSet(viewsets.ViewSet):
                 
         if 'mot_de_passe' in data:
             user.mot_de_passe = make_password(data.get('mot_de_passe'))
+            # Fixé par la direction pour un autre agent : à changer à la connexion.
+            user.doit_changer_mot_de_passe = str(user.id_personnel) != str(getattr(request.user, 'id', ''))
             
         if model == Medecin:
             user.specialite = data.get('specialite', user.specialite)
@@ -912,6 +937,7 @@ class PersonnelViewSet(viewsets.ViewSet):
                 user = model.objects.get(email=email)
                 new_pass = generate_temporary_password()
                 user.mot_de_passe = make_password(new_pass)
+                user.doit_changer_mot_de_passe = True
                 user.save()
                 return Response({"detail": "Mot de passe reinitialise", "new_password": new_pass})
             except model.DoesNotExist:
@@ -947,6 +973,7 @@ class PersonnelViewSet(viewsets.ViewSet):
                     user = model.objects.get(email=email)
                 if check_password(old_password, user.mot_de_passe):
                     user.mot_de_passe = make_password(new_password)
+                    user.doit_changer_mot_de_passe = False
                     user.save()
                     return Response({"detail": "Mot de passe modifie avec succes"})
                 else:
@@ -967,6 +994,7 @@ class PersonnelViewSet(viewsets.ViewSet):
         if not check_password(old_password, user.mot_de_passe):
             return Response({"detail": "Ancien mot de passe incorrect"}, status=status.HTTP_400_BAD_REQUEST)
         user.mot_de_passe = make_password(new_password)
+        user.doit_changer_mot_de_passe = False
         user.save()
         return Response({"detail": "Mot de passe modifie avec succes"})
 

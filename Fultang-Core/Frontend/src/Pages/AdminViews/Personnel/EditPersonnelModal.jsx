@@ -31,10 +31,15 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
         { value: 'directeur', label: t('personnel.positions.directeur') }
     ];
 
+    // Valeurs exactes du modèle du personnel (IP-S1-03) : « actif » en minuscules
+    // n'était pas un statut connu et cassait l'affichage et la session.
     const STATUTS = [
-        { value: 'actif', label: t('personnel.statuses.actif') },
-        { value: 'licencie', label: t('personnel.statuses.licencie') },
-        { value: 'retraite', label: t('personnel.statuses.retraite') }
+        { value: 'Actif', label: t('personnel.statuses.actif') },
+        { value: 'Congé', label: t('personnel.statuses.conge') },
+        { value: 'Suspendu', label: t('personnel.statuses.suspendu') },
+        { value: 'Licencié', label: t('personnel.statuses.licencie') },
+        { value: 'Retraité', label: t('personnel.statuses.retraite') },
+        { value: 'Autre', label: t('personnel.statuses.autre') }
     ];
 
     useEffect(() => {
@@ -50,7 +55,7 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                 email: personnel.email || '',
                 contact: personnel.contact || '',
                 poste: personnel.poste || '',
-                statut: personnel.statut || 'actif',
+                statut: personnel.statut || 'Actif',
                 service: personnel.service || '',
                 adresse: personnel.adresse || ''
             });

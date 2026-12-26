@@ -20,7 +20,7 @@ import { APP_NAME } from '../constants/branding.js';
  * - rightSlot : contenu optionnel spécifique à la vue, affiché à droite (ex. badge caisse)
  */
 export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot = null, showPasswordChange = true }) {
-    const { logout, userData } = useAuthentication();
+    const { logout, userData, marquerMotDePasseChange } = useAuthentication();
     const { i18n } = useTranslation();
     const location = useLocation();
     const [now, setNow] = useState(() => new Date());
@@ -157,6 +157,13 @@ export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot
                 onClose={() => setPasswordModalOpen(false)}
             />
         )}
+        {/* Première connexion ou mot de passe réinitialisé : changement imposé (IP-S1-03). */}
+        <ChangePasswordModal
+            isOpen={Boolean(userData?.doit_changer_mot_de_passe)}
+            isFirstLogin
+            onClose={() => {}}
+            onSuccess={() => marquerMotDePasseChange?.()}
+        />
     </>
     );
 }

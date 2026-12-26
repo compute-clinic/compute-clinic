@@ -14,6 +14,20 @@ from .utils import generate_temporary_password
 class BasePersonnelSerializer(serializers.ModelSerializer):
     mot_de_passe = serializers.CharField(write_only=True, required=False)
     service_nom = serializers.SerializerMethodField()
+    # Posé par le service lui-même (création, réinitialisation), jamais par un client.
+    doit_changer_mot_de_passe = serializers.BooleanField(read_only=True)
+
+    statut = serializers.CharField(max_length=20, required=False)
+
+    def validate_statut(self, valeur):
+        """« actif », « licencie »… sont ramenés à la valeur exacte du modèle ; un
+        statut inconnu est refusé (IP-S1-03)."""
+        from .models import Statut, normaliser_statut
+        exact = normaliser_statut(valeur)
+        if exact is None:
+            raise serializers.ValidationError(
+                f"Statut inconnu : « {valeur} ». Valeurs possibles : {', '.join(Statut.values)}.")
+        return exact
 
     class Meta:
         fields = '__all__'
@@ -40,6 +54,8 @@ class BasePersonnelSerializer(serializers.ModelSerializer):
         provided_password = validated_data.pop('mot_de_passe', None)
         self.temporary_password = provided_password or generate_temporary_password()
         validated_data['mot_de_passe'] = make_password(self.temporary_password)
+        # Mot de passe choisi par quelqu'un d'autre : à changer à la première connexion.
+        validated_data['doit_changer_mot_de_passe'] = True
 
         # Correctif critique : `tenant_id` (editable=False, donc absent de
         # `validated_data` — DRF exclut les champs non éditables) n'était

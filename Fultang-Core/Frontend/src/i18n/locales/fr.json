@@ -166,7 +166,10 @@
         "statuses": {
             "actif": "Actif",
             "licencie": "Licencié",
-            "retraite": "Retraité"
+            "retraite": "Retraité",
+            "conge": "Congé",
+            "suspendu": "Suspendu",
+            "autre": "Autre"
         },
         "positions": {
             "receptioniste": "Réceptionniste",
