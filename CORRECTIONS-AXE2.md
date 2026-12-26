@@ -824,3 +824,12 @@ En tête, trois tuiles (services, agents affectés, agents sans service) et un e
 Vérifié dans Chrome, front reconstruit : 10 services, 18 agents affectés ; le panneau « Chirurgie » montre ses 2 agents, leurs postes, leurs statuts et leur affectation. L'affectation utilise la modification d'un agent (`PATCH /personnel/personnel/<id>/`), permise au RH et vérifiée par les tests du § 34.
 
 - **Modifié** : `Fultang-Core/Frontend/src/Pages/Infrastructure/RhServicesPage.jsx`
+
+## 43. Interface commune : bouton « Mon profil » de l'en-tête (Sprint 2, recette du 26/12)
+
+J'ai branché le bouton « Mon profil » de l'en-tête commun (`GlobalComponents/AppHeader.jsx`), qui n'avait aucune action, pour tous les rôles. Il ouvre la fiche de l'agent connecté, en lecture seule : nom, e-mail, poste, service, matricule, date d'embauche, téléphone, statut. Les données sont lues au personnel (`GET /personnel/personnel/<id>/`, lecture ouverte à tout compte connecté) ou, à défaut, prises de la session. Une phrase renvoie au responsable RH pour corriger une information.
+
+Vérifié dans Chrome, front reconstruit : l'infirmière `marie.ateba` voit sa fiche (Maternité, INF001, Actif).
+
+- **Ajouté** : `Fultang-Core/Frontend/src/GlobalComponents/MonProfilModal.jsx`
+- **Modifié** : `Fultang-Core/Frontend/src/GlobalComponents/AppHeader.jsx`

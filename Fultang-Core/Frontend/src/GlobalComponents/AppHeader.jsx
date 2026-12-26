@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { LogOut, User, Globe, KeyRound } from 'lucide-react';
 import { ChangePasswordModal } from './ChangePasswordModal.jsx';
+import { MonProfilModal } from './MonProfilModal.jsx';
 import { Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useAuthentication } from '../Utils/Provider.jsx';
@@ -26,6 +27,7 @@ export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot
     const [now, setNow] = useState(() => new Date());
     const [langOpen, setLangOpen] = useState(false);
     const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+    const [profilOpen, setProfilOpen] = useState(false);
     const langRef = useRef(null);
 
     const pageTitle = title || (titleResolver ? titleResolver(location.pathname) : '') || subtitle;
@@ -131,6 +133,7 @@ export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot
                         <Tooltip title="Mon profil">
                             <button
                                 type="button"
+                                onClick={() => setProfilOpen(true)}
                                 className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg border border-white/30 bg-white/15 text-white hover:bg-white/25 transition-colors"
                                 aria-label="Profil utilisateur"
                             >
@@ -157,6 +160,7 @@ export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot
                 onClose={() => setPasswordModalOpen(false)}
             />
         )}
+        <MonProfilModal isOpen={profilOpen} onClose={() => setProfilOpen(false)} userData={userData} />
         {/* Première connexion ou mot de passe réinitialisé : changement imposé (IP-S1-03). */}
         <ChangePasswordModal
             isOpen={Boolean(userData?.doit_changer_mot_de_passe)}
