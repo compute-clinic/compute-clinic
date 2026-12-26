@@ -56,11 +56,14 @@ export const MEDICAL_SPECIALITES = [
     'Autre',
 ];
 
+// Statuts du modèle du personnel, seule liste de l'interface (IP-S1-03).
 export const BACKEND_STATUTS = [
-    { value: 'Actif', labelKey: 'personnel.statuses.actif' },
-    { value: 'Congé', labelKey: 'personnel.statuses.conge' },
-    { value: 'Suspendu', labelKey: 'personnel.statuses.suspendu' },
-    { value: 'Autre', labelKey: 'personnel.statuses.autre' },
+    { value: 'Actif', labelKey: 'personnel.statuses.actif', couleur: 'green' },
+    { value: 'Congé', labelKey: 'personnel.statuses.conge', couleur: 'gold' },
+    { value: 'Suspendu', labelKey: 'personnel.statuses.suspendu', couleur: 'orange' },
+    { value: 'Licencié', labelKey: 'personnel.statuses.licencie', couleur: 'red' },
+    { value: 'Retraité', labelKey: 'personnel.statuses.retraite', couleur: 'blue' },
+    { value: 'Autre', labelKey: 'personnel.statuses.autre', couleur: 'default' },
 ];
 
 /** ID service depuis une entrée API (id ou id_service). */

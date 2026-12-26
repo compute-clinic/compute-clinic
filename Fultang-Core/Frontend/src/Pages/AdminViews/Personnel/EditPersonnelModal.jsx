@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Modal, message } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { BACKEND_STATUTS } from '../../../constants/personnelPostes.js';
 import { User } from 'lucide-react';
 import { updatePersonnel } from '../../../services/personnelApi';
 import { getAllServices } from '../../../services/servicesApi';
@@ -33,14 +34,7 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
 
     // Valeurs exactes du modèle du personnel (IP-S1-03) : « actif » en minuscules
     // n'était pas un statut connu et cassait l'affichage et la session.
-    const STATUTS = [
-        { value: 'Actif', label: t('personnel.statuses.actif') },
-        { value: 'Congé', label: t('personnel.statuses.conge') },
-        { value: 'Suspendu', label: t('personnel.statuses.suspendu') },
-        { value: 'Licencié', label: t('personnel.statuses.licencie') },
-        { value: 'Retraité', label: t('personnel.statuses.retraite') },
-        { value: 'Autre', label: t('personnel.statuses.autre') }
-    ];
+    const STATUTS = BACKEND_STATUTS.map((s) => ({ value: s.value, label: t(s.labelKey) }));
 
     useEffect(() => {
         if (isOpen) fetchServices();

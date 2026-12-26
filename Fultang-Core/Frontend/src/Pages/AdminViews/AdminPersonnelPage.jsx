@@ -200,14 +200,8 @@ export function AdminPersonnelPage() {
                 </Tag>
             );
         }
-        const colors = { Actif: 'green', 'Congé': 'orange', Suspendu: 'red', Autre: 'default' };
-        const labels = {
-            Actif: t('personnel.statuses.actif', { defaultValue: 'Actif' }),
-            'Congé': t('personnel.statuses.conge', { defaultValue: 'Congé' }),
-            Suspendu: t('personnel.statuses.suspendu', { defaultValue: 'Suspendu' }),
-            Autre: t('personnel.statuses.autre', { defaultValue: 'Autre' }),
-        };
-        return <Tag color={colors[statut] || 'default'}>{labels[statut] || statut}</Tag>;
+        const connu = BACKEND_STATUTS.find((s) => s.value === statut);
+        return <Tag color={connu?.couleur || 'default'}>{connu ? t(connu.labelKey, { defaultValue: statut }) : statut}</Tag>;
     };
 
     const getPosteTag = (poste) => {

@@ -737,6 +737,9 @@ Vérifié :
   - `backend/api-gateway/app/main.py`
   - `Fultang-Core/Frontend/src/Utils/Provider.jsx`, `GlobalComponents/AppHeader.jsx`, `Pages/AdminViews/Personnel/EditPersonnelModal.jsx`, `Pages/Infrastructure/RhPersonnelPage.jsx`, `i18n/locales/fr.json`, `i18n/locales/en.json`
 
+Complément (relecture du 26/12) : la liste des statuts de l'interface (`constants/personnelPostes.js`, `BACKEND_STATUTS`) est la seule source des statuts, avec leur couleur. Elle sert au filtre et aux étiquettes de la vue « Personnel » de la direction, et à la fenêtre de modification. Le filtre ne proposait ni « Licencié » ni « Retraité ».
+- **Modifiés (complément)** : `Fultang-Core/Frontend/src/constants/personnelPostes.js`, `Pages/AdminViews/AdminPersonnelPage.jsx`, `Pages/AdminViews/Personnel/EditPersonnelModal.jsx`
+
 ## 39. Personnel : compte RH d'un établissement créé une seule fois, mots de passe temporaires robustes (Sprint 2, ticket IP-S1-02)
 
 J'ai ajouté la commande `ensure_rh_account` (position E du sous-groupe), qui crée le compte du responsable RH d'un établissement pour l'outil de provisionnement de l'Axe 1 :
