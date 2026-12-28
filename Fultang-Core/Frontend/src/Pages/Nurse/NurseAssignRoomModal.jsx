@@ -76,9 +76,8 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
     const litCount = selectedRoom
         ? Math.max(
             1,
-            selectedRoom.nb_places_disponibles
-                ?? selectedRoom.nb_lits
-                ?? selectedRoom.capacite
+            selectedRoom.nb_lits
+                ?? selectedRoom.nb_places_total
                 ?? 1,
         )
         : 0;

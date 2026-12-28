@@ -57,6 +57,8 @@ class MedicamentPrescritSerializer(serializers.ModelSerializer):
     patient_info = serializers.SerializerMethodField()
     medecin = serializers.SerializerMethodField()
     date_heure = serializers.SerializerMethodField()
+    # Le médecin prescrit malgré une allergie connue (réponse 409 ALLERGIE_CONNUE sans cette confirmation).
+    confirmer_allergie = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = MedicamentPrescrit
@@ -64,12 +66,26 @@ class MedicamentPrescritSerializer(serializers.ModelSerializer):
             'id', 'consultation', 'nom', 'quantite', 'type_medicament', 
             'posologie', 'statut', 'anomalies', 'delivrances',
             'patient_info', 'medecin', 'date_heure',
-            'paiement_valide', 'date_paiement', 'quittance_id', 'urgence',
+            'paiement_valide', 'date_paiement', 'quittance_id', 'urgence', 'confirmer_allergie',
         ]
         # Le paiement est enregistré par la caisse (table d'envoi), jamais par l'interface.
         read_only_fields = ('paiement_valide', 'date_paiement', 'quittance_id')
 
     urgence = serializers.SerializerMethodField()
+
+    def validate(self, attrs):
+        from .allergies import exiger_confirmation_allergie
+        confirme = attrs.pop('confirmer_allergie', False)
+        avant = self.instance.statut if self.instance is not None else None
+        apres = attrs.get('statut', avant)
+        # « Délivrée » suppose un paiement et une sortie de stock : seule l'action « delivrer » l'écrit.
+        if apres != avant and 'DELIVREE' in (avant, apres):
+            raise serializers.ValidationError({'statut': "L'état « délivrée » ne change que par la délivrance."})
+        consultation = attrs.get('consultation') or getattr(self.instance, 'consultation', None)
+        nom = attrs.get('nom')
+        if nom and consultation is not None and not confirme and nom != getattr(self.instance, 'nom', None):
+            exiger_confirmation_allergie(nom, consultation.patient)
+        return attrs
 
     def get_urgence(self, obj):
         visite = getattr(obj.consultation, 'visite', None)
@@ -319,6 +335,7 @@ class HospitalisationSerializer(serializers.ModelSerializer):
         from .models.choices import StatutHospitalisation
         if self.instance is None:
             attrs.pop('room_id', None)
+            attrs.pop('numero_lit', None)
             attrs['statut'] = StatutHospitalisation.EN_ATTENTE_LIT
         return attrs
 

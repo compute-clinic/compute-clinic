@@ -275,16 +275,16 @@ class TestPharmacieViaMedicalMonitoring:
             "POST", "/medical/pharmacie/delivrances/", host=f"{identifier}.localhost", token=token,
             json={"medicament": prescription["id"], "pharmacien_id": str(uuid.uuid4()), "quantite_delivree": "1 boîte"},
         )
-        assert resp.status_code == 201, resp.text
-        delivrance_id = resp.json()["id"]
+        # Seul le pharmacien délivre, après paiement et sortie de stock : l'administrateur est refusé.
+        assert resp.status_code == 403, resp.text
 
         set_functional_service(platform_admin_token, tenant_id, "PHARMACIE", False)
-        resp = gateway_request("GET", f"/medical/pharmacie/delivrances/{delivrance_id}/", host=f"{identifier}.localhost", token=token)
+        resp = gateway_request("GET", "/medical/pharmacie/delivrances/", host=f"{identifier}.localhost", token=token)
         assert resp.status_code == 404
         assert resp.json()["error_type"] == "SERVICE_UNAVAILABLE"
 
         set_functional_service(platform_admin_token, tenant_id, "PHARMACIE", True)
-        resp = gateway_request("GET", f"/medical/pharmacie/delivrances/{delivrance_id}/", host=f"{identifier}.localhost", token=token)
+        resp = gateway_request("GET", "/medical/pharmacie/delivrances/", host=f"{identifier}.localhost", token=token)
         assert resp.status_code == 200
 
     def test_conciliation_medicamenteuse_viewset_is_blocked_when_pharmacie_disabled(self, platform_admin_token):

@@ -177,3 +177,96 @@ class DelivranceEtStockTests(DansUnEtablissementMixin, APITestCase):
             r = self.delivrer(med)
         appel.assert_not_called()
         self.assertIn(r.status_code, (200, 201), r.content)
+
+    def test_la_quantite_remise_sort_du_stock(self, _f):
+        """Une boîte remise sur deux prescrites : une seule sort du stock."""
+        from core.interne.client import ReponseInterne
+        med = self.medicament()
+        with patch('core.interne.client.appeler', return_value=ReponseInterne(True, 201, {})) as appel:
+            for invalide in ('0', '-1', '1,5', 'abc'):
+                r = self.poster(f'prescriptions/{med.id}/delivrer', {'quantite_delivree': invalide})
+                self.assertEqual((r.status_code, r.data['code']), (400, 'QUANTITE_INVALIDE'), invalide)
+            appel.assert_not_called()
+            r = self.poster(f'prescriptions/{med.id}/delivrer', {'quantite_delivree': '1 boîte'})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(appel.call_args.kwargs['donnees']['quantite'], 1)
+
+    def poster(self, chemin, donnees, role='Pharmacien'):
+        return self.client.post(f'{URL}/{chemin}/', donnees, format='json', **entetes(role))
+
+    def test_seul_le_pharmacien_delivre(self, _f):
+        med = self.medicament(fournis_par='famille')
+        for role in ('Receptionniste', 'Medecin', 'Infirmier', 'Admin'):
+            r = self.poster(f'prescriptions/{med.id}/delivrer', {'quantite_delivree': '1'}, role)
+            self.assertEqual((r.status_code, r.data['code']), (403, 'ROLE_NON_AUTORISE'), role)
+        med.refresh_from_db()
+        self.assertNotEqual(med.statut, 'DELIVREE')
+
+    def test_la_seconde_adresse_a_les_memes_controles(self, _f):
+        from core.interne.client import ReponseInterne
+        med = self.medicament()
+        corps = {'medicament': str(med.id), 'pharmacien_id': '00000000-0000-0000-0000-0000000000a1',
+                 'quantite_delivree': '1'}
+        self.assertEqual(self.poster('pharmacie/delivrances', corps, 'Receptionniste').status_code, 403)
+        MedicamentPrescrit.objects.filter(pk=med.pk).update(paiement_valide=False)
+        self.assertEqual(self.poster('pharmacie/delivrances', corps).status_code, 402)
+        MedicamentPrescrit.objects.filter(pk=med.pk).update(paiement_valide=True)
+        with patch('core.interne.client.appeler', return_value=ReponseInterne(False, 409)):
+            self.assertEqual(self.poster('pharmacie/delivrances', corps).data['code'], 'STOCK_INSUFFISANT')
+        med.refresh_from_db()
+        self.assertEqual((med.statut, med.delivrances.count()), ('EN_ATTENTE', 0))
+        with patch('core.interne.client.appeler', return_value=ReponseInterne(True, 201, {})) as appel:
+            r = self.poster('pharmacie/delivrances', corps)
+        self.assertEqual(r.status_code, 201, r.content)
+        appel.assert_called_once()
+        url = f"{URL}/pharmacie/delivrances/{r.data['id']}/"
+        self.assertEqual(self.client.delete(url, **entetes('Pharmacien')).status_code, 405)
+
+    def test_l_etat_delivree_ne_se_force_pas(self, _f):
+        med = self.medicament()
+        def modifier(statut):
+            return self.client.patch(f'{URL}/prescriptions/{med.id}/', {'statut': statut}, format='json',
+                                     **entetes('Pharmacien')).status_code
+        self.assertEqual(modifier('VALIDEE'), 200)
+        self.assertEqual(modifier('DELIVREE'), 400)
+        MedicamentPrescrit.objects.filter(pk=med.pk).update(statut='DELIVREE')
+        self.assertEqual(modifier('EN_ATTENTE'), 400)
+
+
+@patch('core.permissions.functional_service_cache.get', return_value=True)
+class AllergieAlaPrescriptionTests(DansUnEtablissementMixin, APITestCase):
+    """Le serveur demande une confirmation quand le patient est allergique (CON-3)."""
+
+    def setUp(self):
+        super().setUp()
+        from patient_informations.models import Allergie
+        self.patient = Patient.objects.create(nom="Fouda", prenom="Alain", sexe="M", date_naissance="1980-01-01",
+                                              statut_matrimonial="MARIE", numero_securite_sociale="SSN-ALL-1")
+        Allergie.objects.create(patient=self.patient, declencheur="Pénicilline", manifestation="Urticaire")
+        v = Visite.objects.create(patient=self.patient, motif_visite="Angine", service_id=SERVICE,
+                                  paiement_valide=True, reglages=dict(DEFAUTS))
+        self.consultation = Consultation.objects.create(visite=v, patient=self.patient, motif="Angine")
+
+    def prescrire(self, nom, chemin=None, **autres):
+        chemin = chemin or f'consultations/{self.consultation.id}/prescriptions'
+        return self.client.post(f'{URL}/{chemin}/', dict(nom=nom, quantite='1', type_medicament='comprimé',
+                                                          posologie='3/j', **autres),
+                                format='json', **entetes('Medecin'))
+
+    def test_confirmation_exigee(self, _f):
+        for nom in ('Penicilline V', 'AMOXICILLINE 500mg'):
+            r = self.prescrire(nom)
+            self.assertEqual((r.status_code, r.data['code']), (409, 'ALLERGIE_CONNUE'), nom)
+            self.assertEqual(r.json()['allergies'], [{'declencheur': 'Pénicilline', 'manifestation': 'Urticaire'}])
+        r = self.prescrire('Amoxicilline', 'prescriptions', consultation=str(self.consultation.id))
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(MedicamentPrescrit.objects.count(), 0)
+        r = self.prescrire('Amoxicilline', confirmer_allergie=True)
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_autre_medicament_et_changement_de_nom(self, _f):
+        r = self.prescrire('Paracétamol')
+        self.assertEqual(r.status_code, 201, r.content)
+        r = self.client.patch(f"{URL}/prescriptions/{r.data['id']}/", {'nom': 'Augmentin'}, format='json',
+                              **entetes('Medecin'))
+        self.assertEqual(r.status_code, 409)

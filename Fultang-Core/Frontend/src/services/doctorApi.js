@@ -1,3 +1,4 @@
+import { confirmerMalgreAllergie } from "../Utils/allergies.js";
 import axiosInstance from "../Utils/axiosInstance.js";
 
 import { ROUTES } from '../constants/apiRoutes';
@@ -416,13 +417,22 @@ export const doctorApi = {
         }
     },
 
+    /**
+     * Prescrit un médicament. Si le serveur signale une allergie connue, le médecin confirme
+     * ou renonce ; renvoie null s'il renonce.
+     */
     addPrescription: async (consultationId, data) => {
+        const url = ROUTES.medical.consultationsPrescriptions(consultationId);
         try {
-            const response = await axiosInstance.post(ROUTES.medical.consultationsPrescriptions(consultationId), data);
-            return response.data;
+            return (await axiosInstance.post(url, data)).data;
         } catch (error) {
-            console.error("Erreur ajout prescription:", error);
-            throw error;
+            const refus = error.response?.data;
+            if (refus?.code !== 'ALLERGIE_CONNUE') {
+                console.error("Erreur ajout prescription:", error);
+                throw error;
+            }
+            if (!(await confirmerMalgreAllergie(data.nom, refus.allergies || []))) return null;
+            return (await axiosInstance.post(url, { ...data, confirmer_allergie: true })).data;
         }
     },
 

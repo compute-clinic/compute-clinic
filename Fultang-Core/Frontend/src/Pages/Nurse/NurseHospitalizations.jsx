@@ -57,17 +57,6 @@ export const NurseHospitalizations = () => {
         }
     };
 
-    const handleConfirmerHospitalise = async (hosp) => {
-        if (!window.confirm(`${hosp.patient.nom} ${hosp.patient.prenom} a-t-il effectivement été hospitalisé ?`)) return;
-        try {
-            await axiosInstance.post(ROUTES.medical.hospitalisationsConfirmer(hosp.id));
-            await loadHospitalizations();
-            setAssignTarget({ ...hosp, statut: 'EN_COURS', needsRoomAssignment: !hosp.room_id });
-        } catch (err) {
-            alert(err.response?.data?.error || "Impossible de confirmer l'hospitalisation.");
-        }
-    };
-
     const MOTIFS_PAS_HOSPI = {
         refus_patient: 'Refus du patient',
         patient_parti: 'Patient parti',
@@ -293,9 +282,10 @@ export const NurseHospitalizations = () => {
                                         <div className="flex gap-3 flex-wrap">
                                             {hosp.statut === 'EN_ATTENTE_LIT' && (
                                                 <>
+                                                    {/* Le choix du lit confirme l'hospitalisation : pas de séjour sans lit (HOS-A1). */}
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleConfirmerHospitalise(hosp)}
+                                                        onClick={() => setAssignTarget(hosp)}
                                                         className="flex-1 flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm shadow-sm hover:bg-emerald-700"
                                                     >
                                                         <CheckCircle2 className="w-4 h-4 mr-2" />

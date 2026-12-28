@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { allergiesEnConflit, confirmerMalgreAllergie } from "../../Utils/allergies.js";
 import { listeAntecedents } from "../../Utils/antecedents.js";
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
@@ -144,9 +143,6 @@ export const SpecialistConsultationPage = () => {
     const handleAddPrescription = async (e) => {
         e.preventDefault();
         if(!newPrescription.medicament) return;
-        // CON-3 : alerte d'allergie au moment de prescrire (sécurité du patient).
-        const conflits = allergiesEnConflit(newPrescription.medicament, patientData?.allergies);
-        if (conflits.length > 0 && !(await confirmerMalgreAllergie(newPrescription.medicament, conflits))) return;
         try {
             setIsSaving(true);
             
@@ -157,7 +153,9 @@ export const SpecialistConsultationPage = () => {
                 posologie: newPrescription.posologie
             };
             
+            // CON-3 : le serveur contrôle l'allergie ; null = le médecin a renoncé après l'alerte.
             const added = await doctorApi.addPrescription(consultationId, payload);
+            if (!added) return;
             setPrescriptions([...prescriptions, added]); 
             setNewPrescription({ medicament: '', posologie: '', duree: '' });
         } catch (error) {

@@ -618,3 +618,25 @@ J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « To
   - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
   - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
   - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
+
+## 33. Parcours patient : contrôles faits par le serveur (délivrance, allergies, lits)
+
+Constats PHA-4, PHA-6, PHA-7, CON-3, HOS-3 et HOS-A1 : les écrans étaient corrigés, mais le serveur laissait encore passer les cas interdits.
+
+J'ai corrigé la délivrance : la seconde adresse (`pharmacie/delivrances/`) délivrait un médicament sans paiement ni sortie de stock ; elle suit maintenant les mêmes contrôles que l'écran du pharmacien. Seul le pharmacien délivre (la réception le pouvait). Le stock baisse de la quantité remise, et non de la quantité prescrite ; une quantité nulle ou illisible est refusée. L'état « délivrée » ne peut plus être écrit par une simple modification de la prescription, et une délivrance enregistrée ne se modifie ni ne se supprime.
+
+J'ai ajouté le contrôle des allergies côté serveur : une prescription qui correspond à une allergie connue du patient est refusée (409 `ALLERGIE_CONNUE`) tant que le médecin ne confirme pas. Les écrans du médecin et du spécialiste affichent la fenêtre « Prescrire quand même » à partir de cette réponse.
+
+J'ai corrigé l'attribution des lits : la salle et le lit doivent exister dans le module Infrastructures, et la salle ne doit être ni en maintenance ni hors service. Un patient en cours de sortie garde son lit jusqu'à la validation médicale de sa sortie. Une hospitalisation ne se confirme plus sans lit : le bouton « Hospitalisé » ouvre directement le choix de la salle et du lit. La fenêtre propose tous les lits de la salle, et non le nombre de places libres.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/allergies.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `views.py`, `serializers.py`, `scope.py`, `tests/test_lits.py`, `tests/test_paiement_par_acte.py`
+  - `backend/Medical-Monitoring/backend/core/interne/routes.py`
+  - `backend/tests/isolation/test_functional_service_isolation.py`
+  - `Frontend/src/services/doctorApi.js`
+  - `Frontend/src/Pages/Doctor/ConsultationPage.jsx`, `Frontend/src/Pages/Specialist/SpecialistConsultationPage.jsx`
+  - `Frontend/src/Pages/Nurse/` : `NurseHospitalizations.jsx`, `NurseAssignRoomModal.jsx`
+
+Tests : 10 nouveaux tests. Aucun nouvel échec : les 14 échecs restants du suivi médical existaient déjà. Le test d'isolation modifié demande la plateforme complète et n'a pas été relancé.

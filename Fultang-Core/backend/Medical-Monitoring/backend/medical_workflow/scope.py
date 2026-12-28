@@ -37,6 +37,8 @@ ROLES_INFIRMIER = {
     'Infirmier',
 }
 
+ROLE_PHARMACIEN = 'Pharmacien'
+
 
 def request_roles(request):
     user = getattr(request, 'user', None)

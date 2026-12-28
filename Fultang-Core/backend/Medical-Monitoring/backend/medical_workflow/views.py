@@ -23,6 +23,7 @@ from .serializers import (
     InterventionChirurgicaleSerializer, MembreEquipeOperatoireSerializer,
 )
 from .scope import (
+    ROLE_PHARMACIEN,
     appliquer_portee_service,
     est_isole_par_service,
     est_medecin,
@@ -816,7 +817,7 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
     def confirmer(self, request, pk=None):
         """
         L'infirmier confirme que le patient a bien été hospitalisé.
-        L'affectation salle/lit peut suivre (assigner-chambre).
+        La salle et le lit sont obligatoires : sans lit, le séjour reste en attente (HOS-A1).
         """
         from .models.choices import StatutHospitalisation
         hosp = self.get_object()
@@ -825,33 +826,75 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
                 {'error': 'Seule une demande en attente peut être confirmée.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        hosp.statut = StatutHospitalisation.EN_COURS
-        hosp.infirmier_validation_id = self._nurse_uuid(request)
-        hosp.date_validation_infirmier = timezone.now()
-        room_id = request.data.get('room_id')
-        numero_lit = (request.data.get('numero_lit') or '').strip()
-        refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
+        return self._affecter_lit(request, hosp)
+
+    def _affecter_lit(self, request, hosp):
+        """Installe le patient dans un lit réel et libre ; confirme l'hospitalisation si elle était en attente."""
+        from .models.choices import StatutHospitalisation
+        room_id = str(request.data.get('room_id') or '').strip()
+        numero_lit = str(request.data.get('numero_lit') or '').strip()
+        if not room_id or not numero_lit:
+            return Response({'error': 'Choisissez une salle et un lit.', 'code': 'LIT_REQUIS'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if numero_lit.isdecimal():
+            numero_lit = str(int(numero_lit))  # « 01 » et « 1 » désignent le même lit
+        refus = self._refus_lit_inexistant(request, room_id, numero_lit) \
+            or self._refus_lit_occupe(hosp, room_id, numero_lit)
         if refus:
             return refus
-        update_fields = ['statut', 'infirmier_validation_id', 'date_validation_infirmier']
-        if room_id:
-            hosp.room_id = room_id
-            update_fields.append('room_id')
-        if numero_lit:
-            hosp.numero_lit = numero_lit
-            update_fields.append('numero_lit')
+        hosp.room_id = room_id
+        hosp.numero_lit = numero_lit
+        update_fields = ['room_id', 'numero_lit', 'statut']
+        if hosp.statut == StatutHospitalisation.EN_ATTENTE_LIT:
+            # Première affectation = confirmation par l'infirmier que le patient est bien hospitalisé.
+            hosp.infirmier_validation_id = self._nurse_uuid(request)
+            hosp.date_validation_infirmier = timezone.now()
+            update_fields += ['infirmier_validation_id', 'date_validation_infirmier']
+        hosp.statut = StatutHospitalisation.EN_COURS
         hosp.save(update_fields=update_fields)
         return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
 
     @staticmethod
+    def _refus_lit_inexistant(request, room_id, numero_lit):
+        """La salle et le lit doivent exister dans le module Infrastructures (HOS-3)."""
+        from core.interne import routes
+        from core.interne.client import appeler
+        inconnue = Response({'error': "Cette salle n'existe pas dans l'établissement.", 'code': 'SALLE_INCONNUE'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not (room_id.isascii() and room_id.isdigit()):
+            return inconnue
+        rep = appeler(routes.INFRASTRUCTURES, routes.ROUTES_INFRASTRUCTURES['salle'].format(id=room_id),
+                      request=request)
+        if rep.statut == 404:
+            return inconnue
+        if not rep.ok or not isinstance(rep.donnees, dict):
+            return Response({'error': "La liste des salles ne répond pas : réessayez dans un instant.",
+                             'code': 'INFRASTRUCTURES_INJOIGNABLES'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        salle = rep.donnees
+        if salle.get('statut') in ('EN_MAINTENANCE', 'HORS_SERVICE'):
+            return Response({'error': "Cette salle n'est pas utilisable (maintenance ou hors service).",
+                             'code': 'SALLE_INDISPONIBLE'}, status=status.HTTP_409_CONFLICT)
+        nb_lits = salle.get('nb_lits')
+        if nb_lits is None:
+            nb_lits = salle.get('nb_places_total') or 0
+        if not (numero_lit.isdecimal() and 1 <= int(numero_lit) <= nb_lits):
+            return Response({'error': f"Ce lit n'existe pas : la salle a {nb_lits} lit(s).", 'code': 'LIT_INCONNU'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return None
+
+    @staticmethod
     def _refus_lit_occupe(hosp, room_id, numero_lit):
-        """Un lit n'accueille qu'un patient à la fois (avant : aucun contrôle)."""
+        """Un lit n'accueille qu'un patient à la fois.
+
+        Un patient en cours de sortie garde son lit jusqu'à la validation médicale de sa
+        sortie ; il ne l'occupe plus ensuite, même s'il doit encore passer à la caisse.
+        """
+        from django.db.models import Q
         from .models.choices import StatutHospitalisation
-        if not room_id or not numero_lit:
-            return None
         occupe = Hospitalisation.objects.filter(
-            room_id=str(room_id), numero_lit=numero_lit,
-            statut__in=(StatutHospitalisation.EN_ATTENTE_LIT, StatutHospitalisation.EN_COURS),
+            Q(statut__in=(StatutHospitalisation.EN_ATTENTE_LIT, StatutHospitalisation.EN_COURS))
+            | Q(statut=StatutHospitalisation.EN_SORTIE, validation_medicale=False),
+            room_id=room_id, numero_lit=numero_lit,
         ).exclude(pk=hosp.pk).exists()
         if not occupe:
             return None
@@ -888,45 +931,30 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         """Alias conservé de pas-d-hospi."""
         return self._enregistrer_pas_d_hospi(request, self.get_object())
 
-    def partial_update(self, request, *args, **kwargs):
-        if 'room_id' in request.data:
+    def update(self, request, *args, **kwargs):
+        """Le lit et l'état du séjour ne changent que par leurs actions, qui portent les contrôles."""
+        if any(champ in request.data for champ in ('room_id', 'numero_lit', 'statut')):
             return Response(
                 {
-                    'error': 'Utilisez l\'action assigner-chambre pour attribuer un lit.',
+                    'error': 'Le lit et l\'état du séjour se changent par les actions dédiées '
+                             '(assigner-chambre, demander-sortie…).',
                     'code': 'ASSIGNATION_CHAMBRE_DEDIEE',
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return super().partial_update(request, *args, **kwargs)
+        return super().update(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'], url_path='assigner-chambre')
     def assigner_chambre(self, request, pk=None):
         """Attribution salle + lit par l'infirmier(ère) (CORR-A2-009)."""
         from .models.choices import StatutHospitalisation
         hosp = self.get_object()
-        room_id = request.data.get('room_id')
-        numero_lit = (request.data.get('numero_lit') or '').strip()
-        if not room_id:
-            return Response({'error': 'room_id requis.'}, status=status.HTTP_400_BAD_REQUEST)
         if hosp.statut not in (StatutHospitalisation.EN_ATTENTE_LIT, StatutHospitalisation.EN_COURS):
             return Response(
                 {'error': 'Cette hospitalisation ne peut plus recevoir de chambre.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
-        if refus:
-            return refus
-        hosp.room_id = str(room_id)
-        hosp.numero_lit = numero_lit
-        update_fields = ['room_id', 'numero_lit', 'statut']
-        if hosp.statut == StatutHospitalisation.EN_ATTENTE_LIT:
-            # Première affectation = confirmation par l'infirmier que le patient est bien hospitalisé.
-            hosp.infirmier_validation_id = self._nurse_uuid(request)
-            hosp.date_validation_infirmier = timezone.now()
-            update_fields += ['infirmier_validation_id', 'date_validation_infirmier']
-        hosp.statut = StatutHospitalisation.EN_COURS
-        hosp.save(update_fields=update_fields)
-        return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
+        return self._affecter_lit(request, hosp)
 
     @action(detail=True, methods=['post'], url_path='demander-sortie')
     def demander_sortie(self, request, pk=None):
@@ -1046,88 +1074,91 @@ class MedicamentPrescritViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='delivrer')
     def delivrer(self, request, pk=None):
-        from .serializers import DelivranceMedicamentSerializer
-        med = self.get_object()
-        bloque = exiger_paiement_acte(med, "Ce médicament")
-        if bloque:
-            return bloque
-        if med.statut == 'DELIVREE':
-            return Response({'error': 'Ce médicament a déjà été délivré.', 'code': 'DEJA_DELIVRE'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        data = request.data.copy()
-        data['medicament'] = med.id
-        data['pharmacien_id'] = data.get('pharmacien_id', '00000000-0000-0000-0000-000000000000') # fallback
-        serializer = DelivranceMedicamentSerializer(data=data)
-        if serializer.is_valid():
-            # Le stock de la pharmacie baisse AVANT que la délivrance soit enregistrée
-            # (PHA-4, PHA-6, PHA-7) : c'est le serveur qui le fait, plus l'écran.
-            refus = self._vendre_en_pharmacie(request, med)
-            if refus:
-                return refus
-            delivrance = serializer.save()
-            med.statut = 'DELIVREE'
-            med.save()
-            patient_id = None
-            try:
-                patient_id = str(med.consultation.patient_id)
-            except Exception:
-                pass
-            return Response({
-                **DelivranceMedicamentSerializer(delivrance).data,
-                'circuit_financier': {
-                    'action': 'CREER_QUITTANCE_CAISSE',
-                    'patient_id': patient_id,
-                    'medicament': med.nom,
-                    'montant_fcfa': data.get('montant_fcfa'),
-                    'message': (
-                        'CORR-A3-008 : orientez le patient vers la caisse pour règlement pharmacie.'
-                    ),
-                },
-            }, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    @staticmethod
-    def _vendre_en_pharmacie(request, med):
-        """Vente enregistrée en comptabilité matière ; None si c'est fait, sinon la réponse de refus.
-
-        Selon le réglage « produits.fournis_par » : « famille » = la famille apporte le
-        produit, rien ne sort du stock ; « les_deux » = un produit absent du catalogue
-        est supposé apporté par la famille.
-        """
-        from core.interne import routes
-        from core.interne.client import appeler
-        visite = _visite_de(med)
-        fournis_par = visite.regle('produits.fournis_par') if visite is not None else 'pharmacie'
-        if fournis_par == 'famille':
-            return None
-        patient = ''
-        try:
-            patient = f"{med.consultation.patient.nom} {med.consultation.patient.prenom or ''}".strip()
-        except Exception:
-            pass
-        rep = appeler(routes.COMPTA_MATIERE, routes.ROUTES_COMPTA_MATIERE['vente_pharmacie'], request=request,
-                      methode='POST', donnees={
-                          'reference': str(med.id), 'nom': med.nom, 'quantite': _quantite_prescrite(med.quantite),
-                          'patient': patient, 'personnel_id': request.META.get('HTTP_X_USER_ID') or 'pharmacie',
-                      })
-        if rep.ok:
-            return None
-        if rep.statut == 404 and fournis_par == 'les_deux':
-            return None
-        if rep.statut == 404:
-            return Response({'error': f"« {med.nom} » n'est pas au catalogue de la pharmacie : impossible de le délivrer.",
-                             'code': 'ARTICLE_INCONNU'}, status=status.HTTP_409_CONFLICT)
-        if rep.statut == 409:
-            return Response({'error': f"Stock insuffisant pour « {med.nom} » : la délivrance est refusée.",
-                             'code': 'STOCK_INSUFFISANT'}, status=status.HTTP_409_CONFLICT)
-        return Response({'error': "Le stock de la pharmacie ne répond pas : réessayez dans un instant.",
-                         'code': 'STOCK_INJOIGNABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return delivrer_medicament(request, self.get_object())
 
 
-def _quantite_prescrite(valeur):
+def delivrer_medicament(request, med):
+    """Seul chemin de délivrance : pharmacien, acte payé, stock sorti, puis délivrance enregistrée."""
+    if ROLE_PHARMACIEN not in request_roles(request):
+        return Response({'error': 'Seul le pharmacien délivre un médicament.', 'code': 'ROLE_NON_AUTORISE'},
+                        status=status.HTTP_403_FORBIDDEN)
+    bloque = exiger_paiement_acte(med, "Ce médicament")
+    if bloque:
+        return bloque
+    if med.statut == 'DELIVREE':
+        return Response({'error': 'Ce médicament a déjà été délivré.', 'code': 'DEJA_DELIVRE'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    data = request.data.copy()
+    data['medicament'] = med.id
+    data['pharmacien_id'] = data.get('pharmacien_id', '00000000-0000-0000-0000-000000000000')  # fallback
+    serializer = DelivranceMedicamentSerializer(data=data)
+    serializer.is_valid(raise_exception=True)
+    quantite = _quantite_en_unites(serializer.validated_data['quantite_delivree'])
+    if quantite is None:
+        return Response({'error': 'Indiquez la quantité remise (un nombre entier, au moins 1).',
+                         'code': 'QUANTITE_INVALIDE'}, status=status.HTTP_400_BAD_REQUEST)
+    # Le stock de la pharmacie baisse AVANT que la délivrance soit enregistrée
+    # (PHA-4, PHA-6, PHA-7) : c'est le serveur qui le fait, plus l'écran.
+    refus = _vendre_en_pharmacie(request, med, quantite)
+    if refus:
+        return refus
+    delivrance = serializer.save()
+    med.statut = 'DELIVREE'
+    med.save(update_fields=['statut'])
+    return Response({
+        **DelivranceMedicamentSerializer(delivrance).data,
+        'circuit_financier': {
+            'action': 'CREER_QUITTANCE_CAISSE',
+            'patient_id': str(med.consultation.patient_id),
+            'medicament': med.nom,
+            'montant_fcfa': data.get('montant_fcfa'),
+            'message': 'CORR-A3-008 : orientez le patient vers la caisse pour règlement pharmacie.',
+        },
+    }, status=status.HTTP_201_CREATED)
+
+
+def _vendre_en_pharmacie(request, med, quantite):
+    """Vente enregistrée en comptabilité matière ; None si c'est fait, sinon la réponse de refus.
+
+    Selon le réglage « produits.fournis_par » : « famille » = la famille apporte le
+    produit, rien ne sort du stock ; « les_deux » = un produit absent du catalogue
+    est supposé apporté par la famille.
+    """
+    from core.interne import routes
+    from core.interne.client import appeler
+    visite = _visite_de(med)
+    fournis_par = visite.regle('produits.fournis_par') if visite is not None else 'pharmacie'
+    if fournis_par == 'famille':
+        return None
+    patient = ''
+    try:
+        patient = f"{med.consultation.patient.nom} {med.consultation.patient.prenom or ''}".strip()
+    except Exception:
+        pass
+    rep = appeler(routes.COMPTA_MATIERE, routes.ROUTES_COMPTA_MATIERE['vente_pharmacie'], request=request,
+                  methode='POST', donnees={
+                      'reference': str(med.id), 'nom': med.nom, 'quantite': quantite,
+                      'patient': patient, 'personnel_id': request.META.get('HTTP_X_USER_ID') or 'pharmacie',
+                  })
+    if rep.ok:
+        return None
+    if rep.statut == 404 and fournis_par == 'les_deux':
+        return None
+    if rep.statut == 404:
+        return Response({'error': f"« {med.nom} » n'est pas au catalogue de la pharmacie : impossible de le délivrer.",
+                         'code': 'ARTICLE_INCONNU'}, status=status.HTTP_409_CONFLICT)
+    if rep.statut == 409:
+        return Response({'error': f"Stock insuffisant pour « {med.nom} » : la délivrance est refusée.",
+                         'code': 'STOCK_INSUFFISANT'}, status=status.HTTP_409_CONFLICT)
+    return Response({'error': "Le stock de la pharmacie ne répond pas : réessayez dans un instant.",
+                     'code': 'STOCK_INJOIGNABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _quantite_en_unites(valeur):
+    """Quantité réellement remise (« 2 », « 2 boîtes ») ; None si elle est absente, nulle ou négative."""
     import re
-    m = re.search(r'\d+', str(valeur or ''))
-    return max(1, int(m.group())) if m else 1
+    m = re.match(r'\s*(\d+)(?![.,]?\d)', str(valeur or ''))
+    return int(m.group(1)) or None if m else None
 
 
 class InterventionChirurgicaleViewSet(viewsets.ModelViewSet):
@@ -1193,17 +1224,20 @@ class AnomaliePrescriptionViewSet(viewsets.ModelViewSet):
         med.save()
 
 class DelivranceMedicamentViewSet(viewsets.ModelViewSet):
-    """Même contrôle que AnomaliePrescriptionViewSet (voir sa docstring)."""
+    """Même contrôle que AnomaliePrescriptionViewSet (voir sa docstring).
+
+    Une délivrance créée ici suit les mêmes contrôles que l'action « delivrer » (avant :
+    ni paiement, ni stock). Une fois enregistrée, elle ne se modifie ni ne se supprime.
+    """
     queryset = DelivranceMedicament.objects.all()
     serializer_class = DelivranceMedicamentSerializer
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('PHARMACIE')]
+    http_method_names = ['get', 'post', 'head', 'options']
 
-    def perform_create(self, serializer):
-        # Mettre à jour le statut du médicament
-        delivrance = serializer.save()
-        med = delivrance.medicament
-        med.statut = 'DELIVREE'
-        med.save()
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return delivrer_medicament(request, serializer.validated_data['medicament'])
 
 class ConciliationMedicamenteuseViewSet(viewsets.ModelViewSet):
     """Même contrôle que AnomaliePrescriptionViewSet (PHARMACIE) — n'avait aucun contrôle jusqu'ici."""
