@@ -173,19 +173,22 @@ const hasAutoReport = reportSolde.has_report === true &&
     const handleFermerCaisse = async (values) => {
         try {
             setLoading(true);
-            const res = await fermerCaisse(activeCaisse.id, { solde_physique: values.solde_physique });
-            const ecart = res.ecart || (values.solde_physique - (activeCaisse.solde_theorique || 0));
+            const res = await fermerCaisse(activeCaisse.id, {
+                solde_physique: values.solde_physique, motif_ecart: values.motif_ecart,
+            });
+            const ecart = Number(res.ecart) || 0;
             const ecartMsg = ecart === 0
                 ? "✅ Caisse conforme — Aucun écart."
                 : ecart < 0
                     ? `⚠️ Écart négatif de ${new Intl.NumberFormat('fr-FR').format(Math.abs(ecart))} FCFA — Manque d'argent détecté !`
-                    : `ℹ️ Excédent de ${new Intl.NumberFormat('fr-FR').format(ecart)} FCFA — À justifier.`;
+                    : `ℹ️ Excédent de ${new Intl.NumberFormat('fr-FR').format(ecart)} FCFA — Enregistré avec son motif.`;
             message.info(ecartMsg, 6);
             setCloseModalVisible(false);
             closeForm.resetFields();
             fetchData();
         } catch (error) {
-            message.error(error.response?.data?.error || "Impossible de fermer la caisse.");
+            message.error(error.response?.data?.error || "Impossible de fermer la caisse.", 6);
+            fetchData(); // le solde théorique a pu changer depuis l'ouverture de la fenêtre
         } finally {
             setLoading(false);
         }
@@ -204,7 +207,7 @@ const hasAutoReport = reportSolde.has_report === true &&
             depenseForm.resetFields();
             fetchData();
         } catch (error) {
-            message.error("Erreur lors de l'enregistrement de la dépense.");
+            message.error(error.response?.data?.error || "Erreur lors de l'enregistrement de la dépense.");
         } finally {
             setLoading(false);
         }
@@ -225,8 +228,9 @@ const hasAutoReport = reportSolde.has_report === true &&
 
     const formatFCFA = (v) => `${new Intl.NumberFormat('fr-FR').format(v ?? 0)} FCFA`;
 
-    const renderEcart = (e) => {
-        if (e === null || e === undefined) return <span style={{ color: '#aaa' }}>—</span>;
+    const renderEcart = (valeur) => {
+        if (valeur === null || valeur === undefined) return <span style={{ color: '#aaa' }}>—</span>;
+        const e = Number(valeur); // l'API envoie « 0.00 » : comparé tel quel, un écart nul passait pour un excédent
         if (e === 0) return <Tag color="green" icon={<CheckCircleOutlined />}>0 FCFA — Conforme</Tag>;
         if (e < 0) return <Tag color="red" icon={<ExclamationCircleOutlined />}>{formatFCFA(e)} — Manque</Tag>;
         return <Tag color="orange" icon={<InfoCircleOutlined />}>+{formatFCFA(e)} — Excédent</Tag>;
@@ -291,7 +295,7 @@ const hasAutoReport = reportSolde.has_report === true &&
         },
         {
             title: (
-                <Tooltip title="Calculé automatiquement par le système : Ouverture + Encaissements – Dépenses menues. Le caissier ne peut PAS modifier ce chiffre.">
+                <Tooltip title="Calculé automatiquement par le système : Ouverture + Encaissements en espèces – Dépenses menues – Ordres de paiement en espèces – Reçus annulés. Le caissier ne peut PAS modifier ce chiffre.">
                     Solde Théorique (Système) <InfoCircleOutlined style={{ color: '#722ed1' }} />
                 </Tooltip>
             ),
@@ -314,7 +318,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                 </Tooltip>
             ),
             dataIndex: 'ecart', key: 'ecart',
-            render: renderEcart
+            render: (e, r) => <Tooltip title={r.motif_ecart}>{renderEcart(e)}</Tooltip>
         }
     ];
 
@@ -687,6 +691,23 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}
                                 addonAfter="FCFA"
                             />
+                        </Form.Item>
+                        <Form.Item noStyle shouldUpdate={(prev, cur) => prev.solde_physique !== cur.solde_physique}>
+                            {({ getFieldValue }) => {
+                                const compte = getFieldValue('solde_physique');
+                                const ecart = Number(compte) - Number(activeCaisse?.solde_theorique || 0);
+                                if (compte === null || compte === undefined || compte === '' || ecart === 0) return null;
+                                return (
+                                    <>
+                                        <div style={{ marginBottom: 12 }}>Écart constaté : {renderEcart(ecart)}</div>
+                                        <Form.Item name="motif_ecart" label="Motif de l'écart"
+                                            rules={[{ required: true, whitespace: true, min: 5, message: "Expliquez l'écart (5 caractères au moins)" }]}
+                                            extra="L'écart est enregistré en comptabilité avec ce motif, et la journée est verrouillée.">
+                                            <Input.TextArea rows={2} maxLength={300} placeholder="Ex : erreur de rendu de monnaie" />
+                                        </Form.Item>
+                                    </>
+                                );
+                            }}
                         </Form.Item>
                         <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
                             <Space>

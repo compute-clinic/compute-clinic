@@ -27,8 +27,11 @@ def _quittance_to_legacy(q: Quittance) -> dict:
     return {
         'id': q.id,
         'idQuittance': q.id,
-        'numero': q.numero,
-        'numero_quittance': q.numero,
+        'numero': q.reference,
+        'numero_quittance': q.reference,
+        'facture_id': q.facture_id,
+        'est_annulee': q.est_annulee,
+        'motif_annulation': q.motif_annulation,
         'montant': str(q.montant),
         'Montant_paye': str(q.montant),
         'motif': q.motif,
@@ -169,7 +172,7 @@ class CaissierViewSet(viewsets.ViewSet):
                 date_debut = caisse_ouverte.date.isoformat()
             date_fin = timezone.now().date().isoformat()
 
-        quittances_qs = Quittance.objects.filter(est_validee=True).select_related(
+        quittances_qs = Quittance.objects.filter(est_validee=True, est_annulee=False).select_related(
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ).order_by('-date_creation')
         depenses_qs = DepenseMenue.objects.select_related('caisse').order_by('-date_creation')
@@ -316,6 +319,7 @@ class CaissierViewSet(viewsets.ViewSet):
 
         qt_qs = Quittance.objects.filter(
             est_validee=True,
+            est_annulee=False,
             date_creation__date__gte=date_debut,
             date_creation__date__lte=date_fin,
         )

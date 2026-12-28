@@ -1,0 +1,496 @@
+"""
+Tests du package 2 — Caisse et règlements (feuille de route compta financière).
+
+  2.1  Encaissements et reçus         2.3  Avoirs et annulation de facture
+  2.2  Règlements partiels et totaux  2.4  Clôture de caisse
+"""
+import threading
+from datetime import timedelta
+from decimal import Decimal
+from unittest import skipUnless
+from unittest.mock import patch
+
+from django.db import connection
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.utils import timezone
+
+from apps.caisse import facturation
+from apps.caisse.models import (
+    AvoirPatient, CaisseJournaliere, DepenseMenue, FacturePatient, MessageSortant, Quittance, SequencePieceCaisse,
+)
+from apps.caisse.montant_en_lettres import montant_en_lettres
+from apps.comptabilite.models import (
+    AuditLog, EcritureComptable, ExerciceComptable, LigneEcriture, ParametreCompte,
+)
+from apps.comptabilite.tests_socle_ecritures import ETABLISSEMENT_TEST, DansUnEtablissement
+from apps.sorties.models import OrdrePaiement
+from config.tenant_routing.context import reset_tenant_context, set_tenant_context
+
+PATIENT = '7a1c0000-0000-4000-8000-000000000001'
+EXAMEN = 'examen-11111111-0000-4000-8000-000000000001'
+VISITE = 'visite-22222222-0000-4000-8000-000000000002'
+ANNEE = timezone.localdate().year
+
+
+class BaseCaisse(DansUnEtablissement):
+    """Une caisse ouverte avec 50 000 FCFA ; `caissier` et `comptable` agissent par l'API."""
+
+    def setUp(self):
+        super().setUp()
+        self.reglages = {'assurance.active': True}
+        for cible, options in (('apps.integration.reglages.en_vigueur', {'side_effect': lambda *a: self.reglages}),
+                               ('apps.integration.relais.envoyer', {'return_value': True}),
+                               ('apps.messaging.kafka_producer.publish_event', {})):
+            p = patch(cible, **options)
+            p.start()
+            self.addCleanup(p.stop)
+        self.caisse = CaisseJournaliere.objects.create(
+            date=timezone.localdate(), solde_ouverture=50000, solde_theorique=50000)
+
+    def appel(self, methode, chemin, corps=None, role='Caissier'):
+        self.client._credentials['HTTP_X_USER_ROLES'] = role
+        return getattr(self.client, methode)(f'/api/{chemin}', corps or {}, format='json')
+
+    def facture(self, montant=10000, prestation='', type_recette='consultation', **plus):
+        r = self.appel('post', 'factures-patient/', {
+            'patient_id': PATIENT, 'patient_nom': 'Amina Bella',
+            'lignes': [{'prestation': prestation, 'libelle': 'Consultation', 'montant': montant,
+                        'type_recette': type_recette}], **plus})
+        self.assertEqual(r.status_code, 201, r.content)
+        return FacturePatient.objects.get(pk=r.json()['facture']['id'])
+
+    def encaisser(self, facture, montant, **plus):
+        return self.appel('post', f'factures-patient/{facture.id}/encaisser/',
+                          {'montant': montant, 'mode_paiement': 'especes', **plus})
+
+    def lignes(self, **filtre):
+        """{(compte, sens): montant} de l'écriture désignée."""
+        ecriture = EcritureComptable.objects.get(**filtre)
+        return ecriture, {(l.compte.numero_compte, 'D' if l.montant_debit else 'C'): int(l.montant_debit or l.montant_credit)
+                          for l in ecriture.lignes.all()}
+
+    def assertEquilibre(self):
+        total = sum((l.montant_debit or 0) - (l.montant_credit or 0) for l in LigneEcriture.objects.all())
+        self.assertEqual(total, 0)
+
+
+class MontantEnLettresTests(SimpleTestCase):
+    def test_montants(self):
+        for montant, attendu in {
+            0: 'Zéro franc CFA', 1: 'Un franc CFA', 21: 'Vingt et un francs CFA',
+            71: 'Soixante et onze francs CFA', 80: 'Quatre-vingts francs CFA', 81: 'Quatre-vingt-un francs CFA',
+            91: 'Quatre-vingt-onze francs CFA', 99: 'Quatre-vingt-dix-neuf francs CFA',
+            200: 'Deux cents francs CFA', 201: 'Deux cent un francs CFA', 1000: 'Mille francs CFA',
+            10000: 'Dix mille francs CFA', 80000: 'Quatre-vingt mille francs CFA',
+            200000: 'Deux cent mille francs CFA', 12575: 'Douze mille cinq cent soixante-quinze francs CFA',
+            1000000: 'Un million de francs CFA', 80000000: 'Quatre-vingts millions de francs CFA',
+            1200500: 'Un million deux cent mille cinq cents francs CFA',
+        }.items():
+            self.assertEqual(montant_en_lettres(Decimal(montant)), attendu)
+
+
+class EncaissementTests(BaseCaisse, TestCase):
+    """2.1"""
+
+    def test_encaissement_egal_au_solde_solde_la_facture(self):
+        """Exemple chiffré : 10 000 FCFA en espèces, débit 571, crédit 411, facture soldée."""
+        facture = self.facture(10000)
+        _, ventes = self.lignes(facture_patient_id=facture.id, quittance_id=None)
+        self.assertEqual(ventes, {('411', 'D'): 10000, ('706', 'C'): 10000})
+        r = self.encaisser(facture, 10000, payeur='Paul Bella')
+        self.assertEqual(r.status_code, 201, r.content)
+        recu = r.json()['recu']
+        self.assertEqual(recu['numero'], f'REC-{ANNEE}-000001')
+        self.assertEqual(recu['montant_en_lettres'], 'Dix mille francs CFA')
+        self.assertEqual((recu['payeur'], recu['motif']), ('Paul Bella', 'Consultation'))
+        self.assertEqual(r.json()['facture']['statut'], 'soldee')
+        self.assertEqual(Decimal(r.json()['facture']['solde']), 0)
+        ecriture, lignes = self.lignes(quittance_id=recu['id'])
+        self.assertEqual(lignes, {('571', 'D'): 10000, ('411', 'C'): 10000})
+        self.assertEqual((ecriture.journal.code, ecriture.statut, ecriture.piece_justificative),
+                         ('JC', 'validee', recu['numero']))
+        self.assertEqual(self.solde('411'), 0)
+        self.assertEqual(self.appel('get', f"quittances/{recu['id']}/recu/").json()['montant_en_lettres'],
+                         'Dix mille francs CFA')
+
+    def test_excedent_refuse_sans_autorisation(self):
+        facture = self.facture(10000)
+        for reglage, confirme, code in ((None, True, 'EXCEDENT_REFUSE'), (False, True, 'EXCEDENT_REFUSE'),
+                                        (True, False, 'EXCEDENT_A_CONFIRMER')):
+            self.reglages['caisse.excedent_autorise'] = reglage
+            r = self.encaisser(facture, 12000, autoriser_excedent=confirme)
+            self.assertEqual((r.status_code, r.json()['code']), (400, code))
+        self.assertEqual(Quittance.objects.count(), 0)
+        self.assertFalse(SequencePieceCaisse.objects.filter(type_piece='REC', dernier_numero__gt=0).exists())
+
+    def test_excedent_autorise_et_confirme_signale_en_trop_percu(self):
+        self.reglages['caisse.excedent_autorise'] = True
+        r = self.encaisser(self.facture(10000), 12000, autoriser_excedent=True)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Decimal(r.json()['facture']['trop_percu']), 2000)
+        self.assertEqual(Decimal(r.json()['facture']['solde']), -2000)
+        self.assertEqual(r.json()['facture']['statut'], 'soldee')
+        self.assertTrue(Quittance.objects.get().excedent_autorise_par)
+
+    def test_recu_valide_ni_modifiable_ni_supprimable(self):
+        recu = self.encaisser(self.facture(), 10000).json()['recu']
+        for methode, corps in (('patch', {'montant': 1}), ('delete', None)):
+            r = self.appel(methode, f"quittances/{recu['id']}/", corps)
+            self.assertEqual((r.status_code, r.json()['code']), (409, 'RECU_INTANGIBLE'))
+        self.assertEqual(Quittance.objects.get().montant, 10000)
+
+    def test_annulation_garde_le_numero_et_rouvre_la_facture(self):
+        facture = self.facture(10000)
+        recu = self.encaisser(facture, 10000).json()['recu']
+        chemin = f"quittances/{recu['id']}/annuler/"
+        self.assertEqual(self.appel('post', chemin, {'motif': 'Erreur de montant'}).status_code, 403)  # caissier
+        self.assertEqual(self.appel('post', chemin, {'motif': ''}, 'ComptableFinancier').status_code, 400)
+        r = self.appel('post', chemin, {'motif': 'Erreur de montant'}, 'ComptableFinancier')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()['numero'], r.json()['est_annulee']), (recu['numero'], True))
+        facture.refresh_from_db()
+        self.assertEqual((facture.solde, facture.statut), (10000, 'non_reglee'))
+        self.assertEqual((self.solde('571'), self.solde('411')), (0, 10000))
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 50000)
+        self.assertEqual(self.appel('post', chemin, {'motif': 'Encore une fois'}, 'Admin').status_code, 400)
+        nouveau = self.encaisser(facture, 10000).json()['recu']
+        self.assertEqual(nouveau['numero'], f'REC-{ANNEE}-000002')  # jamais réutilisé
+        self.assertEquilibre()
+
+    def test_ecriture_d_un_recu_ne_se_contre_passe_pas_seule(self):
+        recu = self.encaisser(self.facture(), 10000).json()['recu']
+        ecriture = EcritureComptable.objects.get(quittance_id=recu['id'])
+        r = self.appel('post', f'ecritures/{ecriture.id}/contre-passer/', {'motif': 'Erreur de saisie'},
+                       'ComptableFinancier')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("annulation du reçu", r.json()['error'])
+
+    def test_montants_invalides(self):
+        facture = self.facture()
+        for montant in (0, -500, 100.5, 'abc', None, 'NaN', 'Infinity'):
+            self.assertEqual(self.encaisser(facture, montant).status_code, 400, montant)
+
+    def test_facture_et_encaissement_refuses_ensemble(self):
+        r = self.appel('post', 'factures-patient/', {
+            'patient_id': PATIENT, 'lignes': [{'libelle': 'Consultation', 'montant': 5000}],
+            'encaissement': {'montant': 9000, 'mode_paiement': 'especes'}})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual((FacturePatient.objects.count(), EcritureComptable.objects.count()), (0, 0))
+
+    def test_quittance_sans_facture_recoit_aussi_un_numero_de_recu(self):
+        r = self.appel('post', 'quittances/', {'montant': 3000, 'motif': 'Carnet', 'type_recette': 'autre',
+                                               'mode_paiement': 'especes', 'est_validee': True})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['numero_recu'], f'REC-{ANNEE}-000001')
+        r = self.appel('post', 'quittances/', {'montant': -3000, 'motif': 'Carnet', 'type_recette': 'autre',
+                                               'mode_paiement': 'especes'})
+        self.assertEqual(r.status_code, 400)
+
+    def test_quittance_en_attente_validee_plus_tard(self):
+        q = self.appel('post', 'quittances/', {'montant': 3000, 'motif': 'Carnet', 'type_recette': 'autre',
+                                               'mode_paiement': 'especes'}).json()
+        self.assertIsNone(q['numero_recu'])
+        self.assertEqual(self.appel('patch', f"quittances/{q['id']}/", {'est_validee': True}).status_code, 400)
+        self.assertEqual(self.appel('patch', f"quittances/{q['id']}/", {'montant': 3500}).status_code, 200)
+        self.assertEqual(self.appel('post', f"quittances/{q['id']}/valider/").json()['numero_recu'],
+                         f'REC-{ANNEE}-000001')
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 53500)
+
+    def test_details_du_mode_de_paiement(self):
+        r = self.encaisser(self.facture(), 10000, mode_paiement='cheque', cheque_numero='778', cheque_banque='BICEC',
+                           cheque_titulaire='P. Bella')
+        self.assertEqual(r.status_code, 201, r.content)
+        q = Quittance.objects.get()
+        self.assertEqual((q.cheque.numero, q.journal.code), ('778', 'JB'))
+        self.assertEqual(self.solde('521'), 10000)
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 50000)  # un chèque n'est pas de l'argent liquide
+
+
+class ReglementsTests(BaseCaisse, TestCase):
+    """2.2"""
+
+    def test_deux_reglements_partiels(self):
+        """Exemple chiffré : 30 000 ; 12 000 → reste 18 000 ; 18 000 → soldée."""
+        facture = self.facture(30000)
+        r = self.encaisser(facture, 12000).json()['facture']
+        self.assertEqual((Decimal(r['solde']), r['statut']), (18000, 'partiellement_reglee'))
+        r = self.encaisser(facture, 18000).json()['facture']
+        self.assertEqual((Decimal(r['solde']), r['statut']), (0, 'soldee'))
+        r = self.encaisser(facture, 1)
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'FACTURE_SOLDEE'))
+        self.assertEqual(facture.reglements.count(), 2)  # lettrage : chaque règlement nomme sa facture
+        self.assertEqual(self.solde('411'), 0)
+
+    def test_facture_soldee_refuse_meme_un_excedent_autorise(self):
+        self.reglages['caisse.excedent_autorise'] = True
+        facture = self.facture(5000)
+        self.encaisser(facture, 5000)
+        self.assertEqual(self.encaisser(facture, 100, autoriser_excedent=True).json()['code'], 'FACTURE_SOLDEE')
+
+    def test_acte_facture_une_seule_fois(self):
+        self.facture(prestation=EXAMEN)
+        r = self.appel('post', 'factures-patient/', {
+            'patient_id': PATIENT, 'lignes': [{'prestation': EXAMEN, 'libelle': 'NFS', 'montant': 10000}]})
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'ACTE_DEJA_FACTURE'))
+        self.assertEqual(SequencePieceCaisse.objects.get(type_piece='FAC').dernier_numero, 1)  # pas de trou
+
+    def test_actes_annonces_payes_seulement_quand_la_facture_est_soldee(self):
+        facture = self.facture(10000, prestation=VISITE)
+        self.encaisser(facture, 4000)
+        self.assertFalse(MessageSortant.objects.exists())
+        self.encaisser(facture, 6000)
+        self.assertEqual(MessageSortant.objects.get().charge['prestations'], [VISITE])
+
+    def test_fiche_patient_suit_la_facture(self):
+        from apps.integration.medical_client import _etat_paiements
+        acte = {'id': EXAMEN, 'montant': 10000, 'date_tri': '2026-01-01'}
+        facture = self.facture(10000, prestation=EXAMEN)
+        self.encaisser(facture, 4000)
+        actes, a_payer, reste = _etat_paiements(PATIENT, [acte])
+        self.assertEqual((actes[0]['statut_encaissement'], a_payer, reste), ('facture', [], 6000))
+        self.encaisser(facture, 6000)
+        actes, _, reste = _etat_paiements(PATIENT, [acte])
+        self.assertEqual((actes[0]['statut_encaissement'], reste), ('paye', 0))
+        # Facture annulée : l'acte redevient à facturer, même noté payé par le suivi médical.
+        self.appel('post', f'factures-patient/{facture.id}/avoir/', {'motif': 'Mauvais patient'}, 'ComptableFinancier')
+        actes, a_payer, reste = _etat_paiements(PATIENT, [{**acte, 'paye_hors_quittance': True}])
+        self.assertEqual((actes[0]['statut_encaissement'], reste), ('impaye', 10000))
+
+    def test_assurance_ne_regle_que_sa_part(self):
+        facture = self.facture(10001)
+        r = self.encaisser(facture, 10001, mode_paiement='assurance', taux_couverture=80).json()
+        self.assertEqual((Decimal(r['recu']['montant']), Decimal(r['facture']['solde'])), (8001, 2000))
+        self.assertEqual(self.encaisser(facture, 2000).json()['facture']['statut'], 'soldee')
+        self.assertEqual(self.encaisser(self.facture(), 100, mode_paiement='assurance', taux_couverture=150).status_code, 400)
+        self.reglages['assurance.active'] = False
+        self.assertEqual(self.encaisser(self.facture(), 100, mode_paiement='assurance').json()['code'], 'ASSURANCE_INACTIVE')
+
+    def test_compte_de_produit_parametrable_par_type(self):
+        ParametreCompte.objects.create(cle='produits_pharmacie', compte=self.comptes['707'])
+        facture = self.facture(4000, type_recette='pharmacie')
+        self.assertEqual(self.lignes(facture_patient_id=facture.id)[1], {('411', 'D'): 4000, ('707', 'C'): 4000})
+
+    def test_deux_exercices_ouverts_en_janvier(self):
+        from datetime import date
+        ExerciceComptable.objects.create(annee=ANNEE + 1, date_debut=date(ANNEE + 1, 1, 1),
+                                         date_fin=date(ANNEE + 1, 12, 31), statut='ouvert')
+        self.assertEqual(self.facture().numero, f'FAC-{ANNEE}-000001')
+        r = self.appel('post', 'quittances/', {'montant': 3000, 'motif': 'Carnet', 'type_recette': 'autre',
+                                               'mode_paiement': 'especes', 'est_validee': True})
+        self.assertEqual((r.status_code, r.json()['exercice']), (201, self.exercice.id))
+
+
+class AvoirTests(BaseCaisse, TestCase):
+    """2.3"""
+
+    def avoir(self, facture, role='ComptableFinancier', **corps):
+        return self.appel('post', f'factures-patient/{facture.id}/avoir/', {'motif': 'Examen non réalisé', **corps}, role)
+
+    def test_avoir_partiel(self):
+        """Exemple chiffré : 20 000, 5 000 payés, avoir de 8 000 → reste 7 000."""
+        facture = self.facture(20000)
+        self.encaisser(facture, 5000)
+        r = self.avoir(facture, montant=8000)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['avoir']['numero'], f'AV-{ANNEE}-000001')
+        self.assertEqual((Decimal(r.json()['facture']['solde']), r.json()['facture']['statut']),
+                         (7000, 'partiellement_reglee'))
+        ecriture, lignes = self.lignes(avoir_id=r.json()['avoir']['id'])
+        self.assertEqual((ecriture.journal.code, lignes), ('JV', {('706', 'D'): 8000, ('411', 'C'): 8000}))
+        self.assertEqual(self.solde('411'), 7000)
+        historique = self.appel('get', f'factures-patient/{facture.id}/historique/').json()['historique']
+        self.assertEqual([(h['type'], Decimal(h['solde_apres'])) for h in historique],
+                         [('facture', 20000), ('reglement', 15000), ('avoir', 7000)])
+
+    def test_avoir_total_annule_le_solde_et_libere_les_actes(self):
+        facture = self.facture(20000, prestation=EXAMEN)
+        r = self.avoir(facture).json()['facture']
+        self.assertEqual((Decimal(r['solde']), r['est_annulee']), (0, True))
+        self.assertEqual(self.avoir(facture).json()['code'], 'FACTURE_ANNULEE')
+        self.facture(15000, prestation=EXAMEN)
+        self.assertFalse(MessageSortant.objects.exists())
+
+    def test_avoir_superieur_a_la_facture_refuse(self):
+        facture = self.facture(20000)
+        self.assertEqual(self.avoir(facture, montant=20001).json()['code'], 'AVOIR_TROP_ELEVE')
+        self.avoir(facture, montant=15000)
+        self.assertEqual(self.avoir(facture, montant=5001).json()['code'], 'AVOIR_TROP_ELEVE')
+
+    def test_motif_et_role_exiges(self):
+        facture = self.facture()
+        self.assertEqual(self.avoir(facture, motif=' ').json()['code'], 'MOTIF_REQUIS')
+        self.assertEqual(self.avoir(facture, role='Caissier').status_code, 403)
+        self.assertEqual(AvoirPatient.objects.count(), 0)
+
+    def test_avoir_sur_facture_payee_signale_un_trop_percu(self):
+        facture = self.facture(20000)
+        self.encaisser(facture, 20000)
+        r = self.avoir(facture, montant=8000).json()['facture']
+        self.assertEqual((Decimal(r['reste_du']), Decimal(r['trop_percu'])), (0, 8000))
+
+    def test_avoirs_successifs_reprennent_exactement_les_comptes(self):
+        ParametreCompte.objects.create(cle='produits_pharmacie', compte=self.comptes['707'])
+        r = self.appel('post', 'factures-patient/', {'patient_id': PATIENT, 'lignes': [
+            {'libelle': 'Consultation', 'montant': 3333, 'type_recette': 'consultation'},
+            {'libelle': 'Sirop', 'montant': 6667, 'type_recette': 'pharmacie'}]})
+        facture = FacturePatient.objects.get(pk=r.json()['facture']['id'])
+        for montant in (1, 1, 777, None):
+            self.assertEqual(self.avoir(facture, montant=montant).status_code, 201)
+        self.assertEqual([self.solde(c) for c in ('706', '707', '411')], [0, 0, 0])
+
+
+class ClotureTests(BaseCaisse, TestCase):
+    """2.4"""
+
+    def fermer(self, caisse=None, **corps):
+        return self.appel('patch', f'caisse-journaliere/{(caisse or self.caisse).id}/fermer/', corps)
+
+    def ouvrir(self, **corps):
+        return self.appel('post', 'caisse-journaliere/ouvrir/', corps)
+
+    def journee(self):
+        """Ouverture 50 000, encaissements 200 000, décaissements 30 000."""
+        self.encaisser(self.facture(200000), 200000)
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 30000, 'motif': 'Carburant'})
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_solde_theorique_et_ecart_comptabilise(self):
+        """Exemple chiffré : théorique 220 000, compté 219 000, écart −1 000."""
+        self.journee()
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 220000)
+        r = self.fermer(solde_physique=219000)
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'ECART_A_JUSTIFIER'))
+        r = self.fermer(solde_physique=219000, motif_ecart='Erreur de rendu de monnaie')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((Decimal(r.json()['ecart']), r.json()['statut']), (-1000, 'fermee'))
+        self.assertEqual(self.lignes(caisse_id=self.caisse.id)[1], {('658', 'D'): 1000, ('571', 'C'): 1000})
+        self.assertTrue(AuditLog.objects.filter(module='caisse', action='cloture',
+                                                description__contains='rendu de monnaie').exists())
+
+    def test_excedent_de_caisse(self):
+        self.fermer(solde_physique=50500, motif_ecart='Monnaie non rendue')
+        self.assertEqual(self.lignes(caisse_id=self.caisse.id)[1], {('571', 'D'): 500, ('758', 'C'): 500})
+
+    def test_cloture_sans_comptage_refusee(self):
+        for corps in ({}, {'solde_physique': ''}, {'solde_physique': 'abc'}, {'solde_physique': -1}):
+            self.assertEqual(self.fermer(**corps).status_code, 400)
+        self.caisse.refresh_from_db()
+        self.assertEqual(self.caisse.statut, 'ouverte')
+
+    def test_caisse_cloturee_refuse_toute_operation(self):
+        facture = self.facture()
+        attente = self.appel('post', 'quittances/', {'montant': 3000, 'motif': 'Carnet', 'type_recette': 'autre',
+                                                     'mode_paiement': 'especes'}).json()
+        self.assertEqual(self.fermer(solde_physique=50000).status_code, 200)
+        self.assertEqual(self.encaisser(facture, 10000).json()['code'], 'CAISSE_FERMEE')
+        self.assertEqual(self.appel('post', f"quittances/{attente['id']}/valider/").json()['code'], 'CAISSE_FERMEE')
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 100, 'motif': 'Taxi'})
+        self.assertEqual((r.status_code, r.json()['code'], DepenseMenue.objects.count()), (400, 'CAISSE_FERMEE', 0))
+        self.assertEqual(self.appel('patch', f'caisse-journaliere/{self.caisse.id}/', {'statut': 'ouverte'}).status_code, 405)
+        self.assertEqual(self.appel('delete', f'caisse-journaliere/{self.caisse.id}/').status_code, 405)
+        self.assertEqual(self.fermer(solde_physique=50000).status_code, 400)
+
+    def test_journee_cloturee_ne_se_rouvre_pas_mais_une_garde_oui(self):
+        CaisseJournaliere.objects.all().delete()
+        self.assertEqual(self.ouvrir(solde_ouverture=50000).status_code, 201)
+        caisse = CaisseJournaliere.objects.get()
+        self.encaisser(self.facture(200000), 200000)
+        self.assertEqual(self.fermer(caisse, solde_physique=250000).status_code, 200)
+        self.assertEqual(self.ouvrir().json()['code'], 'JOURNEE_CLOTUREE')
+        self.assertEqual(self.ouvrir(type_periode='garde_24h').status_code, 201)
+        # Les reçus du matin ne comptent qu'une fois (avant : 450 000).
+        self.assertEqual(CaisseJournaliere.get_ouverte().recalculer_solde_theorique(), 250000)
+
+    def test_anciens_recus_sans_caisse_non_comptes_deux_fois(self):
+        Quittance.objects.create(montant=9000, motif='Ancien', type_recette='autre', mode_paiement='especes',
+                                 est_validee=True)
+        self.caisse.periode_debut = timezone.now() - timedelta(hours=5)
+        self.caisse.save()
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 59000)
+        self.fermer(solde_physique=59000)
+        suivante = CaisseJournaliere.objects.create(date=timezone.localdate(), solde_ouverture=59000,
+                                                    periode_debut=timezone.now() - timedelta(hours=5))
+        self.assertEqual(suivante.recalculer_solde_theorique(), 59000)
+
+    def test_recu_d_une_caisse_cloturee_rendu_par_la_caisse_du_jour(self):
+        recu = self.encaisser(self.facture(), 10000).json()['recu']
+        hier = timezone.localdate() - timedelta(days=1)
+        self.assertEqual(self.fermer(solde_physique=60000).status_code, 200)
+        corps, chemin = {'motif': 'Patient remboursé'}, f"quittances/{recu['id']}/annuler/"
+        self.assertEqual(self.appel('post', chemin, corps, 'ComptableFinancier').json()['code'], 'CAISSE_FERMEE')
+        CaisseJournaliere.objects.filter(pk=self.caisse.pk).update(date=hier)
+        self.assertEqual(self.ouvrir().status_code, 201)
+        self.assertEqual(self.appel('post', chemin, corps, 'ComptableFinancier').status_code, 200)
+        self.assertEqual(CaisseJournaliere.get_ouverte().recalculer_solde_theorique(), 50000)
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 60000)  # la caisse clôturée ne bouge plus
+
+    def test_sortie_superieure_au_contenu_refusee(self):
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 50001, 'motif': 'Achat'})
+        self.assertEqual(r.json()['code'], 'CAISSE_INSUFFISANTE')
+
+    def test_ordre_de_paiement_en_especes_sort_de_la_caisse(self):
+        op = OrdrePaiement.objects.create(type_sortie='charge', montant=20000, mode_paiement='caisse',
+                                          statut='approuve_directeur', beneficiaire='Entretien')
+        gros = OrdrePaiement.objects.create(type_sortie='charge', montant=90000, mode_paiement='caisse',
+                                            statut='approuve_directeur', beneficiaire='Travaux')
+        self.assertEqual(self.appel('patch', f'ordres-paiement/{op.id}/executer/').status_code, 200)
+        self.assertEqual(self.caisse.recalculer_solde_theorique(), 30000)
+        self.assertEqual(self.appel('patch', f'ordres-paiement/{gros.id}/executer/').json()['code'], 'CAISSE_INSUFFISANTE')
+        gros.refresh_from_db()
+        self.assertEqual(gros.statut, 'approuve_directeur')
+
+    def test_vidage_de_la_demonstration(self):
+        from io import StringIO
+        from django.core.management import get_commands, load_command_class
+        facture = self.facture(20000)
+        self.encaisser(facture, 5000)
+        self.appel('post', f'factures-patient/{facture.id}/avoir/', {'motif': 'Erreur de tarif'}, 'Admin')
+        OrdrePaiement.objects.create(type_sortie='charge', montant=1, mode_paiement='caisse', caisse=self.caisse)
+        commande = load_command_class(get_commands()['seed_demo'], 'seed_demo')
+        commande.stdout = StringIO()
+        commande._flush_all()
+        self.assertEqual((FacturePatient.objects.count(), CaisseJournaliere.objects.count()), (0, 0))
+
+
+@skipUnless(connection.vendor == 'postgresql', 'Verrou de ligne réel : à lancer sur PostgreSQL.')
+class OperationsSimultaneesTests(BaseCaisse, TransactionTestCase):
+    """Plusieurs postes à la fois : ni règlement en trop, ni numéro en double, ni trou."""
+
+    def test_reglements_et_factures_simultanes(self):
+        facture = self.facture(30000)
+        depart, refus, erreurs = threading.Barrier(12), [], []
+
+        def lancer(operation):
+            jeton = set_tenant_context(ETABLISSEMENT_TEST)
+            try:
+                depart.wait()
+                operation()
+            except facturation.OperationRefusee as exc:
+                refus.append(exc.code_metier)
+            except Exception as exc:  # noqa: BLE001 — remonté par l'assertion ci-dessous
+                erreurs.append(repr(exc))
+            finally:
+                reset_tenant_context(jeton)
+                connection.close()
+
+        def regler():
+            facturation.encaisser(facture, montant=10000)
+
+        def facturer_le_meme_acte():
+            facturation.facturer(patient_id=PATIENT, lignes=[{'prestation': EXAMEN, 'libelle': 'NFS', 'montant': 4000}])
+
+        fils = [threading.Thread(target=lancer, args=(o,)) for o in [regler] * 6 + [facturer_le_meme_acte] * 6]
+        for f in fils:
+            f.start()
+        for f in fils:
+            f.join()
+
+        self.assertEqual(erreurs, [])
+        facture.refresh_from_db()
+        self.assertEqual((facture.solde, facture.reglements.count()), (0, 3))
+        self.assertEqual(sorted(refus), ['ACTE_DEJA_FACTURE'] * 5 + ['FACTURE_SOLDEE'] * 3)
+        self.assertEqual(sorted(Quittance.objects.values_list('numero_recu', flat=True)),
+                         [f'REC-{ANNEE}-00000{i}' for i in (1, 2, 3)])
+        self.assertEqual(FacturePatient.objects.count(), 2)
+        self.assertEqual(SequencePieceCaisse.objects.get(type_piece='FAC').dernier_numero, 2)
+        self.assertEquilibre()

@@ -618,3 +618,46 @@ J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « To
   - `Frontend/src/Pages/Accountant/Ecritures/EcrituresComptables.jsx`
   - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
   - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
+
+## 33. Caisse et règlements de la compta financière : reçus, règlements partiels, avoirs, clôture
+
+Feuille de route « Comptabilité financière et caisse », package 2. Les règles sont dans un seul fichier, `apps/caisse/facturation.py`.
+
+J'ai ajouté la facture patient (`FAC-2026-000001`), qui n'existait pas : la caisse encaissait des actes sans garder ce que le patient devait. Elle passe son écriture au journal des ventes (débit 411, crédit produits) et un acte n'est facturé qu'une fois.
+
+J'ai ajouté le reçu numéroté (`REC-2026-000001`), attribué à la validation, sans trou et jamais réutilisé. L'écriture (débit caisse ou banque, crédit 411) est passée automatiquement. Le reçu imprimé porte le montant en chiffres et en lettres, le payeur, le motif et le reste dû. Le numéro `QT-…` ne sert plus que d'identifiant avant la validation.
+
+J'ai ajouté les règlements en plusieurs fois : le solde et le statut (« non réglée », « partiellement réglée », « soldée ») suivent chaque règlement. Recevoir plus que le solde est refusé, sauf si l'établissement l'autorise (réglage « Encaissement supérieur au solde dû ») et que le caissier le confirme ; l'excédent est signalé en trop-perçu.
+
+J'ai ajouté les avoirs (`AV-2026-000001`), partiels ou totaux, avec motif : écriture inverse au journal des ventes. Un avoir total libère les actes, qui peuvent être facturés à nouveau.
+
+J'ai corrigé les reçus validés, qui pouvaient être modifiés ou supprimés : ils s'annulent maintenant avec un motif. Annulation et avoir sont réservés au comptable financier et à l'administrateur.
+
+J'ai corrigé la clôture de caisse : un écart exige un motif et passe en comptabilité (658 manquant, 758 excédent, comptes paramétrables) ; une caisse clôturée refuse toute opération et ne se rouvre pas. La journée standard ne s'ouvre qu'une fois par jour ; une garde ou une période personnalisée reste possible.
+
+J'ai corrigé le solde théorique : les ordres de paiement en espèces n'en étaient pas retirés, et deux caisses ouvertes le même jour comptaient deux fois les reçus du matin. Une sortie supérieure au contenu de la caisse est refusée.
+
+J'ai corrigé l'exercice retenu en janvier, quand l'ancien et le nouvel exercice sont ouverts ensemble : créer une quittance provoquait une erreur 500.
+
+J'ai corrigé deux écritures simultanées, qui pouvaient recevoir le même identifiant `EC-…`.
+
+À savoir :
+- les actes sont annoncés « payés » au suivi médical quand la facture est soldée, pas au premier versement ;
+- par assurance, seule la part de l'assureur est réglée : la part du patient reste due sur la facture ;
+- annuler un reçu ne retire pas au suivi médical un paiement déjà annoncé ;
+- le remboursement d'un trop-perçu n'est pas encore prévu ;
+- le compte de produit vient du catalogue des prestations de l'établissement, ou d'une ligne `ParametreCompte` (`produits_consultation`, `produits_pharmacie`…), sinon du rôle `produits_prestations`.
+
+- **Ajoutés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : `facturation.py`, `montant_en_lettres.py`, `tests_caisse_et_reglements.py`, `models/facture_patient.py`, `serializers/facture_patient.py`, `views/facture_patient_views.py`, `migrations/0007_factures_recus_avoirs.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/migrations/` : `0010_liens_facturation_patient.py`, `0011_comptes_ecart_de_caisse.py`
+  - `backend/fultang-compta-financiere/apps/sorties/migrations/0006_ordre_paiement_caisse.py`
+  - `Frontend/src/` : `GlobalComponents/FacturesPatients.jsx`, `Pages/Accountant/Quittances/FacturesPatientsPage.jsx`, `Pages/Cashier/FacturesPatientsPage.jsx`, `Utils/imprimerRecu.js`, `services/facturesPatientApi.js`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : modèles, serializers, vues, `urls.py`, `tests.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/` : `moteur.py`, `parametrage.py`, `exercice_scope.py`, `flux_operationnels.py`, `views/__init__.py`, `models/audit_log.py`, `models/ecriture_comptable.py`, `tests_socle_ecritures.py`, commandes `seed_*`
+  - `backend/fultang-compta-financiere/` : `apps/integration/medical_client.py`, `apps/sorties/models/facture.py`, `apps/sorties/views/__init__.py`, `config/permissions.py`, `README.md`
+  - `backend/tenant-service/tenants/parametres_catalogue.py`
+  - `Frontend/src/` : `Pages/Cashier/` (`PatientInvoiceModal.jsx`, `PatientBillingPanel.jsx`, `CaisseJournaliere.jsx`, `QuittancesValidees.jsx`, `cashierNavLink.js`, `components/cashierPageTitles.js`), `Pages/Receptionist/Encaissement.jsx`, `Pages/Accountant/NavLinks.js`, `Router/`, `constants/apiRoutes.js`
+
+Tests : 37 nouveaux tests, dont un d'opérations simultanées sur PostgreSQL. Aucun nouvel échec : les 47 échecs restants existaient déjà.

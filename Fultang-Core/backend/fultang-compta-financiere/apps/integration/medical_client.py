@@ -270,13 +270,14 @@ def _patient_quittance_stats(patient_id: str) -> dict:
     from apps.caisse.models import Quittance
 
     pid = str(patient_id)
-    agg_all = Quittance.objects.filter(patient_id=pid).aggregate(
+    agg_all = Quittance.objects.filter(patient_id=pid, est_annulee=False).aggregate(
         nb=Count('id'),
         total=Sum('montant'),
     )
     agg_validees = Quittance.objects.filter(
         patient_id=pid,
         est_validee=True,
+        est_annulee=False,
     ).aggregate(nb=Count('id'), total=Sum('montant'))
     total_valide = agg_validees['total'] or Decimal('0')
     return {
@@ -293,12 +294,42 @@ def _paiements_patient(patient_id: str) -> tuple[set, int]:
 
     regles: set = set()
     credit_ancien = 0
-    for q in Quittance.objects.filter(patient_id=str(patient_id), est_validee=True):
+    # Les règlements d'une facture sont suivis par la facture elle-même (_actes_factures).
+    for q in Quittance.objects.filter(patient_id=str(patient_id), est_validee=True, est_annulee=False, facture=None):
         if q.prestations:
             regles.update(str(x) for x in q.prestations)
         else:
             credit_ancien += int(q.montant or 0)
     return regles, credit_ancien
+
+
+def factures_en_cours(patient_id: str) -> list[dict]:
+    """Factures du patient qui ont encore un reste dû (règlement partiel ou pas encore payé)."""
+    from apps.caisse.models import FacturePatient
+    return [{
+        'id': f.id, 'numero': f.numero, 'date': f.date_facture.isoformat(), 'motif': f.motif,
+        'montant_total': float(f.montant_total), 'total_regle': float(f.total_regle),
+        'total_avoirs': float(f.total_avoirs), 'reste_du': float(f.reste_du),
+        'statut': f.statut, 'statut_libelle': f.get_statut_display(),
+    } for f in FacturePatient.objects.filter(patient_id=str(patient_id), solde__gt=0).order_by('date_creation')]
+
+
+def _actes_factures(patient_id: str) -> tuple[dict, set]:
+    """(acte → sa facture, actes dont le paiement a été annulé).
+
+    Une facture annulée par avoir libère ses actes : ils peuvent être facturés à nouveau.
+    Un acte dont le reçu est annulé redevient dû, même si le suivi médical l'avait noté payé.
+    """
+    from apps.caisse.models import FacturePatient, Quittance
+    factures, annules = {}, set()
+    for f in FacturePatient.objects.filter(patient_id=str(patient_id)):
+        if f.est_annulee:
+            annules.update(f.prestations)
+        else:
+            factures.update({acte: f for acte in f.prestations})
+    for q in Quittance.objects.filter(patient_id=str(patient_id), est_annulee=True, facture=None):
+        annules.update(str(x) for x in q.prestations or [])
+    return factures, annules
 
 
 def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict], list[dict], int]:
@@ -312,6 +343,7 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
     Reprise de notre correction du 28/11. Retourne (actes classés, actes à payer, reste).
     """
     regles, credit = _paiements_patient(patient_id)
+    factures, annules = _actes_factures(patient_id)
     classes, attente = [], []
     for p in sorted(prestations, key=lambda x: x.get('date_tri') or ''):
         item = {k: v for k, v in p.items() if k not in ('date_tri', 'paye_hors_quittance')}
@@ -320,9 +352,13 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
             item['statut_encaissement'] = 'indisponible'
         elif montant <= 0:
             item['statut_encaissement'] = 'sans_frais'
+        elif str(p.get('id')) in factures:
+            facture = factures[str(p.get('id'))]
+            item['statut_encaissement'] = 'paye' if facture.solde <= 0 else 'facture'
+            item['facture_numero'] = facture.numero
         elif str(p.get('id')) in regles:
             item['statut_encaissement'] = 'paye'
-        elif p.get('paye_hors_quittance'):
+        elif p.get('paye_hors_quittance') and str(p.get('id')) not in annules:
             item['statut_encaissement'] = 'paye'
             credit = max(0, credit - montant)  # payé par une ancienne quittance
         else:
@@ -338,7 +374,9 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
         else:
             item['statut_encaissement'] = 'impaye'
             a_payer.append(item)
+    # Le reste dû par le patient comprend ce qu'il doit encore sur ses factures en cours.
     reste = sum(int(i.get('montant', 0) or 0) for i in a_payer)
+    reste += sum(int(f['reste_du']) for f in factures_en_cours(patient_id))
     return classes, a_payer, reste
 
 
@@ -719,13 +757,14 @@ def _get_encaissements_valides(patient_id: str) -> list[dict]:
     for q in Quittance.objects.filter(
         patient_id=str(patient_id),
         est_validee=True,
+        est_annulee=False,
     ).select_related(
         'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
     ).order_by('-date_creation')[:50]:
         detail = _quittance_payment_label(q)
         result.append({
             'id': q.id,
-            'numero': q.numero,
+            'numero': q.reference,
             'date': q.date_creation.date().isoformat() if q.date_creation else None,
             'montant': float(q.montant),
             'motif': q.motif,
@@ -752,6 +791,8 @@ def _quittance_payment_label(q) -> str:
     if mode == 'virement' and hasattr(q, 'virement') and q.virement:
         v = q.virement
         return f"Virement {v.banque_emettrice} — {v.reference}"
+    if mode == 'assurance' and q.facture_id:
+        return f"Assurance {q.taux_couverture or 100:g}% — part de l'assureur"
     if mode == 'assurance':
         return f"Assurance {q.taux_couverture or 0}% — patient {q.montant_patient or q.montant} FCFA"
     if mode == 'especes':
@@ -828,6 +869,7 @@ def build_patient_billing_profile(
         'actes_impayes_historique': actes_impayes_historique,
         'encaissements_deja_effectues': encaissements,
         'prestations_a_payer': unpaid_clean,
+        'factures_en_cours': factures_en_cours(pid),
         'montant_restant_total': montant_restant,
         'montant_deja_encaisse': montant_paye,
         'nb_impayes_anciens': nb_impayes_anciens,

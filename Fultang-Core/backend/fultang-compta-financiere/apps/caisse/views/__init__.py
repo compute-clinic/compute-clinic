@@ -3,14 +3,15 @@ from decimal import Decimal
 from django.utils import timezone
 from django.db.models import Sum, Q, F
 from django.db import transaction
-from rest_framework import viewsets, status
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import mixins, viewsets, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled, PeutEncaisser
+from config.permissions import HasFunctionalServiceEnabled, PeutCorrigerEncaissement, PeutEncaisser
 
 from apps.caisse.models import (
     Quittance, Cheque, PaiementMobile, PaiementCarte, VirementBancaire,
@@ -21,8 +22,29 @@ from apps.caisse.serializers import (
     ChequeDetailSerializer,
     CaisseJournaliereSerializer, DepenseMenueSerializer, InventaireCaisseSerializer,
 )
+from apps.caisse import facturation
 from apps.comptabilite.exercice_scope import get_exercice_ouvert
 from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
+
+
+def publier_quittance_validee(quittance):
+    """Annonce Kafka d'un reçu validé ; un échec d'envoi n'annule jamais l'encaissement."""
+    import logging
+    from apps.messaging.events import QuittanceValideeEvent, build_event, TOPIC_QUITTANCE_VALIDEE
+    from apps.messaging.kafka_producer import publish_event
+    from config.tenant_routing.context import get_current_tenant_context
+    try:
+        tenant_ctx = get_current_tenant_context()
+        event = QuittanceValideeEvent(
+            quittance_id=quittance.id,
+            patient_id=str(quittance.patient_id) if quittance.patient_id else None,
+            montant=str(quittance.montant),
+            session_id=quittance.session_id,
+            tenant_id=tenant_ctx.tenant_id if tenant_ctx else None,
+        )
+        publish_event(TOPIC_QUITTANCE_VALIDEE, build_event(event), key=str(quittance.id))
+    except Exception as exc:
+        logging.getLogger(__name__).warning('[Quittance] Kafka validation ignoré: %s', exc)
 
 
 def _derniere_caisse_fermee():
@@ -151,37 +173,77 @@ class QuittanceViewSet(viewsets.ModelViewSet):
             )
 
     def create(self, request, *args, **kwargs):
-        from apps.caisse.models import CaisseJournaliere
-        caisse_ouverte = CaisseJournaliere.get_ouverte()
-        if caisse_ouverte and caisse_ouverte.est_perimee():
-            # CU-08 / CAI-1 : la caisse d'un jour précédent doit être clôturée d'abord.
-            return Response(
-                {
-                    'error': (f"La caisse ouverte le {caisse_ouverte.date:%d/%m/%Y} n'a pas été clôturée. "
-                              "Clôturez-la (comptage et rapport), puis ouvrez la caisse du jour avant d'encaisser."),
-                    'code': 'CAISSE_NON_CLOTUREE',
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if not caisse_ouverte:
-            return Response(
-                {
-                    'error': 'Aucune caisse ouverte actuellement.',
-                    'detail': 'Veuillez ouvrir la caisse journalière avant d\'enregistrer un encaissement.',
-                    'code': 'CAISSE_FERMEE',
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        with atomic_etablissement():
-            self.perform_create(serializer)
+        try:
+            with atomic_etablissement():
+                self.caisse = facturation.caisse_pour_operation()
+                self.perform_create(serializer)
+        except DjangoValidationError as exc:
+            return self._refus(exc)
         headers = self.get_success_headers(serializer.data)
         return Response(
             self._avec_mode_confirmation(QuittanceSerializer(serializer.instance).data),
             status=status.HTTP_201_CREATED,
             headers=headers,
         )
+
+    @staticmethod
+    def _refus(exc):
+        return Response({'error': exc.messages[0], 'code': getattr(exc, 'code_metier', 'ECRITURE_REFUSEE')},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    def _refuser_si_validee(self, quittance):
+        """2.1 : un reçu validé ne se modifie pas et ne se supprime pas."""
+        if quittance.est_validee:
+            return Response({
+                'error': (f"Le reçu {quittance.reference} est validé : il ne peut plus être modifié ni supprimé. "
+                          "Pour le corriger, annulez-le puis émettez un nouveau reçu."),
+                'code': 'RECU_INTANGIBLE',
+            }, status=status.HTTP_409_CONFLICT)
+        return None
+
+    def update(self, request, *args, **kwargs):
+        refus = self._refuser_si_validee(self.get_object())
+        if refus is None and str(request.data.get('est_validee', '')).lower() in ('true', '1'):
+            refus = Response({'error': "La validation se fait par l'action « valider ».", 'code': 'VALIDER'}, status=400)
+        return refus or super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        return self._refuser_si_validee(self.get_object()) or super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=['get'], url_path='recu')
+    def recu(self, request, pk=None):
+        """Contenu du reçu à imprimer : montant en chiffres et en lettres, payeur, motif, facture."""
+        from apps.caisse.serializers.facture_patient import recu
+        quittance = Quittance.objects.select_related('facture').filter(pk=pk).first()
+        if quittance is None:
+            return Response({'error': 'Reçu introuvable.'}, status=404)
+        donnees = recu(quittance)
+        if not donnees['payeur'] and quittance.patient_id:
+            from apps.messaging.patient_cache import get_patient_display_name
+            donnees['payeur'] = get_patient_display_name(str(quittance.patient_id)) or ''
+        return Response(donnees)
+
+    @action(detail=True, methods=['post'], url_path='annuler', permission_classes=[
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutCorrigerEncaissement])
+    def annuler(self, request, pk=None):
+        """Annule un reçu validé (corps : motif) ; le numéro reste, avec la mention « annulé »."""
+        from apps.caisse.serializers.facture_patient import recu
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+        quittance = Quittance.objects.filter(pk=pk).first()
+        if quittance is None:
+            return Response({'error': 'Reçu introuvable.'}, status=404)
+        try:
+            quittance = facturation.annuler_recu(
+                quittance, motif=request.data.get('motif'), par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
+        audit_action(request, 'annulation', 'quittance',
+                     f'Annulation du reçu {quittance.reference} — {quittance.motif_annulation}',
+                     objet_id=quittance.id, objet_reference=quittance.reference,
+                     donnees_apres={'montant': float(quittance.montant), 'motif': quittance.motif_annulation})
+        return Response(recu(quittance))
 
     @staticmethod
     def _avec_mode_confirmation(donnees):
@@ -204,7 +266,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         """Assigne automatiquement le journal selon le mode de paiement."""
-        from apps.comptabilite.models import Journal, ExerciceComptable
+        from apps.comptabilite.models import Journal
         assurance_extra = self._apply_assurance_fields(self.request, serializer.validated_data)
         caissier_id = self._resolve_caissier_id(self.request)
         save_kwargs = {**assurance_extra}
@@ -231,11 +293,8 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         except Journal.DoesNotExist:
             pass
         # Exercice courant
-        try:
-            exercice = ExerciceComptable.objects.get(statut='ouvert')
-            instance.exercice = exercice
-        except ExerciceComptable.DoesNotExist:
-            pass
+        # (celui qui couvre aujourd'hui : en janvier, deux exercices peuvent être ouverts)
+        instance.exercice = get_exercice_ouvert()
         instance.save()
         self._create_payment_details(instance, self.request.data)
         from apps.comptabilite.audit_helper import audit_action
@@ -250,7 +309,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='a_comptabiliser')
     def a_comptabiliser(self, request):
         """Quittances validées non encore comptabilisées — pour le comptable."""
-        qs = self.get_queryset().filter(est_validee=True, est_comptabilisee=False)
+        qs = self.get_queryset().filter(est_validee=True, est_annulee=False, est_comptabilisee=False)
         serializer = QuittanceListSerializer(qs, many=True)
         return Response({'nombre': qs.count(), 'quittances': serializer.data})
 
@@ -268,6 +327,8 @@ class QuittanceViewSet(viewsets.ModelViewSet):
 
         if not quittance.est_validee:
             return Response({'error': 'La quittance doit être validée.'}, status=400)
+        if quittance.est_annulee:
+            return Response({'error': 'Ce reçu est annulé : il ne se comptabilise pas.'}, status=400)
         if quittance.est_comptabilisee:
             return Response({'error': 'Cette quittance est déjà comptabilisée.'}, status=400)
 
@@ -297,6 +358,10 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         nom = get_creator_display_name(request)
         try:
             with atomic_etablissement():
+                # Deux clics simultanés ne passent pas deux écritures pour le même reçu.
+                if not Quittance.objects.select_for_update().filter(
+                        pk=quittance.pk, est_comptabilisee=False, est_annulee=False).exists():
+                    return Response({'error': 'Cette quittance est déjà comptabilisée ou annulée.'}, status=400)
                 ecriture = moteur.enregistrer_ecriture(
                     journal=journal,
                     date_ecriture=quittance.date_creation.date(),
@@ -341,21 +406,19 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     def _appliquer_validation_quittance(self, quittance, request):
         import logging
         from apps.comptabilite.audit_helper import audit_action
-        from apps.messaging.events import QuittanceValideeEvent, build_event, TOPIC_QUITTANCE_VALIDEE
-        from apps.messaging.kafka_producer import publish_event
-        from config.tenant_routing.context import get_current_tenant_context
 
         logger = logging.getLogger(__name__)
+        # 2.1 : le numéro de reçu est attribué à la validation, et la caisse est retenue.
+        from apps.comptabilite.audit_helper import get_creator_display_name
+        facturation.poser_recu(quittance, self.caisse, get_creator_display_name(request))
+        quittance.save()
         # Table d'envoi : actes payés (ou « visite payée »), dans la même transaction.
         from apps.integration.relais import enfiler_paiements
         enfiler_paiements(quittance)
         # Solde théorique : recalculé à chaque validation, à la création comme plus
         # tard (« Quittances à valider ») — CAI-6.
-        from apps.caisse.models import CaisseJournaliere
-        caisse = CaisseJournaliere.get_ouverte()
-        if caisse and quittance.mode_paiement == 'especes':
-            caisse.solde_theorique = caisse.recalculer_solde_theorique()
-            caisse.save(update_fields=['solde_theorique'])
+        if quittance.mode_paiement == 'especes':
+            facturation.actualiser_solde(self.caisse)
         try:
             audit_action(
                 request, 'validation', 'quittance',
@@ -364,18 +427,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
             )
         except Exception as exc:
             logger.warning('[Quittance] audit validation ignoré: %s', exc)
-        try:
-            tenant_ctx = get_current_tenant_context()
-            event = QuittanceValideeEvent(
-                quittance_id=quittance.id,
-                patient_id=str(quittance.patient_id) if quittance.patient_id else None,
-                montant=str(quittance.montant),
-                session_id=quittance.session_id,
-                tenant_id=tenant_ctx.tenant_id if tenant_ctx else None,
-            )
-            publish_event(TOPIC_QUITTANCE_VALIDEE, build_event(event), key=str(quittance.id))
-        except Exception as exc:
-            logger.warning('[Quittance] Kafka validation ignoré: %s', exc)
+        publier_quittance_validee(quittance)
 
     @action(detail=True, methods=['post'], url_path='valider')
     def valider(self, request, pk=None):
@@ -391,10 +443,13 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                 quittance.compte_tiers = compte
             except CompteComptable.DoesNotExist:
                 pass
-        with atomic_etablissement():
-            quittance.est_validee = True
-            quittance.save()
-            self._appliquer_validation_quittance(quittance, request)
+        try:
+            with atomic_etablissement():
+                self.caisse = facturation.caisse_pour_operation()
+                quittance.est_validee = True
+                self._appliquer_validation_quittance(quittance, request)
+        except DjangoValidationError as exc:
+            return self._refus(exc)
         return Response(self._avec_mode_confirmation(QuittanceSerializer(quittance).data))
 
     @action(detail=False, methods=['get'], url_path='validees')
@@ -411,7 +466,8 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         if mode_paiement:
             qs = qs.filter(mode_paiement=mode_paiement)
         serializer = QuittanceListSerializer(qs, many=True)
-        total = qs.aggregate(t=Sum('montant'))['t'] or 0
+        # Un reçu annulé reste dans la liste (son numéro aussi), mais ne compte plus dans le total.
+        total = qs.filter(est_annulee=False).aggregate(t=Sum('montant'))['t'] or 0
         from apps.caisse.views.caissier_views import _quittance_to_legacy
         legacy = [_quittance_to_legacy(q) for q in qs]
         return Response({
@@ -424,7 +480,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='du_jour')
     def du_jour(self, request):
         today = timezone.now().date()
-        qs = self.get_queryset().filter(date_creation__date=today)
+        qs = self.get_queryset().filter(est_annulee=False, date_creation__date=today)
         total = qs.aggregate(t=Sum('montant'))['t'] or 0
         return Response({
             'date': today,
@@ -437,7 +493,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     def de_la_semaine(self, request):
         from datetime import timedelta
         debut = timezone.now().date() - timedelta(days=7)
-        qs = self.get_queryset().filter(date_creation__date__gte=debut)
+        qs = self.get_queryset().filter(est_annulee=False, date_creation__date__gte=debut)
         total = qs.aggregate(t=Sum('montant'))['t'] or 0
         return Response({'nombre': qs.count(), 'total': float(total),
                          'quittances': QuittanceListSerializer(qs, many=True).data})
@@ -446,7 +502,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     def du_mois(self, request):
         now = timezone.now()
         qs = self.get_queryset().filter(
-            date_creation__year=now.year, date_creation__month=now.month
+            est_annulee=False, date_creation__year=now.year, date_creation__month=now.month
         )
         total = qs.aggregate(t=Sum('montant'))['t'] or 0
         return Response({'mois': now.month, 'annee': now.year,
@@ -455,7 +511,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='statistiques')
     def statistiques(self, request):
-        qs = self.get_queryset()
+        qs = self.get_queryset().filter(est_annulee=False)
         today = timezone.now().date()
         par_mode = {}
         for code, label in Quittance.MODE_PAIEMENT_CHOICES:
@@ -481,7 +537,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         annee = int(request.query_params.get('annee', timezone.now().year))
         mois_data = []
         for mois in range(1, 13):
-            qs = self.get_queryset().filter(date_creation__year=annee, date_creation__month=mois)
+            qs = self.get_queryset().filter(est_annulee=False, date_creation__year=annee, date_creation__month=mois)
             mois_data.append({
                 'mois': mois, 'nombre': qs.count(),
                 'total': float(qs.aggregate(t=Sum('montant'))['t'] or 0),
@@ -495,7 +551,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         liste d'objets {compte_numero, compte_libelle, type_flux, montant_total}
         """
         from apps.comptabilite.models import CompteComptable
-        qs = self.get_queryset().filter(est_validee=True)
+        qs = self.get_queryset().filter(est_validee=True, est_annulee=False)
 
         # Filtres optionnels
         date_debut = request.query_params.get('date_debut')
@@ -528,8 +584,14 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                 aggregation.setdefault(key, {'compte': compte_tres, 'montant': 0.0})
                 aggregation[key]['montant'] += montant
 
+            if q.facture_id:  # règlement d'une facture : la créance du patient est créditée
+                from apps.comptabilite import parametrage
+                try:
+                    compte_ctr = parametrage.compte('clients')
+                except DjangoValidationError:
+                    compte_ctr = None
             # Compte de contrepartie (crédit): soit compte_tiers si renseigné, sinon premier compte produit disponible
-            if q.compte_tiers:
+            elif q.compte_tiers:
                 compte_ctr = q.compte_tiers
             else:
                 compte_ctr = CompteComptable.objects.filter(classe='7').first()
@@ -616,7 +678,8 @@ class ChequeViewSet(viewsets.ModelViewSet):
 #  CAISSE JOURNALIÈRE  (3 endpoints)
 # ─────────────────────────────────────────────────────────────────────
 
-class CaisseJournaliereViewSet(viewsets.ModelViewSet):
+class CaisseJournaliereViewSet(viewsets.ReadOnlyModelViewSet):
+    """Une caisse ne se crée, ne se modifie et ne se rouvre que par « ouvrir » et « fermer » (2.4)."""
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser]
     queryset = CaisseJournaliere.objects.all()
     serializer_class = CaisseJournaliereSerializer
@@ -631,7 +694,7 @@ class CaisseJournaliereViewSet(viewsets.ModelViewSet):
         if not caisse:
             return Response({'ouverte': False, 'caisse': None})
         data = CaisseJournaliereSerializer(caisse).data
-        data['solde_theorique'] = str(caisse.recalculer_solde_theorique())
+        data['detail_theorique'] = {cle: str(montant) for cle, montant in caisse.detail_theorique().items()}
         # CU-08 : une caisse d'un jour précédent doit être clôturée avant d'encaisser (CAI-1).
         data['perimee'] = caisse.est_perimee()
         return Response({'ouverte': True, 'caisse': data})
@@ -672,7 +735,15 @@ class CaisseJournaliereViewSet(viewsets.ModelViewSet):
             )
 
         now = timezone.now()
-        today = now.date()
+        today = timezone.localdate(now)
+        if ((request.data.get('type_periode') or 'journee').strip() == 'journee' and CaisseJournaliere.objects.filter(
+                date=today, statut='fermee', libelle_periode__startswith='Journée standard').exists()):
+            # 2.4 : la journée clôturée est verrouillée. Une garde ou une période nommée reste possible.
+            return Response({
+                'error': (f"La caisse de la journée du {today:%d/%m/%Y} est déjà clôturée : elle ne se rouvre pas. "
+                          "Pour encaisser encore aujourd'hui (garde, relève), ouvrez une garde ou une période personnalisée."),
+                'code': 'JOURNEE_CLOTUREE',
+            }, status=400)
 
         # Anti-fraude : report automatique depuis la dernière clôture physique.
         last_fermee = _derniere_caisse_fermee()
@@ -748,18 +819,13 @@ class CaisseJournaliereViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['patch'], url_path='fermer')
     def fermer(self, request, pk=None):
         caisse = self.get_object()
-        if caisse.statut == 'fermee':
-            return Response({'error': 'Cette caisse est déjà fermée.'}, status=400)
-        solde_physique = request.data.get('solde_physique')
-        if solde_physique is None:
-            return Response({'error': 'solde_physique est requis.'}, status=400)
-        solde_theorique = caisse.recalculer_solde_theorique()
-        caisse.solde_theorique = solde_theorique
-        caisse.solde_physique = Decimal(str(solde_physique))
-        caisse.ecart = caisse.solde_physique - solde_theorique
-        caisse.statut = 'fermee'
-        caisse.date_fermeture = timezone.now()
-        caisse.save()
+        from apps.comptabilite.audit_helper import get_creator_display_name
+        try:
+            caisse = facturation.cloturer_caisse(
+                caisse, solde_physique=request.data.get('solde_physique'),
+                motif_ecart=request.data.get('motif_ecart'), par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return QuittanceViewSet._refus(exc)
         from apps.comptabilite.audit_helper import audit_action
         from apps.messaging.events import CaisseFermeeEvent, build_event, TOPIC_CAISSE_FERMEE
         from apps.messaging.kafka_producer import publish_event
@@ -767,8 +833,10 @@ class CaisseJournaliereViewSet(viewsets.ModelViewSet):
 
         audit_action(
             request, 'cloture', 'caisse',
-            f'Fermeture caisse {caisse.date}',
+            f'Fermeture caisse {caisse.date}' + (f' — écart {caisse.ecart} FCFA : {caisse.motif_ecart}' if caisse.ecart else ''),
             objet_id=caisse.id,
+            donnees_apres={'solde_theorique': float(caisse.solde_theorique), 'solde_physique': float(caisse.solde_physique),
+                           'ecart': float(caisse.ecart), 'motif': caisse.motif_ecart},
         )
         tenant_ctx = get_current_tenant_context()
         event = CaisseFermeeEvent(
@@ -851,8 +919,9 @@ def _generer_ecriture_depense_menue(depense):
     return True, None
 
 
-class DepenseMenueViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE')]
+class DepenseMenueViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
+    """Une dépense enregistrée a son écriture : elle ne se modifie ni ne se supprime."""
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser]
     queryset = DepenseMenue.objects.select_related('caisse', 'categorie_sortie')
     serializer_class = DepenseMenueSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -860,12 +929,23 @@ class DepenseMenueViewSet(viewsets.ModelViewSet):
     search_fields = ['motif']
     ordering = ['-date_creation']
 
+    def create(self, request, *args, **kwargs):
+        try:
+            with atomic_etablissement():
+                return super().create(request, *args, **kwargs)
+        except DjangoValidationError as exc:
+            return QuittanceViewSet._refus(exc)
+
     def perform_create(self, serializer):
+        # 2.4 : une caisse clôturée n'accepte plus aucune opération.
+        caisse = CaisseJournaliere.objects.select_for_update().get(pk=serializer.validated_data['caisse'].pk)
+        if caisse.statut != 'ouverte':
+            raise facturation.OperationRefusee(
+                f"La caisse du {caisse.date:%d/%m/%Y} est clôturée : elle n'accepte plus aucune opération.",
+                'CAISSE_FERMEE')
+        facturation.verifier_disponible(caisse, serializer.validated_data['montant'])
         instance = serializer.save()
-        caisse = instance.caisse
-        if caisse and caisse.statut == 'ouverte':
-            caisse.solde_theorique = caisse.recalculer_solde_theorique()
-            caisse.save(update_fields=['solde_theorique'])
+        facturation.actualiser_solde(caisse)
         from apps.comptabilite.audit_helper import audit_action
         from apps.comptabilite.exercice_scope import get_exercice_ouvert
         from apps.comptabilite.flux_operationnels import maj_budget_consomme

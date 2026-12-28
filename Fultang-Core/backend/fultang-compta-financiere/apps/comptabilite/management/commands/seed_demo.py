@@ -77,16 +77,18 @@ class Command(BaseCommand):
             DemandeAchat, Fournisseur, CategorieSortie
         )
         from apps.comptabilite.models import Journal, CompteComptable, SequencePiece, ParametreCompte
+        from apps.caisse.models import AvoirPatient, FacturePatient, SequencePieceCaisse
 
         # Vidage d'une base de DÉMONSTRATION : seul cas où des écritures validées
         # disparaissent (QuerySet.delete ne passe pas par la garde d'intangibilité
         # de EcritureComptable.delete). Jamais sur une base réelle.
         for model in [
+            # Les reçus et les ordres de paiement désignent leur caisse et leur facture : avant elles.
+            Quittance, AvoirPatient, FacturePatient, SequencePieceCaisse, OrdrePaiement,
             DepenseMenue, InventaireCaisse, CaisseJournaliere,
             LigneEcriture, EcritureComptable, SequencePiece, ParametreCompte,
-            Quittance,
             BudgetPrevisionnel,
-            OrdrePaiement, LigneFacture, Facture, BonCommande, DemandeAchat,
+            LigneFacture, Facture, BonCommande, DemandeAchat,
             AuditLog,
             PrestationDeService,
             Fournisseur, CategorieSortie,
@@ -157,6 +159,7 @@ class Command(BaseCommand):
             ('64',   'Charges de personnel',             '6', 'charge'),
             ('641',  'Salaires et traitements',          '6', 'charge'),
             ('645',  'Charges sociales (CNPS)',          '6', 'charge'),
+            ('658',  'Charges diverses — écarts de caisse', '6', 'charge'),
             ('66',   'Charges financières',              '6', 'charge'),
             ('68',   'Dotations aux amortissements',     '6', 'charge'),
             # Classe 7
@@ -170,6 +173,7 @@ class Command(BaseCommand):
             ('707',  'Maternité & Gynécologie',          '7', 'produit'),
             ('708',  'Pédiatrie',                        '7', 'produit'),
             ('75',   "Autres produits d'exploitation",   '7', 'produit'),
+            ('758',  'Produits divers — écarts de caisse', '7', 'produit'),
         ]
 
         comptes_map = {}

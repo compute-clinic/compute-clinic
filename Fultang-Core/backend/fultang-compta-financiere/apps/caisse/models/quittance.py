@@ -98,6 +98,36 @@ class Quittance(models.Model):
         help_text="La quittance règle la consultation de la visite : sa validation débloque la visite.",
     )
 
+    # ── Reçu et règlement d'une facture (feuille de route 2.1 et 2.2) ─────
+    numero_recu = models.CharField(
+        max_length=20, unique=True, null=True, blank=True, editable=False, verbose_name="Numéro de reçu",
+        help_text="REC-<exercice>-NNNNNN : attribué à la validation, sans trou, jamais réutilisé",
+    )
+    facture = models.ForeignKey(
+        'caisse.FacturePatient', on_delete=models.PROTECT, null=True, blank=True, related_name='reglements',
+        verbose_name="Facture réglée", help_text="Lettrage : la facture que ce règlement paie, en tout ou en partie",
+    )
+    payeur = models.CharField(max_length=200, blank=True, default='', verbose_name="Payeur")
+    montant_excedent = models.DecimalField(
+        max_digits=15, decimal_places=2, default=0, verbose_name="Trop-perçu",
+        help_text="Part du montant reçu au-delà du solde dû, autorisée explicitement")
+    excedent_autorise_par = models.CharField(max_length=200, blank=True, default='', verbose_name="Excédent autorisé par")
+    date_validation = models.DateTimeField(null=True, blank=True, verbose_name="Date de validation")
+    valide_par_nom = models.CharField(max_length=200, blank=True, default='', verbose_name="Validé par")
+    caisse = models.ForeignKey(
+        'caisse.CaisseJournaliere', on_delete=models.PROTECT, null=True, blank=True, related_name='quittances',
+        verbose_name="Caisse qui a encaissé",
+    )
+    # Un reçu validé ne se modifie pas : il s'annule, garde son numéro, et un nouveau reçu est émis.
+    est_annulee = models.BooleanField(default=False, verbose_name="Annulé")
+    motif_annulation = models.CharField(max_length=300, blank=True, default='', verbose_name="Motif d'annulation")
+    annulee_par = models.CharField(max_length=200, blank=True, default='', verbose_name="Annulé par")
+    date_annulation = models.DateTimeField(null=True, blank=True, verbose_name="Date d'annulation")
+    caisse_annulation = models.ForeignKey(
+        'caisse.CaisseJournaliere', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='quittances_annulees', verbose_name="Caisse qui a rendu l'argent",
+    )
+
     date_creation = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
     date_modification = models.DateTimeField(auto_now=True)
 
@@ -107,13 +137,19 @@ class Quittance(models.Model):
         ordering = ['-date_creation']
 
     def __str__(self):
-        return f"{self.numero} — {self.montant} FCFA ({self.mode_paiement})"
+        return f"{self.reference} — {self.montant} FCFA ({self.mode_paiement})"
+
+    @property
+    def reference(self):
+        """Numéro à afficher : celui du reçu dès la validation, sinon le numéro provisoire."""
+        return self.numero_recu or self.numero
 
     def save(self, *args, **kwargs):
         if not self.numero:
             self.numero = self._generer_numero()
-        # Calcul automatique parts assurance/patient
-        if self.est_assure and self.taux_couverture:
+        # Calcul automatique parts assurance/patient. Règlement d'une facture : le montant
+        # est déjà la part de l'assureur (facturation.encaisser), rien à recalculer.
+        if self.est_assure and self.taux_couverture and not self.facture_id:
             self.montant_assurance = round(self.montant * self.taux_couverture / 100, 2)
             self.montant_patient = self.montant - self.montant_assurance
         super().save(*args, **kwargs)

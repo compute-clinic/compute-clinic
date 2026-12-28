@@ -395,9 +395,19 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
         if op.statut != 'approuve_directeur':
             return Response({'error': "L'ordre doit être approuvé par le directeur d'abord."}, status=400)
 
+        from django.core.exceptions import ValidationError as DjangoValidationError
         from django.db import transaction as db_transaction
+        from apps.caisse import facturation
+        from config.tenant_routing.transactions import alias_etablissement
 
         with atomic_etablissement():
+            # Paiement en espèces : il sort de la caisse ouverte, qui doit contenir la somme (2.4).
+            if op.mode_paiement == 'caisse':
+                try:
+                    op.caisse = facturation.caisse_pour_operation()
+                    facturation.verifier_disponible(op.caisse, op.montant)
+                except DjangoValidationError as exc:
+                    return Response({'error': exc.messages[0], 'code': exc.code_metier}, status=400)
             op.statut = 'execute'
             op.date_execution = timezone.now()
             op.save()
@@ -412,7 +422,11 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
                 op, created_by_nom=get_creator_display_name(request)
             )
             if not ok:
+                # Sans écriture, pas de paiement : avant, l'ordre restait « exécuté » malgré l'erreur.
+                db_transaction.set_rollback(True, using=alias_etablissement())
                 return Response({'error': err}, status=400)
+            if op.caisse:
+                facturation.actualiser_solde(op.caisse)
 
         from apps.comptabilite.audit_helper import audit_action
         from apps.messaging.events import OrdrePaiementExecuteEvent, build_event, TOPIC_ORDRE_PAIEMENT_EXECUTE

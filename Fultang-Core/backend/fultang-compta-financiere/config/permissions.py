@@ -110,3 +110,18 @@ class PeutEncaisser(BasePermission):
             valeurs = en_vigueur()
             return valeurs is None or valeurs.get('accueil.encaissement') == 'accueil'
         return False
+
+
+class PeutCorrigerEncaissement(BasePermission):
+    """
+    Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.
+
+    Séparation des responsabilités (feuille de route, principes de conception) : celui qui
+    tient la caisse n'efface pas seul une recette, sinon l'argent peut sortir sans contrôle.
+    """
+    message = ("L'annulation d'un reçu et l'avoir sont réservés au comptable financier ou à l'administrateur : "
+               "demandez-lui la correction.")
+    ROLES = {'ComptableFinancier', 'Admin'}
+
+    def has_permission(self, request, view):
+        return bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES)

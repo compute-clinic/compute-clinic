@@ -30,7 +30,16 @@ COMPTES_PAR_DEFAUT = {
     'salaires':             ('641', '6', "Rémunérations du personnel"),
     'produits_prestations': ('706', '7', "Prestations de services : ce que la clinique facture"),
     'report_a_nouveau':     ('12',  '1', "Report à nouveau : résultat reporté d'un exercice à l'autre"),
+    # Clôture de caisse (2.4) : SYSCOHADA, 658 charges diverses et 758 produits divers.
+    'ecart_caisse_manquant':  ('658', '6', "Écart de caisse : il manque de l'argent au comptage"),
+    'ecart_caisse_excedent':  ('758', '7', "Écart de caisse : il y a trop d'argent au comptage"),
 }
+
+# Produit crédité à la facturation d'un patient, par type de recette (2.2). Ces rôles
+# sont FACULTATIFS : sans ligne ParametreCompte, le compte est celui des prestations de
+# ce type au catalogue de l'établissement, puis le rôle « produits_prestations ».
+# Aucun numéro par défaut ici : les plans en place ne donnent pas le même sens à 705 et 706.
+TYPES_RECETTE = ('consultation', 'hospitalisation', 'laboratoire', 'pharmacie', 'imagerie', 'chirurgie', 'autre')
 
 # rôle → code du journal
 JOURNAUX_PAR_DEFAUT = {
@@ -52,6 +61,16 @@ TRESORERIE_PAR_MODE_QUITTANCE = {
     'mobile_money': 'mobile_money',
     'virement': 'banque',
     'assurance': 'clients',  # la créance sur l'assureur reste à recouvrer
+}
+
+# Mode de paiement d'un règlement → rôle du journal qui reçoit l'écriture (2.1).
+JOURNAL_PAR_MODE_QUITTANCE = {
+    'especes': 'caisse',
+    'cheque': 'banque',
+    'carte': 'banque',
+    'mobile_money': 'mobile_money',
+    'virement': 'banque',
+    'assurance': 'operations_diverses',
 }
 
 # Mode de paiement d'un ordre de paiement → rôle du compte de trésorerie crédité.
@@ -108,6 +127,27 @@ def compte(cle):
             f"le rôle « {cle} » exige un compte de classe {classe_attendue}."
         )
     return choisi
+
+
+def compte_produit(type_recette):
+    """Compte de produit (classe 7) crédité pour un type de recette facturé à un patient."""
+    from apps.comptabilite.models import ParametreCompte, PrestationDeService
+
+    parametre = ParametreCompte.objects.select_related('compte').filter(cle=f'produits_{type_recette}').first()
+    if parametre:
+        choisi = parametre.compte
+        if not choisi.actif or choisi.classe != '7':
+            raise ParametrageIncomplet(
+                f"Le compte {choisi.numero_compte} du rôle « produits_{type_recette} » doit être un compte "
+                "de produit (classe 7) actif."
+            )
+        return choisi
+    prestation = (
+        PrestationDeService.objects.select_related('compte_comptable')
+        .filter(type_prestation=type_recette, actif=True, compte_comptable__classe='7', compte_comptable__actif=True)
+        .order_by('code').first()
+    )
+    return prestation.compte_comptable if prestation else compte('produits_prestations')
 
 
 def journal(cle):

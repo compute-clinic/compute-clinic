@@ -17,6 +17,8 @@ class CaisseJournaliere(models.Model):
     solde_physique = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True, verbose_name="Solde physique (comptage réel)")
     solde_theorique = models.DecimalField(max_digits=15, decimal_places=2, default=0, verbose_name="Solde théorique (calculé)")
     ecart = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True, verbose_name="Écart")
+    motif_ecart = models.CharField(max_length=300, blank=True, default='', verbose_name="Motif de l'écart")
+    cloturee_par_nom = models.CharField(max_length=200, blank=True, default='', verbose_name="Clôturée par")
     statut = models.CharField(max_length=10, choices=STATUT_CHOICES, default='ouverte', verbose_name="Statut")
     libelle_periode = models.CharField(max_length=120, blank=True, default='', verbose_name="Libellé période")
     periode_debut = models.DateTimeField(null=True, blank=True, verbose_name="Début de période")
@@ -38,11 +40,29 @@ class CaisseJournaliere(models.Model):
         return cls.objects.filter(statut='ouverte').order_by('-periode_debut', '-date').first()
 
     def recalculer_solde_theorique(self):
-        """Recalcule le solde théorique : ouverture + recettes - dépenses menues."""
+        """Solde théorique (2.4) : ouverture + encaissements − décaissements."""
+        d = self.detail_theorique()
+        return (d['ouverture'] + d['encaissements'] - d['depenses_menues'] - d['ordres_paiement']
+                - d['recus_annules'])
+
+    def detail_theorique(self):
+        """Les termes du solde théorique. Seul l'argent liquide compte.
+
+        Un reçu annulé reste dans les encaissements de sa caisse ; l'argent rendu est une
+        sortie de la caisse qui l'a rendu (la même, ou celle du jour si la première est clôturée).
+        """
+        from decimal import Decimal
         from django.db.models import Sum
-        recettes = self.quittances_du_jour().aggregate(t=Sum('montant'))['t'] or 0
-        depenses = self.depenses.aggregate(t=Sum('montant'))['t'] or 0
-        return self.solde_ouverture + recettes - depenses
+
+        def total(qs):
+            return qs.aggregate(t=Sum('montant'))['t'] or Decimal('0')
+        return {
+            'ouverture': Decimal(str(self.solde_ouverture)),
+            'encaissements': total(self.quittances_du_jour()),
+            'depenses_menues': total(self.depenses),
+            'ordres_paiement': total(self.ordres_paiement.filter(statut='execute', mode_paiement='caisse')),
+            'recus_annules': total(self.quittances_annulees.filter(est_annulee=True, mode_paiement='especes')),
+        }
 
     def calculer_solde_theorique(self):
         """Alias rétrocompatibilité."""
@@ -54,13 +74,27 @@ class CaisseJournaliere(models.Model):
         Avant : seules les quittances datées du jour d'ouverture comptaient, si bien
         qu'une caisse ouverte la veille gardait le même solde théorique (CAI-6).
         Reprise de notre correction du 28/11.
+
+        Depuis le package 2, chaque reçu validé nomme sa caisse. La période ne sert plus
+        qu'aux anciens reçus, et ne remonte jamais avant la clôture de la caisse précédente :
+        deux caisses ouvertes le même jour comptaient toutes deux les reçus du matin.
         """
+        from django.db.models import Q
         from apps.caisse.models.quittance import Quittance
-        qs = Quittance.objects.filter(est_validee=True, mode_paiement='especes')
+        especes = Quittance.objects.filter(est_validee=True, mode_paiement='especes')
+        anciennes = self._quittances_de_la_periode(especes.filter(caisse=None))
+        return especes.filter(Q(caisse=self) | Q(pk__in=anciennes.values('pk')))
+
+    def _quittances_de_la_periode(self, qs):
         # Une caisse ouverte avant le début nominal de sa période (journée 07h–19h ouverte à
         # 05h) compte depuis son ouverture réelle : une quittance de 05h n'était pas comptée.
         bornes = [d for d in (self.periode_debut, getattr(self, 'date_creation', None)) if d]
         debut = min(bornes) if bornes else None
+        if self.date_creation:
+            precedente = (CaisseJournaliere.objects.filter(statut='fermee', date_fermeture__lte=self.date_creation)
+                          .exclude(pk=self.pk).aggregate(m=models.Max('date_fermeture'))['m'])
+            if precedente and debut:
+                debut = max(debut, precedente)
         if debut:
             qs = qs.filter(date_creation__gte=debut)
         else:

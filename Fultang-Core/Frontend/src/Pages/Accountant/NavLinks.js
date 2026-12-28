@@ -20,6 +20,11 @@ export const accountantNavLink = [
         link: '/accountant/comptabilisation',
     },
     {
+        name: 'Factures patients',
+        icon: FaFileAlt,
+        link: '/accountant/factures-patients',
+    },
+    {
         name: 'Journaux & Livres',
         icon: FaBookReader,
         subLinks: [

@@ -45,11 +45,27 @@ class QuittanceSerializer(serializers.ModelSerializer):
             'assurance_id', 'compte_tiers', 'journal', 'exercice',
             'caissier_id', 'caissier_uuid', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
             'prestations',
+            'numero_recu', 'facture', 'payeur', 'montant_excedent', 'date_validation', 'valide_par_nom',
+            'est_annulee', 'motif_annulation', 'annulee_par', 'date_annulation',
             'date_creation', 'date_modification',
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ]
         read_only_fields = ['id', 'numero', 'date_creation', 'date_modification',
-                            'montant_assurance', 'montant_patient', 'caissier_uuid']
+                            'montant_assurance', 'montant_patient', 'caissier_uuid',
+                            # Posés par le serveur : numéro de reçu, comptabilisation, rattachement à une
+                            # facture (POST /factures-patient/{id}/encaisser/) et annulation.
+                            'est_comptabilisee', 'numero_recu', 'facture', 'montant_excedent', 'date_validation',
+                            'valide_par_nom', 'est_annulee', 'motif_annulation', 'annulee_par', 'date_annulation']
+
+    def validate_montant(self, valeur):
+        if valeur <= 0:
+            raise serializers.ValidationError("Le montant doit être supérieur à zéro.")
+        return valeur
+
+    def validate_taux_couverture(self, valeur):
+        if valeur is not None and not 0 <= valeur <= 100:
+            raise serializers.ValidationError("Le taux de couverture doit être compris entre 0 et 100 %.")
+        return valeur
 
     # carnet : vendu à l'inscription ; soin : acte infirmier payé à l'unité (réglages de l'Axe 1)
     GENRES_ACTES = ('visite', 'examen', 'medicament', 'hospitalisation', 'carnet', 'soin')
@@ -88,8 +104,8 @@ class QuittanceListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Quittance
-        fields = ['id', 'numero', 'montant', 'motif', 'type_recette', 'mode_paiement',
-                  'est_validee', 'est_comptabilisee', 'date_creation', 'patient_id', 'session_id',
+        fields = ['id', 'numero', 'numero_recu', 'facture', 'est_annulee', 'montant', 'motif', 'type_recette',
+                  'mode_paiement', 'est_validee', 'est_comptabilisee', 'date_creation', 'patient_id', 'session_id',
                   'patient_nom']
 
     def get_patient_nom(self, obj):
@@ -115,11 +131,11 @@ class CaisseJournaliereSerializer(serializers.ModelSerializer):
         model = CaisseJournaliere
         fields = [
             'id', 'date', 'solde_ouverture', 'solde_physique',
-            'solde_theorique', 'ecart', 'statut', 'caissier_id',
+            'solde_theorique', 'ecart', 'motif_ecart', 'cloturee_par_nom', 'statut', 'caissier_id',
             'libelle_periode', 'periode_debut', 'periode_fin_prevue',
             'date_creation', 'date_fermeture',
         ]
-        read_only_fields = ['id', 'solde_theorique', 'ecart', 'date_creation']
+        read_only_fields = fields  # une caisse ne change que par « ouvrir » et « fermer »
 
     def to_representation(self, instance):
         # Caisse ouverte : solde théorique calculé à la lecture (CAI-6), jamais une valeur en retard.
@@ -135,6 +151,11 @@ class DepenseMenueSerializer(serializers.ModelSerializer):
         fields = ['id', 'caisse', 'montant', 'motif', 'categorie_sortie',
                   'caissier_id', 'date_creation']
         read_only_fields = ['id', 'date_creation']
+
+    def validate_montant(self, valeur):
+        if valeur <= 0:
+            raise serializers.ValidationError("Le montant doit être supérieur à zéro.")
+        return valeur
 
 
 class InventaireCaisseSerializer(serializers.ModelSerializer):

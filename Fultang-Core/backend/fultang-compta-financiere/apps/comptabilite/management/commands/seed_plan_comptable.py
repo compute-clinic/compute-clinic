@@ -84,6 +84,8 @@ class Command(BaseCommand):
             ("707", "Recettes maternité", 7, "produit"),
             ("708", "Autres recettes médicales", 7, "produit"),
             ("75", "Autres produits", 7, "produit"),
+            ("658", "Charges diverses — écarts de caisse", 6, "charge"),
+            ("758", "Produits divers — écarts de caisse", 7, "produit"),
             ("77", "Produits financiers", 7, "produit"),
         ]
 

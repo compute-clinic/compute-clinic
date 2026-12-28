@@ -109,7 +109,7 @@ class CaisseJournaliereTests(TestCase):
     def test_fermer_caisse(self):
         r = self.client.post('/api/caisse-journaliere/ouvrir/', {'solde_ouverture': '100000'}, format='json')
         cid = r.data['id']
-        r2 = self.client.patch(f'/api/caisse-journaliere/{cid}/fermer/', {'solde_physique': '98000'}, format='json')
+        r2 = self.client.patch(f'/api/caisse-journaliere/{cid}/fermer/', {'solde_physique': '98000', 'motif_ecart': 'Erreur de rendu de monnaie'}, format='json')
         self.assertEqual(r2.status_code, status.HTTP_200_OK)
         self.assertEqual(r2.data['statut'], 'fermee')
 

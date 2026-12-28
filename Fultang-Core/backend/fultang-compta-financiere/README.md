@@ -152,6 +152,12 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 |---------|----------|-------------|
 | `GET/POST` | `/api/quittances/` | Lister / Créer une quittance |
 | `GET` | `/api/quittances/{id}/` | Détail d'une quittance |
+| `GET` | `/api/quittances/{id}/recu/` | Contenu du reçu : montant en chiffres et en lettres, payeur, motif, facture |
+| `POST` | `/api/quittances/{id}/annuler/` | Annuler un reçu validé — corps : `motif` (comptable, administrateur) |
+| `GET/POST` | `/api/factures-patient/` | Factures patient ; créer avec `encaissement` facultatif (`?statut=`, `?patient_id=`, `?en_cours=1`) |
+| `POST` | `/api/factures-patient/{id}/encaisser/` | Règlement total ou partiel → reçu `REC-…` |
+| `POST` | `/api/factures-patient/{id}/avoir/` | Avoir — corps : `motif`, `montant` (absent : total) (comptable, administrateur) |
+| `GET` | `/api/factures-patient/{id}/historique/` | Facture, règlements, annulations, avoirs et solde après chacun |
 | `GET` | `/api/quittances/du_jour/` | Quittances du jour (nombre + total) |
 | `GET` | `/api/quittances/du_mois/` | Quittances du mois en cours |
 | `GET` | `/api/quittances/a_comptabiliser/` | Quittances en attente de comptabilisation |
@@ -160,10 +166,10 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/quittances/statistiques_avancees/` | Évolution mensuelle |
 | `GET` | `/api/quittances/export_csv/` | Export CSV par période |
 | `POST` | `/api/caisse-journaliere/ouvrir/` | Ouvrir la caisse du jour |
-| `PATCH` | `/api/caisse-journaliere/{id}/fermer/` | Fermer avec comptage physique |
+| `PATCH` | `/api/caisse-journaliere/{id}/fermer/` | Fermer — corps : `solde_physique`, et `motif_ecart` si l'argent compté diffère du solde théorique |
 | `POST` | `/api/inventaires-caisse/` | Créer un inventaire mensuel |
 | `PATCH` | `/api/inventaires-caisse/{id}/clore/` | Clôturer l'inventaire |
-| `GET/POST` | `/api/depenses-menues/` | Dépenses menues |
+| `GET/POST` | `/api/depenses-menues/` | Dépenses menues (caisse ouverte, montant disponible) |
 | `GET/POST` | `/api/cheques/` | Gestion des chèques |
 | `POST` | `/api/cheques/{id}/encaisser/` | Encaisser un chèque |
 | `GET` | `/api/cheques/non-encaisses/` | Chèques en attente |
@@ -244,6 +250,7 @@ python manage.py test apps.sorties --settings=config.settings_test -v 2
 | Module | Fichier | Tests |
 |--------|---------|-------|
 | Caisse | `apps/caisse/tests.py` | Création quittance, quittance assurée (calcul parts), quittances du jour, ouverture/fermeture caisse, double ouverture refusée |
+| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, règlements partiels, trop-perçu, avoirs, clôture ; opérations simultanées (sur PostgreSQL) |
 | Comptabilité | `apps/comptabilite/tests.py` | CRUD comptes/journaux/exercices, écriture équilibrée, écriture déséquilibrée (→ 400), validation, double validation refusée, balance, grand livre |
 | Sorties | `apps/sorties/tests.py` | CRUD catégories/fournisseurs, demande d'achat + évaluation, ordres de paiement + workflow complet |
 

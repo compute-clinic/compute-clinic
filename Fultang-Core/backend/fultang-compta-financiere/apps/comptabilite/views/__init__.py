@@ -1315,7 +1315,7 @@ class TableauDeBordViewSet(viewsets.ViewSet):
         from apps.caisse.models import Quittance
 
         qt_attente_qs = Quittance.objects.filter(
-            est_validee=True, est_comptabilisee=False, exercice=exercice
+            est_validee=True, est_annulee=False, est_comptabilisee=False, exercice=exercice
         ) if exercice else Quittance.objects.none()
         recettes_en_attente = qt_attente_qs.aggregate(t=Sum('montant'))['t'] or 0
         nb_quittances_attente = qt_attente_qs.count()
@@ -1423,6 +1423,7 @@ class TableauDeBordViewSet(viewsets.ViewSet):
 
             recettes_attente = Quittance.objects.filter(
                 est_validee=True,
+                est_annulee=False,
                 est_comptabilisee=False,
                 date_creation__year=annee,
                 date_creation__month=mois,

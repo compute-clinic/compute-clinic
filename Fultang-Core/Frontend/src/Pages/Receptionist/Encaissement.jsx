@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Wallet, RefreshCw, Lock, Unlock } from 'lucide-react';
-import { Button, InputNumber, Modal, message } from 'antd';
+import { Button, Input, InputNumber, Modal, message } from 'antd';
 import { DashBoard } from '../../GlobalComponents/DashBoard';
 import { receptionistNavLink } from './receptionistNavLink.js';
 import PatientsList from '../Cashier/PatientsList.jsx';
@@ -71,6 +71,7 @@ export function Encaissement() {
 
     const cloturer = () => {
         let solde = Number(caisse?.solde_theorique || 0);
+        let motif = '';
         Modal.confirm({
             title: 'Clôturer la caisse du jour ?',
             content: (
@@ -78,17 +79,20 @@ export function Encaissement() {
                     <p className="text-sm text-gray-600 mb-2">
                         Montant compté dans la caisse (FCFA). Montant attendu : {Number(caisse?.solde_theorique || 0).toLocaleString('fr-FR')}.
                     </p>
-                    <InputNumber defaultValue={solde} min={0} className="w-full" onChange={(v) => { solde = v ?? 0; }} />
+                    <InputNumber defaultValue={solde} min={0} className="w-full" onChange={(v) => { solde = v; }} />
+                    <p className="text-sm text-gray-600 mt-3 mb-2">Motif de l&apos;écart, si le montant compté est différent :</p>
+                    <Input.TextArea rows={2} maxLength={300} onChange={(e) => { motif = e.target.value; }} />
                 </div>
             ),
             okText: 'Clôturer', cancelText: 'Annuler',
             onOk: async () => {
                 try {
-                    await fermerCaisse(caisse.id, { solde_physique: solde });
+                    await fermerCaisse(caisse.id, { solde_physique: solde, motif_ecart: motif });
                     message.success('Caisse clôturée.');
                     await chargerCaisse();
                 } catch (e) {
-                    message.error(formatApiError(e, "La caisse n'a pas pu être clôturée."));
+                    message.error(formatApiError(e, "La caisse n'a pas pu être clôturée."), 6);
+                    throw e; // la fenêtre reste ouverte : le motif demandé peut être saisi
                 }
             },
         });

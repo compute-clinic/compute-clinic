@@ -151,5 +151,7 @@ export const AppRoutesPaths = {
     cashierQuittancesValidees: "/cashier/quittances/validees",
     accountantFournisseurs: "/accountant/fournisseurs",
     accountantCheques: "/accountant/cheques",
+    accountantFacturesPatients: '/accountant/factures-patients',
+    cashierFacturesPatients: '/cashier/factures',
     accountantPrestations: "/accountant/prestations",
 }

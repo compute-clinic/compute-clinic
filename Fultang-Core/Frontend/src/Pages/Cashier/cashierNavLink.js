@@ -20,6 +20,11 @@ export const cashierNavLink = [
         link: '/cashier/decaissements',
     },
     {
+        name: 'Factures patients',
+        icon: MdReceiptLong,
+        link: '/cashier/factures',
+    },
+    {
         name: 'Quittances validées',
         icon: MdReceiptLong,
         link: '/cashier/quittances/validees',

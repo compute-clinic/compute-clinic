@@ -142,6 +142,8 @@ export function AppRoute() {
     const AuditLogsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Audit/AuditLogs.jsx")).AuditLogsPage }));
     const AchatsGestionPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Achats/AchatsGestion.jsx")).AchatsGestionPage }));
     const FournisseursPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Fournisseurs/Fournisseurs.jsx")).FournisseursPage }));
+    const AccountantFacturesPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Quittances/FacturesPatientsPage.jsx")).AccountantFacturesPatientsPage }));
+    const CashierFacturesPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/FacturesPatientsPage.jsx")).CashierFacturesPatientsPage }));
     const ChequesPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Cheques/Cheques.jsx")).ChequesPage }));
     const PrestationsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Prestations/Prestations.jsx")).PrestationsPage }));
 
@@ -294,6 +296,8 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.accountantAuditLog} element={<AuditLogsPage />} />
                 <Route path={AppRoutesPaths.accountantFournisseurs} element={<FournisseursPage />} />
                 <Route path={AppRoutesPaths.accountantCheques} element={<ChequesPage />} />
+                <Route path={AppRoutesPaths.accountantFacturesPatients} element={<AccountantFacturesPatientsPage />} />
+                <Route path={AppRoutesPaths.cashierFacturesPatients} element={<CashierFacturesPatientsPage />} />
                 <Route path={AppRoutesPaths.accountantPrestations} element={<PrestationsPage />} />
 
                 {/* Cashier Module Routes */}

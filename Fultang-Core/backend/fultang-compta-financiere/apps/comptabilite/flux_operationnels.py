@@ -61,7 +61,7 @@ def get_recettes_operationnelles(annee=None, exercice=None, date_debut=None, dat
     from apps.caisse.models import Quittance
 
     annee, date_debut, date_fin = _date_filters(annee, exercice, date_debut, date_fin)
-    qs = Quittance.objects.filter(est_validee=True)
+    qs = Quittance.objects.filter(est_validee=True, est_annulee=False)
     if exercice is not None:
         qs = qs.filter(exercice=exercice)
     elif annee:

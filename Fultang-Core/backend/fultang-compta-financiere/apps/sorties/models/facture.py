@@ -85,6 +85,12 @@ class OrdrePaiement(models.Model):
     beneficiaire = models.CharField(max_length=200, blank=True)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_execution = models.DateTimeField(null=True, blank=True)
+    # Paiement en espèces : la caisse d'où l'argent est sorti (solde théorique, 2.4).
+    caisse = models.ForeignKey(
+        'caisse.CaisseJournaliere', on_delete=models.PROTECT,
+        related_name='ordres_paiement', null=True, blank=True, editable=False,
+        verbose_name="Caisse qui a payé",
+    )
 
     class Meta:
         verbose_name = "Ordre de Paiement"
