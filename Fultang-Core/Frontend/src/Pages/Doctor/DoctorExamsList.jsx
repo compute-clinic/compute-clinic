@@ -6,6 +6,7 @@ import { Loading } from "../../GlobalComponents/Loading.jsx";
 import { doctorApi } from "../../services/doctorApi.js";
 import { FlaskConical, Search, CheckCircle, Clock, Plus, X } from 'lucide-react';
 import { libelleStatutExamen } from '../../Utils/statutExamen.js';
+import { notifier } from "../../Utils/notifier.js";
 
 export const DoctorExamsList = () => {
     const [examens, setExamens] = useState([]);
@@ -71,8 +72,8 @@ export const DoctorExamsList = () => {
             });
             setSelectedExam(null);
             await fetchExamens();
-        } catch {
-            alert('Erreur lors de la saisie du résultat.');
+        } catch (error) {
+            notifier.erreur('Erreur lors de la saisie du résultat.', error);
         } finally {
             setIsSaving(false);
         }

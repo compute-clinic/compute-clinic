@@ -15,6 +15,7 @@ import {
 import jsPDF from "jspdf";
 import { materielMedicalApi, sortieApi, ligneSortieApi, getPersonnelId } from "../../services/comptabiliteMatiereApi";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { notifier } from "../../Utils/notifier.js";
 
 export function PharmacistDailySales() {
     // États
@@ -148,14 +149,14 @@ export function PharmacistDailySales() {
         // Validation
         const hasEmptyArticle = saleForm.articles.some(a => !a.materialCode || !a.quantity);
         if (hasEmptyArticle) {
-            alert("Veuillez remplir tous les articles !");
+            notifier.avertir("Veuillez remplir tous les articles.");
             return;
         }
 
         // Vérifier les quantités disponibles
         for (const article of saleForm.articles) {
             if (parseInt(article.quantity) > article.stockDisponible) {
-                alert(`Stock insuffisant pour ${article.materialName}. Disponible: ${article.stockDisponible}`);
+                notifier.avertir(`Stock insuffisant pour ${article.materialName}. Disponible: ${article.stockDisponible}`);
                 return;
             }
         }

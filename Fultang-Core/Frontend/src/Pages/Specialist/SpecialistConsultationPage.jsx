@@ -15,6 +15,7 @@ import { useAuthentication } from "../../Utils/Provider.jsx";
 import { getSpecialtyFields } from "../../constants/specialtyConsultationFields.js";
 
 import { ROUTES } from '../../constants/apiRoutes';
+import { notifier, confirmer } from "../../Utils/notifier.js";
 export const SpecialistConsultationPage = () => {
     const [searchParams] = useSearchParams();
     const patientId = searchParams.get('patient');
@@ -119,7 +120,7 @@ export const SpecialistConsultationPage = () => {
             setSymptomes([...symptomes, added]);
             setNewSymptome({ nom: '', description: '', date_apparition: '' });
         } catch (error) {
-            alert("Erreur lors de l'ajout du symptôme");
+            notifier.erreur("Erreur lors de l'ajout du symptôme", error);
         } finally {
             setIsSaving(false);
         }
@@ -134,7 +135,7 @@ export const SpecialistConsultationPage = () => {
             setDiagnostics([...diagnostics, added]);
             setNewDiagnostic({ libelle: '', description: '', type: 'PRINCIPAL' });
         } catch (error) {
-            alert("Erreur lors de l'ajout du diagnostic");
+            notifier.erreur("Erreur lors de l'ajout du diagnostic", error);
         } finally {
             setIsSaving(false);
         }
@@ -159,7 +160,7 @@ export const SpecialistConsultationPage = () => {
             setPrescriptions([...prescriptions, added]); 
             setNewPrescription({ medicament: '', posologie: '', duree: '' });
         } catch (error) {
-            alert("Erreur lors de la prescription");
+            notifier.erreur("Erreur lors de la prescription", error);
         } finally {
             setIsSaving(false);
         }
@@ -180,7 +181,7 @@ export const SpecialistConsultationPage = () => {
             setExamens([...examens, added]);
             setNewExamen({ nom_examen: '', motif: '' });
         } catch (error) {
-            alert("Erreur lors de la prescription d'examen");
+            notifier.erreur("Erreur lors de la prescription d'examen", error);
         } finally {
             setIsSaving(false);
         }
@@ -192,17 +193,22 @@ export const SpecialistConsultationPage = () => {
         try {
             setIsSaving(true);
             await doctorApi.createHospitalisation(visiteId, hospitalisation);
-            alert("Demande d'hospitalisation envoyée avec succès.");
+            notifier.succes("Demande d'hospitalisation envoyée.");
             setHospitalisation({ service: '', motif: '', urgence: false });
         } catch (error) {
-            alert("Erreur lors de la demande d'hospitalisation.");
+            notifier.erreur("Erreur lors de la demande d'hospitalisation.", error);
         } finally {
             setIsSaving(false);
         }
     };
 
     const handleTerminerConsultation = async () => {
-        if(window.confirm("Voulez-vous clôturer cette consultation spécialisée ?")) {
+        const oui = await confirmer({
+            titre: 'Terminer cette consultation spécialisée ?',
+            contenu: "Le patient quittera votre salle d'attente. Sa sortie sera enregistrée à l'accueil.",
+            oui: 'Terminer la consultation',
+        });
+        if (oui) {
             try {
                 // Le médecin termine ses soins ; la sortie (clôture de la visite) se fait
                 // à l'accueil après règlement de tous les frais (RG-WP-005).
@@ -225,7 +231,7 @@ export const SpecialistConsultationPage = () => {
                 }
                 navigate(AppRoutesPaths.specialistPage);
             } catch (error) {
-                alert("Erreur lors de la clôture.");
+                notifier.erreur("Erreur lors de la clôture.", error);
             }
         }
     };
@@ -377,8 +383,12 @@ export const SpecialistConsultationPage = () => {
                                                 <button
                                                     type="button"
                                                     onClick={async () => {
-                                                        await doctorApi.updateConsultation(consultationId, { champs_specialite: champsSpecialite });
-                                                        alert('Champs spécialité enregistrés.');
+                                                        try {
+                                                            await doctorApi.updateConsultation(consultationId, { champs_specialite: champsSpecialite });
+                                                            notifier.succes('Champs de la spécialité enregistrés.');
+                                                        } catch (error) {
+                                                            notifier.erreur("Les champs de la spécialité n'ont pas été enregistrés.", error);
+                                                        }
                                                     }}
                                                     className="px-4 py-2 bg-primary-start text-white rounded-lg font-bold"
                                                 >

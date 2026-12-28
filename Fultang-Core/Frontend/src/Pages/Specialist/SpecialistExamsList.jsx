@@ -4,6 +4,7 @@ import { specialistNavLink } from "./lib/specialistNavLink.js";
 import { Loading } from "../../GlobalComponents/Loading.jsx";
 import { doctorApi } from "../../services/doctorApi.js";
 import { FlaskConical, Search, CheckCircle, Clock, Microscope } from 'lucide-react';
+import { notifier } from "../../Utils/notifier.js";
 
 export const SpecialistExamsList = () => {
     const [examens, setExamens] = useState([]);
@@ -92,7 +93,7 @@ export const SpecialistExamsList = () => {
             handleCloseModal();
             fetchExamens();
         } catch (error) {
-            alert("Erreur lors de l'enregistrement du résultat.");
+            notifier.erreur("Erreur lors de l'enregistrement du résultat.", error);
         } finally {
             setIsSaving(false);
         }

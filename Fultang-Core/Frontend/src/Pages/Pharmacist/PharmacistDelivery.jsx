@@ -4,7 +4,7 @@ import { PharmacistNavLink } from "./PharmacistNavLink.js";
 import { Filter, X, Link, CheckCircle, Loader2, Package } from "lucide-react";
 import { getPrescriptions, delivrerMedicament } from "../../services/pharmacistApi.js";
 import { quantiteNombre } from "../../Utils/pharmacieStock.js";
-import { formatApiError } from "../../Utils/formatApiError.js";
+import { notifier } from "../../Utils/notifier.js";
 
 export const PharmacistDelivery = () => {
   const [deliveryData, setDeliveryData] = useState([]);
@@ -68,7 +68,7 @@ export const PharmacistDelivery = () => {
       // Entretiens de terrain (CHU) : le pharmacien remet le médicament sur présentation
       // du reçu de caisse ; seule l'urgence avérée passe avant le paiement.
       if (pres && !pres.paiement_valide && !pres.urgence) {
-        alert(`${pres.nom} n'est pas encore payé : envoyez le patient à la caisse, puis délivrez sur présentation du reçu.`);
+        notifier.avertir(`${pres.nom} n'est pas encore payé : envoyez le patient à la caisse, puis délivrez sur présentation du reçu.`);
         return;
       }
       // PHA-4, PHA-6, PHA-7 : le serveur vérifie le stock, enregistre la vente et le fait
@@ -126,7 +126,7 @@ export const PharmacistDelivery = () => {
 
     } catch (e) {
       console.error("Erreur lors de la délivrance", e);
-      alert(formatApiError(e, "Erreur lors de la délivrance."));
+      notifier.erreur("Erreur lors de la délivrance.", e);
     } finally {
       setDelivering(prev => ({ ...prev, [prescriptionId]: false }));
     }

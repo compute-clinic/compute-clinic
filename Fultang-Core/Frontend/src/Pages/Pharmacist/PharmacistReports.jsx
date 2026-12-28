@@ -21,6 +21,7 @@ import jsPDF from "jspdf";
 import { personnelApi, rapportApi } from "../../services/comptabiliteMatiereApi";
 import { getLoggedPersonnelId, formatPersonnelOption, getPersonnelUuid } from "../../Utils/personnelUtils";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { notifier } from "../../Utils/notifier.js";
 
 export function PharmacistReports() {
     const [loading, setLoading] = useState(true);
@@ -138,7 +139,7 @@ export function PharmacistReports() {
         e.preventDefault();
 
         if (!reportForm.objet.trim() || !reportForm.corps.trim()) {
-            alert("Veuillez remplir l'objet et le corps du rapport !");
+            notifier.avertir("Veuillez remplir l'objet et le corps du rapport.");
             return;
         }
 

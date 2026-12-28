@@ -1,10 +1,11 @@
 import loginBackground from "../../assets/logIn.png";
 import { FaExclamation } from "react-icons/fa";
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Wait from "../Modals/wait.jsx";
 import { Eye, EyeOff } from 'lucide-react';
 import { AppRoutesPaths as appRouterPaths } from "../../Router/appRouterPaths.js";
+import { CLE_SESSION_EXPIREE } from "../../Utils/setupAuthRefresh.js";
 import { useAuthentication } from "../../Utils/Provider.jsx";
 import { ChangePasswordModal } from "../../GlobalComponents/ChangePasswordModal.jsx";
 import { useTranslation } from "react-i18next";
@@ -19,8 +20,11 @@ export function LoginPage() {
 
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
-    const [loginError, setLoginError] = useState("");
-    const [isLoginErrorPresent, setIsLoginErrorPresent] = useState(false);
+    const [sessionExpiree] = useState(() => sessionStorage.getItem(CLE_SESSION_EXPIREE) === '1');
+    const [loginError, setLoginError] = useState(
+        sessionExpiree ? "Votre session a expiré (30 minutes d'inactivité). Reconnectez-vous." : "");
+    const [isLoginErrorPresent, setIsLoginErrorPresent] = useState(sessionExpiree);
+    useEffect(() => { sessionStorage.removeItem(CLE_SESSION_EXPIREE); }, []);
     const [showPassword, setShowPassword] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [pendingRole, setPendingRole] = useState(null);
@@ -135,7 +139,8 @@ export function LoginPage() {
                 break;
             default:
                 console.warn('Role non reconnu:', role);
-                alert(`Connexion réussie mais redirection non configurée pour le rôle: ${role}`);
+                setIsLoginErrorPresent(true);
+                setLoginError(`Connexion réussie, mais aucune page n'est prévue pour le rôle « ${role} ». Prévenez l'administrateur.`);
         }
     }
 

@@ -19,6 +19,7 @@ import {
 import jsPDF from "jspdf";
 import { materielMedicalApi, archiveInventaireApi, ligneArchiveApi, getPersonnelId } from "../../services/comptabiliteMatiereApi";
 import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { notifier } from "../../Utils/notifier.js";
 
 const isArchiveCloturee = (statut) => statut === "CLOTURE" || statut === "TERMINE";
 
@@ -202,7 +203,7 @@ export function PharmacistInventory() {
         // Vérifier que toutes les quantités sont remplies
         const hasEmpty = medications.some(m => m.nouvelleQuantite === "");
         if (hasEmpty) {
-            alert("Veuillez remplir toutes les nouvelles quantités !");
+            notifier.avertir("Veuillez remplir toutes les nouvelles quantités.");
             return;
         }
 
@@ -401,7 +402,7 @@ export function PharmacistInventory() {
     // Fonction pour exporter le nouveau stock en PDF
     function exportNouveauStockToPDF(archive) {
         if (!isArchiveCloturee(archive.statut)) {
-            alert("Le nouveau stock n'est pas encore disponible pour cette archive.");
+            notifier.avertir("Le nouveau stock n'est pas encore disponible pour cette archive.");
             return;
         }
 
@@ -473,7 +474,7 @@ export function PharmacistInventory() {
     // Fonction pour exporter les différences en PDF
     function exportDifferencesToPDF(archive) {
         if (!isArchiveCloturee(archive.statut)) {
-            alert("Les différences ne sont pas encore disponibles pour cette archive.");
+            notifier.avertir("Les différences ne sont pas encore disponibles pour cette archive.");
             return;
         }
 

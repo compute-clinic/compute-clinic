@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { formatApiError } from "../Utils/formatApiError.js";
 import axiosInstance from '../Utils/axiosInstance';
 import {
   getAllExams,
@@ -10,6 +9,7 @@ import {
 } from '../services/laboratoryApi';
 
 import { ROUTES } from '../constants/apiRoutes';
+import { notifier } from "../Utils/notifier.js";
 // ─── Cache patient en mémoire ────────────────────────────────────────────────
 const patientCache = new Map();
 
@@ -196,7 +196,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur enregistrement prélèvement", err);
-      alert(formatApiError(err, "Erreur lors de l'enregistrement du prélèvement."));
+      notifier.erreur("Erreur lors de l'enregistrement du prélèvement.", err);
     }
   };
 
@@ -210,7 +210,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur enregistrement résultats", err);
-      alert(formatApiError(err, "Erreur lors de l'enregistrement des résultats."));
+      notifier.erreur("Erreur lors de l'enregistrement des résultats.", err);
     }
   };
 
@@ -223,7 +223,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur signalement critique", err);
-      alert("Erreur lors du signalement : " + (err.response?.data ? JSON.stringify(err.response.data) : err.message));
+      notifier.erreur("Erreur lors du signalement.", err);
     }
   };
 
@@ -233,7 +233,7 @@ export const useLaboratoryData = () => {
       await fetchData();
     } catch (err) {
       console.error("Erreur validation résultat", err);
-      alert("Erreur lors de la validation : " + (err.response?.data ? JSON.stringify(err.response.data) : err.message));
+      notifier.erreur("Erreur lors de la validation.", err);
     }
   };
 

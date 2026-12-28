@@ -13,6 +13,7 @@ import {
     HeartPulse, Weight, Ruler, Thermometer, Activity, Download
 } from 'lucide-react';
 import { downloadPatientDossierPdf } from '../../Utils/exportPatientDossierPdf.js';
+import { notifier } from "../../Utils/notifier.js";
 
 export const DoctorPatientMedicalFolder = () => {
     const { id } = useParams();
@@ -58,7 +59,7 @@ export const DoctorPatientMedicalFolder = () => {
             downloadPatientDossierPdf(patientData, visites);
         } catch (error) {
             console.error('Export dossier impossible', error);
-            alert('Impossible de générer le dossier PDF.');
+            notifier.erreur('Impossible de générer le dossier PDF.');
         } finally {
             setIsExporting(false);
         }

@@ -22,6 +22,7 @@ import { getServiceId } from "../../constants/personnelPostes.js";
 
 import { ROUTES, urlPasserelle } from '../../constants/apiRoutes';
 import { Modal, message } from 'antd';
+import { notifier } from "../../Utils/notifier.js";
 
 const STATUTS_HOSPITALISATION = {
     EN_ATTENTE_LIT: 'En attente du lit',
@@ -110,7 +111,7 @@ export const ConsultationPage = () => {
                 const msg = visite.paiement_valide
                     ? "Le délai de validité du paiement est expiré — le patient doit repasser à la caisse."
                     : "Ce patient a été envoyé à la caisse : le dossier n'est visible qu'après règlement.";
-                alert(msg);
+                notifier.avertir(msg);
                 navigate(AppRoutesPaths.doctorPage);
                 return;
             }
@@ -192,7 +193,7 @@ export const ConsultationPage = () => {
             const patientVisites = await doctorApi.getPatientVisites(patientId);
             downloadPatientDossierPdf(patientData, patientVisites);
         } catch {
-            alert('Impossible de générer le dossier PDF.');
+            notifier.erreur('Impossible de générer le dossier PDF.');
         } finally {
             setIsExportingDossier(false);
         }
@@ -207,7 +208,7 @@ export const ConsultationPage = () => {
             setSymptomes([...symptomes, added]);
             setNewSymptome({ nom: '', description: '', date_apparition: '' });
         } catch (error) {
-            alert("Erreur lors de l'ajout du symptôme");
+            notifier.erreur("Erreur lors de l'ajout du symptôme", error);
         } finally {
             setIsSaving(false);
         }
@@ -224,8 +225,8 @@ export const ConsultationPage = () => {
             });
             setExamenPhysiqueEnregistre(updated.examen_physique || examenPhysique.trim());
             setExamenPhysique('');
-        } catch {
-            alert('Erreur lors de l\'enregistrement de l\'examen physique.');
+        } catch (error) {
+            notifier.erreur('Erreur lors de l\'enregistrement de l\'examen physique.', error);
         } finally {
             setIsSaving(false);
         }
@@ -245,7 +246,7 @@ export const ConsultationPage = () => {
             setDiagnostics([...diagnostics, added]);
             setNewDiagnostic({ libelle: '', description: '', type_diagnostic: 'ETIOLOGIQUE' });
         } catch (error) {
-            alert("Erreur lors de l'ajout du diagnostic");
+            notifier.erreur("Erreur lors de l'ajout du diagnostic", error);
         } finally {
             setIsSaving(false);
         }
@@ -271,7 +272,7 @@ export const ConsultationPage = () => {
             setPrescriptions([...prescriptions, added]); 
             setNewPrescription({ medicament: '', posologie: '', duree: '' });
         } catch (error) {
-            alert("Erreur lors de la prescription");
+            notifier.erreur("Erreur lors de la prescription", error);
         } finally {
             setIsSaving(false);
         }
@@ -280,7 +281,7 @@ export const ConsultationPage = () => {
     const handleAddExamen = async (e) => {
         e.preventDefault();
         if (!newExamen.nom_examen?.trim()) {
-            alert("Le nom de l'examen est obligatoire.");
+            notifier.avertir("Le nom de l'examen est obligatoire.");
             return;
         }
         try {
@@ -297,7 +298,7 @@ export const ConsultationPage = () => {
             setExamens([...examens, added]);
             setNewExamen({ nom_examen: '', motif: '', categorie: 'BIOLOGIE', prestation_id: '' });
         } catch (error) {
-            alert("Erreur lors de la prescription d'examen");
+            notifier.erreur("Erreur lors de la prescription d'examen", error);
         } finally {
             setIsSaving(false);
         }
@@ -315,7 +316,7 @@ export const ConsultationPage = () => {
             setOrientations([...orientations, added]);
             setNewOrientation({ specialite: '', motif: '' });
         } catch (error) {
-            alert("Erreur lors de l'orientation spécialiste.");
+            notifier.erreur("Erreur lors de l'orientation spécialiste.", error);
         } finally {
             setIsSaving(false);
         }
@@ -332,12 +333,12 @@ export const ConsultationPage = () => {
                 motif: hospitalisation.motif,
                 urgence: hospitalisation.urgence,
             });
-            alert("Demande envoyée à l'infirmier du service. Il confirmera si le patient est effectivement hospitalisé.");
+            notifier.succes("Demande envoyée à l'infirmier du service. Il confirmera si le patient est effectivement hospitalisé.");
             setHospitalisation({ service: '', service_id: '', motif: '', urgence: false });
             const hosps = await doctorApi.getHospitalisations({ visite: visiteId });
             setDemandesHosp(Array.isArray(hosps) ? hosps : []);
         } catch (error) {
-            alert("Erreur lors de la demande d'hospitalisation.");
+            notifier.erreur("Erreur lors de la demande d'hospitalisation.", error);
         } finally {
             setIsSaving(false);
         }
@@ -384,7 +385,7 @@ export const ConsultationPage = () => {
                     || (error.response?.status === 402
                         ? "Clôture impossible : aucun règlement n'est enregistré à la caisse."
                         : "Erreur lors de la clôture.");
-                alert(msg);
+                notifier.erreur(msg);
             }
         }
     };

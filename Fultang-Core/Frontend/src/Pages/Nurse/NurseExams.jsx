@@ -7,6 +7,7 @@ import { Loading } from "../../GlobalComponents/Loading.jsx";
 import { nurseApi } from "../../services/nurseApi.js";
 import { AppRoutesPaths } from "../../Router/appRouterPaths.js";
 import { FlaskConical, Search, Clock, FileText, AlertCircle, ChevronRight, Syringe, Stethoscope } from 'lucide-react';
+import { notifier } from "../../Utils/notifier.js";
 
 const CATEGORIE_LABELS = {
     BIOLOGIE: 'Biologie',
@@ -45,7 +46,7 @@ export const NurseExams = () => {
 
     const handleOpenResult = (ex) => {
         if (ex.statut === 'REALISE' || ex.statut === 'VALIDE') {
-            alert('Les résultats finaux sont consultables par le médecin prescripteur.');
+            notifier.info('Les résultats finaux sont consultables par le médecin prescripteur.');
             return;
         }
         navigate(AppRoutesPaths.consultationHistoryPage.replace(':id', ex.patient.id || ex.patient?.id));

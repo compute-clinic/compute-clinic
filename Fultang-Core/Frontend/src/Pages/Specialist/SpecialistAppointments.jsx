@@ -5,6 +5,7 @@ import { Loading } from "../../GlobalComponents/Loading.jsx";
 import { doctorApi } from "../../services/doctorApi.js";
 import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { STATUT_CONFIG, isOverdue } from "../../Utils/statutRdv.js";
+import { Modal } from 'antd';
 
 const StatutBadge = ({ statut }) => {
     const cfg = STATUT_CONFIG[statut] || { label: statut || '—', color: 'bg-gray-50 text-gray-600 border-gray-200' };
@@ -54,7 +55,17 @@ export const SpecialistAppointments = () => {
 
     const handleEventClick = (apt) => {
         const timeStr = new Date(apt.date_heure).toLocaleString('fr-FR');
-        alert(`Patient: ${apt.patient?.nom} ${apt.patient?.prenom}\nHeure: ${timeStr}\nMotif: ${apt.motif}\nType: ${apt.type_consultation}\nStatut: ${apt.statut}`);
+        Modal.info({
+            title: `${apt.patient?.nom || ''} ${apt.patient?.prenom || ''}`.trim() || 'Rendez-vous',
+            content: (
+                <>
+                    <p>Heure : {timeStr}</p>
+                    <p>Motif : {apt.motif || '—'}</p>
+                    <p>Statut : {STATUT_CONFIG[apt.statut]?.label || apt.statut}</p>
+                </>
+            ),
+            okText: 'Fermer',
+        });
     };
 
     return (

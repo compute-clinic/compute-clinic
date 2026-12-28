@@ -14,6 +14,7 @@ import {
   getPatientAllergies,
   checkMedicamentEnStock
 } from "../../services/pharmacistApi.js";
+import { notifier, confirmer } from "../../Utils/notifier.js";
 
 export const PharmacistPrescriptions = () => {
   const [prescriptionsData, setPrescriptionsData] = useState([]);
@@ -130,11 +131,21 @@ export const PharmacistPrescriptions = () => {
       })
       .filter(x => x.motifs.length);
     const aValider = item.medications.filter(med => !aSignaler.some(x => x.med.id === med.id));
-    if (aSignaler.length && !window.confirm(
-      'Ces médicaments ne seront pas validés et seront signalés au médecin :\n'
-      + aSignaler.map(x => `• ${x.med.nom} — ${x.motifs.join(' ; ')}`).join('\n')
-      + (aValider.length ? `\n\nValider les ${aValider.length} autre(s) ?` : '\n\nContinuer ?')
-    )) return;
+    if (aSignaler.length) {
+      const oui = await confirmer({
+        titre: 'Médicaments à signaler au médecin',
+        contenu: (
+          <>
+            <p>Ces médicaments ne seront pas validés et seront signalés au médecin :</p>
+            <ul style={{ listStyle: 'disc', paddingLeft: 20 }}>
+              {aSignaler.map(x => <li key={x.med.id}>{x.med.nom} — {x.motifs.join(' ; ')}</li>)}
+            </ul>
+          </>
+        ),
+        oui: aValider.length ? `Signaler et valider les ${aValider.length} autre(s)` : 'Signaler au médecin',
+      });
+      if (!oui) return;
+    }
 
     try {
       setValidating(true);
@@ -146,7 +157,7 @@ export const PharmacistPrescriptions = () => {
       handleRefresh();
     } catch (error) {
       console.error(error);
-      alert("Erreur lors de la validation de la prescription.");
+      notifier.erreur("Erreur lors de la validation de la prescription.", error);
     } finally {
       setValidating(false);
     }

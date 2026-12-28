@@ -7,6 +7,9 @@ import { getToken, getRefreshToken } from './authToken';
 import { dispatchFultangErrorEvent } from './fultangErrorEvents';
 
 import { ROUTES, urlPasserelle } from '../constants/apiRoutes';
+/** Marque laissée pour la page de connexion : elle explique pourquoi l'utilisateur y est renvoyé. */
+export const CLE_SESSION_EXPIREE = 'fultang_session_expiree';
+
 let isRefreshing = false;
 let refreshQueue = [];
 
@@ -24,7 +27,8 @@ export const handleSessionExpired = () => {
     localStorage.removeItem('user_data_fultang');
     localStorage.removeItem('user_role_fultang');
     if (!window.location.pathname.includes('/login')) {
-        window.alert('Votre session a expiré (30 min d\'inactivité). Veuillez vous reconnecter.');
+        // Affiché par la page de connexion (ALR-1), et non dans une fenêtre du navigateur.
+        sessionStorage.setItem(CLE_SESSION_EXPIREE, '1');
         window.location.href = '/login';
     }
 };

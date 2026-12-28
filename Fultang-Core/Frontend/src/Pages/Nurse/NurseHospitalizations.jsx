@@ -12,6 +12,7 @@ import NurseAssignRoomModal from './NurseAssignRoomModal.jsx';
 import { Modal, Radio, Input, message } from 'antd';
 
 import { ROUTES } from '../../constants/apiRoutes';
+import { notifier, confirmer } from "../../Utils/notifier.js";
 export const NurseHospitalizations = () => {
     const [hospitals, setHospitals] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -75,7 +76,7 @@ export const NurseHospitalizations = () => {
         const libelle = MOTIFS_PAS_HOSPI[pasHospiMotifType] || pasHospiMotifType;
         const detail = pasHospiDetail.trim();
         if (pasHospiMotifType === 'autre' && !detail) {
-            alert('Précisez le motif.');
+            notifier.avertir('Précisez le motif.');
             return;
         }
         const motif = detail ? `${libelle} — ${detail}` : libelle;
@@ -87,19 +88,20 @@ export const NurseHospitalizations = () => {
             setPasHospiTarget(null);
             await loadHospitalizations();
         } catch (err) {
-            alert(err.response?.data?.error || "Impossible d'enregistrer. Réessayez.");
+            notifier.erreur("Impossible d'enregistrer. Réessayez.", err);
         } finally {
             setPasHospiSaving(false);
         }
     };
 
     const handleDemanderSortie = async (hospId) => {
-        if (!window.confirm('Confirmer la demande de sortie pour ce patient ?')) return;
+        const oui = await confirmer({ titre: 'Demander la sortie de ce patient ?', oui: 'Demander la sortie' });
+        if (!oui) return;
         try {
             await axiosInstance.post(ROUTES.medical.hospitalisationsDemanderSortie(hospId));
             await loadHospitalizations();
-        } catch {
-            alert('Impossible de lancer la sortie.');
+        } catch (error) {
+            notifier.erreur('Impossible de lancer la sortie.', error);
         }
     };
 
@@ -171,7 +173,7 @@ export const NurseHospitalizations = () => {
             setCareForm({ type_soin: '', nom: '', motif: '', description: '', observation: '' });
             message.success("Le soin a été enregistré.");
         } catch (err) {
-            alert("Erreur lors de l'enregistrement du soin.");
+            notifier.erreur("Erreur lors de l'enregistrement du soin.", err);
         } finally {
             setIsSaving(false);
         }

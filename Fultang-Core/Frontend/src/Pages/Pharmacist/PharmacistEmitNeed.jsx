@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { FaPlus, FaTrash, FaSave, FaSpinner, FaCheckCircle } from "react-icons/fa";
 import PropTypes from "prop-types";
 import { besoinApi, ligneBesoinApi, materielMedicalApi, materielDurableApi, getPersonnelId } from "../../services/comptabiliteMatiereApi";
+import { notifier } from "../../Utils/notifier.js";
 
 export function PharmacistEmitNeed() {
     const [loading, setLoading] = useState(false);
@@ -77,13 +78,13 @@ export function PharmacistEmitNeed() {
 
         // Validation
         if (!needInfo.motif.trim()) {
-            alert("Veuillez saisir un motif pour le besoin !");
+            notifier.avertir("Veuillez saisir un motif pour le besoin.");
             return;
         }
 
         const hasEmptyItem = needItems.some(item => !item.material || !item.quantity);
         if (hasEmptyItem) {
-            alert("Veuillez remplir tous les articles (matériel et quantité) !");
+            notifier.avertir("Veuillez remplir tous les articles (matériel et quantité).");
             return;
         }
 

@@ -683,3 +683,22 @@ J'ai corrigé la visite sans service ni médecin orienté : elle n'apparaissait 
   - `backend/Medical-Monitoring/backend/medical_workflow/` : `views.py`, `scope.py`, `serializers.py`, `models/consultation.py`, `tests/test_dossier_sortie_doublon.py`
   - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
   - `Frontend/src/services/doctorApi.js` (fonction de clôture par le médecin retirée, aucun écran ne l'appelait)
+
+## 36. Parcours patient : messages dans l'application
+
+Tâche T18 de la feuille de route ; constat ALR-1.
+
+J'ai corrigé les messages du médecin, du spécialiste, de l'infirmier, du laboratoire et du pharmacien : une quarantaine de fenêtres du navigateur sont remplacées par des messages et des questions de l'application. En cas d'erreur, l'écran montre la raison donnée par le serveur (paiement manquant, stock insuffisant…) au lieu d'un texte général. Chez le spécialiste, l'échec de l'enregistrement des champs de la spécialité est maintenant signalé.
+
+J'ai corrigé la fin de session : la page de connexion explique que la session a expiré, au lieu d'une fenêtre du navigateur. Un rôle sans page prévue y est aussi signalé.
+
+Reste ouvert : le choix de langue (I18N-1), qui touche l'en-tête commun à tous les sous-groupes.
+
+- **Ajoutés** :
+  - `Frontend/src/Utils/notifier.js`
+- **Modifiés** :
+  - `Frontend/src/Pages/Doctor/` : `ConsultationPage.jsx`, `DoctorExamsList.jsx`, `DoctorPatientMedicalFolder.jsx`
+  - `Frontend/src/Pages/Specialist/` : `SpecialistConsultationPage.jsx`, `SpecialistExamsList.jsx`, `SpecialistAppointments.jsx`
+  - `Frontend/src/Pages/Nurse/` : `NurseHospitalizations.jsx`, `NurseExams.jsx`
+  - `Frontend/src/Pages/Pharmacist/` : `PharmacistDailySales.jsx`, `PharmacistDelivery.jsx`, `PharmacistEmitNeed.jsx`, `PharmacistInventory.jsx`, `PharmacistPrescriptions.jsx`, `PharmacistReports.jsx`
+  - `Frontend/src/Pages/Authentication/Login.jsx`, `Frontend/src/Utils/setupAuthRefresh.js`, `Frontend/src/hooks/useLaboratoryData.js`
