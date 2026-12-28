@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
 from patient_informations.models import Maladie, Traitement
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class TraitementAPITest(APITestCase):
+class TraitementAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement des traitements liés aux maladies (Phase 2.6).
     """

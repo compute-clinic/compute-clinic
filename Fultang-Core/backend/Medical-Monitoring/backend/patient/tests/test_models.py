@@ -1,8 +1,9 @@
 import uuid
 from django.test import TestCase
 from patient.models import Patient, Adresse, Nationalite, Contact, PersonneAPrevenir, LienParenteType
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PatientExpandedModelTest(TestCase):
+class PatientExpandedModelTest(DansUnEtablissementMixin, TestCase):
     """Tests des nouveaux modèles satellites de l'application Patient."""
 
     def setUp(self):

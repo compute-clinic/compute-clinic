@@ -4,8 +4,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient, Adresse
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class AddressRegistrationAPITest(APITestCase):
+class AddressRegistrationAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la création d'adresses et leur liaison aux patients.
     """
@@ -41,13 +42,26 @@ class AddressRegistrationAPITest(APITestCase):
         # 3. Liaison au patient via PATCH
         # On utilise reverse('patient-detail', args=[id])
         res_patch = self.client.patch(reverse('patient-detail', args=[patient_id]), {"adresse": addr_id})
-        self.assertEqual(res_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_patch.status_code, status.HTTP_200_OK, res_patch.data)
 
         # 4. Vérification finale
         res_v = self.client.get(reverse('patient-detail', args=[patient_id]))
         # L'adresse dans la réponse doit être l'objet complet car AdresseSerializer est utilisé
         self.assertEqual(res_v.data['adresse']['id'], addr_id)
         self.assertEqual(res_v.data['adresse']['quartier'], "Bastos")
+
+    def test_sc_addr_02_modifier_garde_l_identite(self):
+        """SC_ADDR_02 : une modification partielle ne change ni le n° de sécurité sociale ni le code du patient."""
+        res_p = self.client.post(self.patient_url, {
+            "nom": "Mbarga", "sexe": "M", "date_naissance": "1979-03-14",
+            "statut_matrimonial": "MARIE", "numero_securite_sociale": "SSN-ADDR-3"})
+        url = reverse('patient-detail', args=[res_p.data['id']])
+        for champs in ({"profession": "Technicien"}, {"numero_securite_sociale": "", "profession": "Maçon"}):
+            response = self.client.patch(url, champs)
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+            self.assertEqual(response.data['profession'], champs['profession'])
+            self.assertEqual(response.data['numero_securite_sociale'], "SSN-ADDR-3")
+            self.assertEqual(response.data['code_identifiant'], res_p.data['code_identifiant'])
 
     def test_adr_err_1_missing_fields(self):
         """ADR_ERR_1 : Rejet si ville ou quartier manquent."""

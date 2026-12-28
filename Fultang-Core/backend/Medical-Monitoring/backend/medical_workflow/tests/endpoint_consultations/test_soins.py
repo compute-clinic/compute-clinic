@@ -5,8 +5,9 @@ from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import SoinAdministre
 import uuid
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class SoinAPITest(APITestCase):
+class SoinAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement des soins via l'API imbriquée dans Patient (Phase 3.7).
     Le soin n'est pas lié à une consultation.

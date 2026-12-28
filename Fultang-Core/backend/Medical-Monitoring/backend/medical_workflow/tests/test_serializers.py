@@ -3,8 +3,9 @@ from django.test import TestCase
 from patient.models.patient import Patient
 from medical_workflow.models import Consultation, Symptome
 from medical_workflow.serializers import ConsultationSerializer
+from .contexte import DansUnEtablissementMixin
 
-class WorkflowSerializerTest(TestCase):
+class WorkflowSerializerTest(DansUnEtablissementMixin, TestCase):
     """Tests des serializers de l'application medical_workflow."""
 
     def setUp(self):
@@ -20,7 +21,7 @@ class WorkflowSerializerTest(TestCase):
         self.consultation = Consultation.objects.create(
             patient=self.patient,
             motif="Douleurs abdominales",
-            doctor_id=uuid.uuid4()
+            medecin_charge=str(uuid.uuid4())
         )
         # Ajout de symptômes
         Symptome.objects.create(consultation=self.consultation, nom="Crampes")

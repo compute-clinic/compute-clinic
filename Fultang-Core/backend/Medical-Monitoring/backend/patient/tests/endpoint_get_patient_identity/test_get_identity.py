@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient, Adresse, Contact
 from patient_informations.models import Allergie
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PatientIdentityAPITest(APITestCase):
+class PatientIdentityAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Test garantissant que l'endpoint /patients/{id}/ renvoie bien l'identité complète
     (avec les contacts/adresses) mais ne divulgue AUCUNE information médicale.

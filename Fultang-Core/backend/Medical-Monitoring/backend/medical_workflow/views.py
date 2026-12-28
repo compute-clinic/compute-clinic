@@ -1,5 +1,6 @@
 from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
@@ -665,7 +666,16 @@ class ConsultationViewSet(viewsets.ModelViewSet):
 from .models import Examen
 from .models.choices import StatutExamen
 
-class ExamenViewSet(viewsets.ModelViewSet):
+class CreationParLaConsultationMixin:
+    """Lecture et suivi ici ; la création passe par la consultation ou la visite, où se font
+    les contrôles (accès, service activé, demande déjà en cours)."""
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method, detail=(
+            "Cette demande se crée depuis la consultation ou la visite du patient."))
+
+
+class ExamenViewSet(CreationParLaConsultationMixin, viewsets.ModelViewSet):
     """
     Gestion des examens et de leurs résultats.
 
@@ -853,7 +863,7 @@ class ExamenViewSet(viewsets.ModelViewSet):
 
 # --- ViewSets pour les Hospitalisations et Soins ---
 
-class HospitalisationViewSet(viewsets.ModelViewSet):
+class HospitalisationViewSet(CreationParLaConsultationMixin, viewsets.ModelViewSet):
     """Suivi complet des hospitalisations et des chambres."""
     queryset = Hospitalisation.objects.all()
     serializer_class = HospitalisationSerializer
@@ -1094,7 +1104,7 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
 
 
-class MedicamentPrescritViewSet(viewsets.ModelViewSet):
+class MedicamentPrescritViewSet(CreationParLaConsultationMixin, viewsets.ModelViewSet):
     """
     Accès aux médicaments prescrits lors des consultations.
 

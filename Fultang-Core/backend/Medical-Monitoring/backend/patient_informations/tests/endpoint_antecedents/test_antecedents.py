@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
 from patient_informations.models import Antecedent
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class AntecedentAPITest(APITestCase):
+class AntecedentAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement et la consultation des antécédents médicaux et familiaux.
     """

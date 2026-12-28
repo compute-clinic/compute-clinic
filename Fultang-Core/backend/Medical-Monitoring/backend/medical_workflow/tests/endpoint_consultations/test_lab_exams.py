@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Examen
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class LabExamsAPITest(APITestCase):
+class LabExamsAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la consultation des examens par le laboratoire (Phase 4.1).
     Focalisé sur la vue patient.

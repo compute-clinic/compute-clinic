@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PatientAPITest(APITestCase):
+class PatientAPITest(DansUnEtablissementMixin, APITestCase):
     """Tests d'intégration de l'API Patient."""
 
     def setUp(self):

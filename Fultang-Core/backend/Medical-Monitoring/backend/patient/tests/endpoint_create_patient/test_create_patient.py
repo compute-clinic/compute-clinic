@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PatientCreateAPITest(APITestCase):
+class PatientCreateAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests de l'endpoint de création de patients (POST).
     Couverture des classes d'équivalences définies dans scenarios.md.

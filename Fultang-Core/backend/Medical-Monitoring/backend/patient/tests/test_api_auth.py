@@ -2,8 +2,9 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class AuthAPITest(APITestCase):
+class AuthAPITest(DansUnEtablissementMixin, APITestCase):
     """Tests des endpoints d'authentification JWT."""
 
     def setUp(self):

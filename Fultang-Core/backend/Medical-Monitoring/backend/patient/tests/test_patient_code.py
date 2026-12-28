@@ -3,9 +3,10 @@ from django.test import TestCase
 
 from patient.models import Patient
 from patient.patient_code import generate_patient_code, _initials_from_name
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
 
-class PatientCodeGenerationTests(TestCase):
+class PatientCodeGenerationTests(DansUnEtablissementMixin, TestCase):
     def test_initials_from_nom(self):
         self.assertEqual(_initials_from_name("Mbarga", "Jean"), "MB")
         self.assertEqual(_initials_from_name("A", "Paul"), "AP")

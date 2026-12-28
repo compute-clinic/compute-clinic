@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient, PersonneAPrevenir, LienParente
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class EmergencyLinkingAPITest(APITestCase):
+class EmergencyLinkingAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'établissement de liens entre patients et personnes à prévenir.
     """

@@ -1,11 +1,13 @@
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class ConsultationAPITest(APITestCase):
+class ConsultationAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'ouverture des consultations rattachées à une visite (Phase 3.2).
     """
@@ -24,7 +26,8 @@ class ConsultationAPITest(APITestCase):
         self.visite = Visite.objects.create(
             patient=self.patient,
             motif_visite="Douleurs thoraciques",
-            statut="EN_COURS"
+            statut="EN_COURS",
+            paiement_valide=True, date_paiement=timezone.now(),
         )
         
         self.consultation_url = reverse('visite-ouvrir-consultation', args=[self.visite.id])
@@ -44,6 +47,13 @@ class ConsultationAPITest(APITestCase):
         self.assertEqual(str(response.data['visite']), str(self.visite.id))
         self.assertEqual(str(response.data['patient']), str(self.patient.id))
         self.assertEqual(response.data['medecin_charge'], "2")
+
+    def test_sc_con_03_visite_non_payee(self):
+        """SC_CON_03 : pas de consultation tant que la caisse n'a pas encaissé (RG-PP-01)."""
+        Visite.objects.filter(pk=self.visite.pk).update(paiement_valide=False, date_paiement=None)
+        response = self.client.post(self.consultation_url, {"motif": "Douleurs", "medecin_charge": "2"})
+        self.assertEqual((response.status_code, response.data['code']), (402, 'PAIEMENT_REQUIS'))
+        self.assertEqual(Consultation.objects.count(), 0)
 
     def test_sc_con_02_rejet_visite_invalide(self):
         """SC_CON_02 : Erreur si on essaie d'ouvrir une consultation sur une visite inexistante."""

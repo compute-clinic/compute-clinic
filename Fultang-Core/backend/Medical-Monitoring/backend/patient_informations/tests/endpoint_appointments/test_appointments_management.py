@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from patient_informations.models import RendezVous
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class AppointmentManagementAPITest(APITestCase):
+class AppointmentManagementAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la gestion globale et les statuts par défaut des rendez-vous (Phase 11.2).
     """

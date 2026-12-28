@@ -124,6 +124,8 @@ class PatientSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         confirme = attrs.pop('confirmer_doublon', False)
+        if self.instance is not None:
+            return self._garder_l_identite(attrs)
         est_anonyme = attrs.get('est_anonyme', self.initial_data.get('est_anonyme'))
         code = (attrs.get('code_identifiant') or self.initial_data.get('code_identifiant') or '').strip()
         if est_anonyme and code:
@@ -143,6 +145,16 @@ class PatientSerializer(serializers.ModelSerializer):
             attrs['numero_securite_sociale'] = f"TMP-{uuid.uuid4().hex[:12].upper()}"
         if self.instance is None and not est_anonyme:
             self._refuser_doublon(attrs, confirme)
+        return attrs
+
+    def _garder_l_identite(self, attrs):
+        """Modification d'un dossier : le code et le n° de sécurité sociale déjà enregistrés
+        restent, sauf si l'accueil en saisit d'autres. Avant, ils étaient régénérés."""
+        code = (self.initial_data.get('code_identifiant') or '').strip()
+        if code:
+            attrs['code_identifiant'] = code
+        if not attrs.get('numero_securite_sociale'):
+            attrs.pop('numero_securite_sociale', None)
         return attrs
 
     @staticmethod

@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, MedicamentPrescrit
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PrescriptionListAPITest(APITestCase):
+class PrescriptionListAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la liste des prescriptions d'un patient (Phase 9.2).
     """

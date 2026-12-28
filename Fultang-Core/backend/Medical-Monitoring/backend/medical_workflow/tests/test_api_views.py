@@ -5,8 +5,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
 from medical_workflow.models import Consultation
+from .contexte import DansUnEtablissementMixin
 
-class WorkflowAPITest(APITestCase):
+class WorkflowAPITest(DansUnEtablissementMixin, APITestCase):
     """Tests d'intégration de l'API Medical Workflow."""
 
     def setUp(self):

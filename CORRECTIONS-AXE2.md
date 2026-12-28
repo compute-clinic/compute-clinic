@@ -702,3 +702,29 @@ Reste ouvert : le choix de langue (I18N-1), qui touche l'en-tête commun à tous
   - `Frontend/src/Pages/Nurse/` : `NurseHospitalizations.jsx`, `NurseExams.jsx`
   - `Frontend/src/Pages/Pharmacist/` : `PharmacistDailySales.jsx`, `PharmacistDelivery.jsx`, `PharmacistEmitNeed.jsx`, `PharmacistInventory.jsx`, `PharmacistPrescriptions.jsx`, `PharmacistReports.jsx`
   - `Frontend/src/Pages/Authentication/Login.jsx`, `Frontend/src/Utils/setupAuthRefresh.js`, `Frontend/src/hooks/useLaboratoryData.js`
+
+## 37. Parcours patient : tests remis en état, chaîne complète, lancement à chaque livraison
+
+Tâche T19 de la feuille de route.
+
+J'ai corrigé la modification d'un patient : changer un seul champ était toujours refusé par le serveur. L'adresse saisie à l'accueil n'était donc jamais rattachée au dossier, sans message. Modifier un dossier remplaçait aussi le code du patient et son numéro de sécurité sociale par de nouveaux, quand l'écran ne les renvoyait pas : ils sont maintenant gardés. Les adresses et les numéros perdus avant cette correction ne sont pas récupérés.
+
+J'ai corrigé la création directe d'un examen, d'une prescription ou d'une hospitalisation : elle évitait les contrôles faits depuis la consultation ou la visite (service activé, séjour déjà demandé). Le serveur la refuse (405) ; aucun écran ne l'utilisait. La lecture et le suivi ne changent pas.
+
+J'ai corrigé les 14 tests du suivi médical en échec. Neuf étaient périmés ou mal écrits ; les cinq autres signalaient les deux défauts ci-dessus. 18 tests n'étaient jamais lancés (fichiers `__init__.py` manquants) : ils le sont, et deux d'entre eux étaient aussi périmés. Chaque test tourne dans un établissement de test, réussit dans n'importe quel ordre et n'appelle plus de vrai service.
+
+J'ai ajouté le test de la chaîne patient, caisse, pharmacie, stock, comptabilité : la passerelle et les trois services tournent pour de vrai, chaque étape est faite avec le rôle de son acteur. La connexion et les écrans n'y sont pas couverts.
+
+Avant de livrer : `Fultang-Core/backend/tests/lancer_tests.sh` (environ une minute, Docker suffit). GitHub lance la même commande à chaque demande de fusion et à chaque envoi sur `main`.
+
+Reste ouvert : quand l'établissement laisse la famille fournir les médicaments (réglage par défaut), la caisse les réclame quand même et la pharmacie attend ce paiement. À trancher avec la pharmacie facultative. Les tests de la compta financière (45 échecs déjà connus) ne sont pas dans cette commande.
+
+- **Ajoutés** :
+  - `backend/tests/lancer_tests.sh`, `backend/tests/parcours/test_chaine_paiement.py`
+  - `.github/workflows/tests-parcours-patient.yml` (à la racine du dépôt)
+  - `__init__.py` dans `backend/Medical-Monitoring/backend/` : `patient_informations/tests/`, `patient_informations/tests/endpoint_appointments/`, `patient/tests/endpoint_export/`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/patient/` : `views.py`, `serializers.py`
+  - `backend/Medical-Monitoring/backend/medical_workflow/views.py`
+  - `backend/Medical-Monitoring/backend/test_django_search.py` (script devenu un vrai test)
+  - les tests de `patient/`, `patient_informations/` et `medical_workflow/`, dont `medical_workflow/tests/contexte.py`

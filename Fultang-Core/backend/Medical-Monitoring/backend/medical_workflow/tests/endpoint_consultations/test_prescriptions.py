@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, MedicamentPrescrit
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PrescriptionAPITest(APITestCase):
+class PrescriptionAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la prescription de médicaments via l'API imbriquée (Phase 3.6).
     Vérifie également la suppression de l'endpoint générique.
@@ -51,9 +52,10 @@ class PrescriptionAPITest(APITestCase):
         self.assertEqual(MedicamentPrescrit.objects.count(), 1)
         self.assertEqual(MedicamentPrescrit.objects.first().consultation, self.consultation)
 
-    def test_sc_presc_02_generic_endpoint_removed(self):
-        """SC_PRESC_02 : Vérifier que l'endpoint générique n'existe plus."""
+    def test_sc_presc_02_pas_de_creation_generique(self):
+        """SC_PRESC_02 : L'adresse générique sert à lire et suivre, jamais à créer."""
         payload = {"nom": "Test", "consultation": self.consultation.id}
         response = self.client.post(self.generic_url, payload)
         
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(MedicamentPrescrit.objects.count(), 0)

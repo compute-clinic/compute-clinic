@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Diagnostic
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class DiagnosticAPITest(APITestCase):
+class DiagnosticAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement des diagnostics via l'API imbriquée (Phase 3.4).
     Vérifie également la suppression de l'endpoint générique.

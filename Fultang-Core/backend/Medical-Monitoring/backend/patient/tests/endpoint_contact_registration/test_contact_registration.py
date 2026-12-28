@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient, Contact
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class ContactRegistrationAPITest(APITestCase):
+class ContactRegistrationAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement des contacts des patients.
     """

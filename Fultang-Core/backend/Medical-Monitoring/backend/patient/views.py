@@ -150,6 +150,7 @@ class PatientViewSet(viewsets.ModelViewSet):
         return response
 
     def partial_update(self, request, *args, **kwargs):
+        kwargs['partial'] = True  # sans cela, modifier un seul champ (l'adresse) était refusé
         return self.update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):

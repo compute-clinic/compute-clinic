@@ -2,8 +2,9 @@ import uuid
 from django.test import TestCase
 from patient.models.patient import Patient
 from medical_workflow.models import Hospitalisation, Examen, ResultatExamen, StatutExamen
+from .contexte import DansUnEtablissementMixin
 
-class WorkflowModelTest(TestCase):
+class WorkflowModelTest(DansUnEtablissementMixin, TestCase):
     """Tests des Hospitalisations et des Examens."""
 
     def setUp(self):
@@ -17,7 +18,7 @@ class WorkflowModelTest(TestCase):
         self.room_id = uuid.uuid4()
 
     def test_hospitalization_creation(self):
-        """Vérification : L'ID de chambre est obligatoire, l'ID docteur externe est enregistré, et le statut par défaut est 'EN_COURS'."""
+        """Vérification : L'ID de chambre est obligatoire, l'ID docteur externe est enregistré ; le séjour attend un lit tant que l'infirmier ne l'a pas confirmé (HOS-A1)."""
         hosp = Hospitalisation.objects.create(
             patient=self.patient,
             motif="Chirurgie",
@@ -25,7 +26,7 @@ class WorkflowModelTest(TestCase):
             doctor_id=self.doctor_id
         )
         self.assertEqual(hosp.room_id, self.room_id)
-        self.assertEqual(hosp.statut, 'EN_COURS')
+        self.assertEqual(hosp.statut, 'EN_ATTENTE_LIT')
 
     def test_examination_and_result_link(self):
         """Vérification : Un examen peut être créé et lié à un résultat via une relation de type Un-à-Un (OneToOne)."""

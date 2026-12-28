@@ -2,8 +2,9 @@ import uuid
 from django.test import TestCase
 from patient.models.patient import Patient
 from medical_workflow.models import Consultation, Symptome
+from .contexte import DansUnEtablissementMixin
 
-class ConsultationModelTest(TestCase):
+class ConsultationModelTest(DansUnEtablissementMixin, TestCase):
     """Tests du cycle Consultation -> Symptômes."""
 
     def setUp(self):
@@ -21,17 +22,17 @@ class ConsultationModelTest(TestCase):
         consultation = Consultation.objects.create(
             patient=self.patient,
             motif="Fièvre persistante",
-            doctor_id=self.doctor_id
+            medecin_charge=str(self.doctor_id)
         )
         self.assertIsInstance(consultation.id, uuid.UUID)
-        self.assertEqual(consultation.doctor_id, self.doctor_id)
+        self.assertEqual(consultation.medecin_charge, str(self.doctor_id))
 
     def test_symptome_cascade_deletion(self):
         """Vérification : La suppression d'une consultation entraîne automatiquement la suppression de tous les symptômes associés (Intégrité CASCADE)."""
         consultation = Consultation.objects.create(
             patient=self.patient,
             motif="Checkup",
-            doctor_id=self.doctor_id
+            medecin_charge=str(self.doctor_id)
         )
         Symptome.objects.create(
             consultation=consultation,

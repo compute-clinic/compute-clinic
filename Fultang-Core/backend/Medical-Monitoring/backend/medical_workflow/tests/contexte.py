@@ -9,9 +9,13 @@ de test au lieu d'interroger le registre des établissements.
 """
 from unittest.mock import patch
 
+from core.interne import routes
 from core.tenant_routing.context import reset_tenant_context, set_tenant_context
 
 ETABLISSEMENT_TEST = "5e7a1c00-0000-4000-8000-00000000e7ab"
+
+
+SERVICE_ARRETE = "http://127.0.0.1:9"  # refusé tout de suite, sans attendre le réseau
 
 
 def _base_de_test(tenant_id):
@@ -21,15 +25,19 @@ def _base_de_test(tenant_id):
 
 
 class DansUnEtablissementMixin:
-    """Contexte = l'établissement de test ; ses données vont dans la base de test."""
+    """Contexte = l'établissement de test ; ses données vont dans la base de test.
 
-    def setUp(self):
-        self._routeur = patch("core.tenant_routing.router.ensure_connection_alias", side_effect=_base_de_test)
-        self._routeur.start()
-        self._jeton_contexte = set_tenant_context(ETABLISSEMENT_TEST)
-        super().setUp()
+    Le contexte entoure le test entier (setUp, test, nettoyage) : chaque test réussit seul ou
+    dans n'importe quel ordre, et n'en laisse rien au suivant. Aucun autre service n'est
+    appelé pour de vrai : un appel non simulé échoue tout de suite, comme si le service était
+    arrêté.
+    """
 
-    def tearDown(self):
-        super().tearDown()
-        reset_tenant_context(self._jeton_contexte)
-        self._routeur.stop()
+    def run(self, result=None):
+        jeton = set_tenant_context(ETABLISSEMENT_TEST)
+        try:
+            with patch("core.tenant_routing.router.ensure_connection_alias", side_effect=_base_de_test), \
+                    patch.dict(routes.SERVICES, {nom: SERVICE_ARRETE for nom in routes.SERVICES}):
+                return super().run(result)
+        finally:
+            reset_tenant_context(jeton)

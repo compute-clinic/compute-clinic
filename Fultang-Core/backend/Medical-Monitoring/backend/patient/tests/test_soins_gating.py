@@ -15,38 +15,35 @@ from django.contrib.auth.hashers import make_password
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from core.tenant_routing.context import set_tenant_context
 from core.tenant_routing.functional_service_client import functional_service_cache
+from medical_workflow.models import Visite
+from medical_workflow.tests.contexte import ETABLISSEMENT_TEST, DansUnEtablissementMixin
 from patient.models import Patient
 
-TENANT_A = str(uuid.uuid4())
+TENANT_A = ETABLISSEMENT_TEST
+INFIRMIERE = str(uuid.uuid4())
 
 
 def _make_patient():
-    return Patient.objects.using('default').create(
+    patient = Patient.objects.create(
         matricule=f"P{uuid.uuid4().hex[:6]}",
         nom="Ateba", prenom="Marie", sexe="F",
         date_naissance="1990-01-01", lieu_naissance="Yaoundé", profession="Enseignante",
         statut_matrimonial="CELIBATAIRE", numero_securite_sociale=f"SSN-{uuid.uuid4().hex[:8]}",
     )
+    # L'infirmier ne voit que les patients qui ont une visite dans son service (ou à orienter).
+    Visite.objects.create(patient=patient, statut="EN_COURS")
+    return patient
 
 
-class SoinsGatingTests(APITestCase):
+class SoinsGatingTests(DansUnEtablissementMixin, APITestCase):
     """§12-15 : le service SOINS_INFIRMIERS bloque réellement l'action `soins`, jamais les autres."""
 
     def setUp(self):
         self.addCleanup(functional_service_cache.clear)
-        self.addCleanup(lambda: set_tenant_context(None))
-        # Les tenant_id utilisés ici ne sont enregistrés dans aucun vrai
-        # Tenant Registry — on route donc vers 'default' explicitement,
-        # même technique que les tests équivalents de service-personnel.
-        self.alias_patch = patch('core.tenant_routing.router.ensure_connection_alias', return_value='default')
-        self.alias_patch.start()
-        self.addCleanup(self.alias_patch.stop)
 
     def _authenticated(self, tenant_id):
-        set_tenant_context(tenant_id)
-        return {'HTTP_X_USER_ID': 'nurse-test', 'HTTP_X_USER_ROLES': 'Infirmiere', 'HTTP_X_TENANT_ID': tenant_id or ''}
+        return {'HTTP_X_USER_ID': INFIRMIERE, 'HTTP_X_USER_ROLES': 'Infirmiere', 'HTTP_X_TENANT_ID': tenant_id or ''}
 
     def test_soins_action_blocked_when_soins_infirmiers_disabled(self):
         patient = _make_patient()

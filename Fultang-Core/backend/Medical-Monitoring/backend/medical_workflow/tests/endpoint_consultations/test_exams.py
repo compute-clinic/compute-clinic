@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Examen
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class ExamAPITest(APITestCase):
+class ExamAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la prescription d'examens via l'API imbriquée (Phase 3.5).
     Vérifie également la suppression de l'endpoint générique.
@@ -37,7 +38,8 @@ class ExamAPITest(APITestCase):
         payload = {
             "nom": "ECG",
             "motif": "Signes d'insuffisance coronaire",
-            "anatomie": "Thorax"
+            "anatomie": "Thorax",
+            "categorie": "IMAGERIE"
         }
         
         response = self.client.post(self.nested_url, payload)
@@ -50,9 +52,10 @@ class ExamAPITest(APITestCase):
         self.assertEqual(Examen.objects.count(), 1)
         self.assertEqual(Examen.objects.first().consultation, self.consultation)
 
-    def test_sc_exam_02_generic_endpoint_removed(self):
-        """SC_EXAM_02 : Vérifier que l'endpoint générique n'existe plus."""
+    def test_sc_exam_02_pas_de_creation_generique(self):
+        """SC_EXAM_02 : L'adresse générique sert à lire et suivre, jamais à créer."""
         payload = {"nom": "Test", "consultation": self.consultation.id}
         response = self.client.post(self.generic_url, payload)
         
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(Examen.objects.count(), 0)

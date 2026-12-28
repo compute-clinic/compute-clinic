@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient, Adresse, Contact, PersonneAPrevenir, LienParente
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class MbargaScenarioTest(APITestCase):
+class MbargaScenarioTest(DansUnEtablissementMixin, APITestCase):
     """
     Simulation du parcours de M. Mbarga Jean (Phase 1.1 à 1.4).
     """
@@ -47,7 +48,7 @@ class MbargaScenarioTest(APITestCase):
         
         # On lie l'adresse au patient via un PATCH
         res_patch = self.client.patch(reverse('patient-detail', args=[patient_id]), {"adresse": adresse_id})
-        self.assertEqual(res_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_patch.status_code, status.HTTP_200_OK, res_patch.data)
 
         # --- 1.3 Enregistrement des contacts du patient ---
         contact_payload = {

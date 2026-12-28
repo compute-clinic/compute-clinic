@@ -5,8 +5,9 @@ from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Examen, ResultatExamen
 import uuid
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class ConsultationResultsAPITest(APITestCase):
+class ConsultationResultsAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la consultation des résultats par le médecin (Phase 5.1).
     Vérifie que l'objet Consultation agrège bien les examens et leurs résultats.

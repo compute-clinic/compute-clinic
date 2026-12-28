@@ -3,8 +3,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class ClinicalDataAPITest(APITestCase):
+class ClinicalDataAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement initial des constantes vitales d'un patient.
     """
@@ -36,10 +37,10 @@ class ClinicalDataAPITest(APITestCase):
             "groupe_sanguin": "A", # Choix Valide (si GroupeSanguin est bien défini, sinon on mettra O+)
             "facteur_rhesus": "POSITIF",
             "electrophorese_hb": "AA",
-            "poids": "82.5 kg",
-            "taille": "175 cm",
-            "pouls": "88 bpm",
-            "taux_oxygene": "97%"
+            "poids": "82.5",
+            "taille": "175",
+            "pouls": "88",
+            "taux_oxygene": "97"
         }
         response = self.client.post(self.clinique_url, payload)
         
@@ -53,7 +54,13 @@ class ClinicalDataAPITest(APITestCase):
         # 3. Vérification dans le dossier de Mbarga
         res_d_apres = self.client.get(self.dossier_url)
         self.assertIsNotNone(res_d_apres.data['donnees_cliniques'])
-        self.assertEqual(res_d_apres.data['donnees_cliniques']['pouls'], "88 bpm")
+        self.assertEqual(res_d_apres.data['donnees_cliniques']['pouls'], "88")
+
+    def test_sc_clin_04_nombre_sans_unite(self):
+        """SC_CLIN_04 : une constante est un nombre ; l'unité est déjà écrite à l'écran."""
+        response = self.client.post(self.clinique_url, {"patient": self.patient_id, "poids": "82.5 kg"})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Poids", str(response.data['detail']))
 
     def test_sc_clin_02_duplicate_denied(self):
         """SC_CLIN_02 : Bloquer la création de deux fiches de constantes pour le même patient."""

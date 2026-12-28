@@ -1,35 +1,30 @@
-import os, sys
-os.environ["DJANGO_SETTINGS_MODULE"] = "core.settings"
-import django
-django.setup()
+"""Recherche d'un patient par l'accueil, telle que la passerelle la transmet (en-têtes X-User-*).
 
-from rest_framework.test import APIRequestFactory
-from patient.views import PatientViewSet
+Ce fichier était un script lancé à la main, qui interrogeait la vraie base ; les mêmes
+vérifications sont maintenant un test, sur la base de test.
+"""
+import uuid
 
-factory = APIRequestFactory()
+from rest_framework.test import APITestCase
 
-# Test sans headers (doit échouer avec 401/403)
-req_noauth = factory.get("/api/medical-monitoring/patients/", {"search": "Mballa"})
-view = PatientViewSet.as_view({"get": "list"})
-resp = view(req_noauth)
-print("Sans auth - Status:", resp.status_code)
+from medical_workflow.tests.contexte import ETABLISSEMENT_TEST, DansUnEtablissementMixin
+from patient.models import Patient
 
-# Test avec X-User-ID header (doit fonctionner)
-req_auth = factory.get(
-    "/api/medical-monitoring/patients/",
-    {"search": "Mballa"},
-    HTTP_X_USER_ID="test-id",
-    HTTP_X_USER_ROLES="Receptionniste"
-)
-resp2 = view(req_auth)
-resp2.accepted_renderer = __import__('rest_framework').renderers.JSONRenderer()
-resp2.accepted_media_type = "application/json"
-resp2.renderer_context = {}
-print("Avec auth - Status:", resp2.status_code)
-data = resp2.data
-if isinstance(data, dict):
-    print("Count:", data.get("count"))
-    results = data.get("results", [])
-    print("Results:", [(p.get("nom"), p.get("prenom")) for p in results])
-else:
-    print("Data:", str(data)[:200])
+URL = '/api/medical-monitoring/patients/'
+
+
+class RechercheParLaPasserelleTests(DansUnEtablissementMixin, APITestCase):
+    def setUp(self):
+        for nom, prenom in (('Mballa', 'Jean'), ('Ateba', 'Marie')):
+            Patient.objects.create(
+                nom=nom, prenom=prenom, sexe='M', statut_matrimonial='CELIBATAIRE',
+                numero_securite_sociale=f'SSN-{nom}')
+
+    def test_sans_authentification(self):
+        self.assertIn(self.client.get(URL, {'search': 'Mballa'}).status_code, (401, 403))
+
+    def test_avec_les_en_tetes_de_la_passerelle(self):
+        r = self.client.get(URL, {'search': 'Mballa'}, HTTP_X_USER_ID=str(uuid.uuid4()),
+                            HTTP_X_USER_ROLES='Receptionniste', HTTP_X_TENANT_ID=ETABLISSEMENT_TEST)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([(p['nom'], p['prenom']) for p in r.data['results']], [('Mballa', 'Jean')])

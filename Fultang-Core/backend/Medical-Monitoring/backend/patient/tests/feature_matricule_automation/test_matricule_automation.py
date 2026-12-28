@@ -4,8 +4,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models import Patient
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class MatriculeAutomationTest(APITestCase):
+class MatriculeAutomationTest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'auto-génération du matricule et l'endpoint associé.
     """

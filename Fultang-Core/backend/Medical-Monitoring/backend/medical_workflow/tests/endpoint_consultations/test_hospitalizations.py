@@ -5,8 +5,9 @@ from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Hospitalisation
 import uuid
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class HospitalizationAPITest(APITestCase):
+class HospitalizationAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la décision d'hospitalisation via l'API imbriquée dans Visite (Phase 5.3).
     """
@@ -56,9 +57,10 @@ class HospitalizationAPITest(APITestCase):
         self.assertEqual(hosp.visite, self.visite)
         self.assertEqual(hosp.patient, self.patient)
 
-    def test_sc_hosp_02_generic_endpoint_removed(self):
-        """SC_HOSP_02 : Vérifier que l'endpoint générique n'existe plus."""
+    def test_sc_hosp_02_pas_de_creation_generique(self):
+        """SC_HOSP_02 : L'adresse générique sert à lire et suivre, jamais à créer."""
         payload = {"motif": "Test", "visite": self.visite.id}
         response = self.client.post(self.generic_url, payload)
         
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(Hospitalisation.objects.count(), 0)

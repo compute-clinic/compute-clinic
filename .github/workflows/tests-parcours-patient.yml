@@ -1,0 +1,23 @@
+# Lance les tests du parcours patient à chaque demande de fusion et à chaque envoi sur main.
+# Même commande qu'en local : Fultang-Core/backend/tests/lancer_tests.sh
+name: Tests du parcours patient
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [suivi, chaine]
+    steps:
+      - uses: actions/checkout@v4
+      - run: Fultang-Core/backend/tests/lancer_tests.sh ${{ matrix.partie }}

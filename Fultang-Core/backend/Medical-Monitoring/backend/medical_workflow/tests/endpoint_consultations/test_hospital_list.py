@@ -5,8 +5,9 @@ from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Hospitalisation
 import uuid
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class HospitalListAPITest(APITestCase):
+class HospitalListAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour la liste globale des hospitalisations (Phase 8.1).
     """

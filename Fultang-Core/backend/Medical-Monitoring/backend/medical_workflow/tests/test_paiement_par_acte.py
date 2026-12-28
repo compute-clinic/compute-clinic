@@ -259,7 +259,7 @@ class AllergieAlaPrescriptionTests(DansUnEtablissementMixin, APITestCase):
             self.assertEqual((r.status_code, r.data['code']), (409, 'ALLERGIE_CONNUE'), nom)
             self.assertEqual(r.json()['allergies'], [{'declencheur': 'Pénicilline', 'manifestation': 'Urticaire'}])
         r = self.prescrire('Amoxicilline', 'prescriptions', consultation=str(self.consultation.id))
-        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.status_code, 405)  # l'adresse générique ne crée plus de prescription
         self.assertEqual(MedicamentPrescrit.objects.count(), 0)
         r = self.prescrire('Amoxicilline', confirmer_allergie=True)
         self.assertEqual(r.status_code, 201, r.content)

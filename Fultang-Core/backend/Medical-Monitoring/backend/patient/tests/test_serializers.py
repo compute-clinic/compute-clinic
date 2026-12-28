@@ -1,7 +1,8 @@
 from django.test import TestCase
 from patient.serializers import PatientSerializer
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class PatientSerializerTest(TestCase):
+class PatientSerializerTest(DansUnEtablissementMixin, TestCase):
     """Tests unitaires du PatientSerializer."""
 
     def setUp(self):

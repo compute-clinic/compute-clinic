@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 from django.contrib.auth.models import User
 from patient.models.patient import Patient
 from medical_workflow.models import Visite, Consultation, Symptome
+from medical_workflow.tests.contexte import DansUnEtablissementMixin
 
-class SymptomAPITest(APITestCase):
+class SymptomAPITest(DansUnEtablissementMixin, APITestCase):
     """
     Tests pour l'enregistrement des symptômes via l'API imbriquée (Phase 3.3).
     Vérifie également la suppression de l'endpoint générique.
