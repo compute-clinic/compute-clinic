@@ -98,6 +98,10 @@ class MedicamentPrescrit(models.Model):
     paiement_valide = models.BooleanField(default=False, verbose_name=_("Payé à la caisse"))
     date_paiement = models.DateTimeField(null=True, blank=True, verbose_name=_("Date du paiement"))
     quittance_id = models.CharField(max_length=64, null=True, blank=True, verbose_name=_("Quittance"))
+    fourni_par_famille = models.BooleanField(
+        default=False, verbose_name=_("Apporté par la famille"),
+        help_text=_("Remis sans sortir du stock de la pharmacie : rien n'est dû à la caisse."),
+    )
 
     class Meta:
         verbose_name = _("Médicament Prescrit")

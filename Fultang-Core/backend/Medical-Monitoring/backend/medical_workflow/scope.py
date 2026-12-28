@@ -38,6 +38,8 @@ ROLES_INFIRMIER = {
 }
 
 ROLE_PHARMACIEN = 'Pharmacien'
+# La sortie du patient est enregistrée par l'accueil (CLO-2), jamais par un soignant.
+ROLES_SORTIE = {'Receptionniste', 'Admin'}
 
 
 def request_roles(request):
@@ -176,6 +178,14 @@ def appliquer_portee_service(qs, request, service_id_field='service_id', service
         if service_nom_field and _modele_a_le_champ(qs, service_nom_field):
             orphan &= Q(**{service_nom_field: ''}) | Q(**{f'{service_nom_field}__isnull': True})
         clauses |= orphan
+
+    # Médecin : une visite OUVERTE sans service ni médecin orienté n'attendait personne. Tous
+    # les médecins la voient, jusqu'à ce que l'un d'eux ouvre la consultation. Une visite
+    # close n'est pas concernée : elle ouvrirait le dossier du patient à tous les médecins.
+    if est_medecin(roles) and _modele_a_le_champ(qs, 'medecin_oriente_id'):
+        from .models.choices import StatutVisite
+        clauses |= Q(service_id__isnull=True, service_nom='', medecin_oriente_id__isnull=True,
+                     statut=StatutVisite.EN_COURS)
 
     if not clauses:
         return qs.none()

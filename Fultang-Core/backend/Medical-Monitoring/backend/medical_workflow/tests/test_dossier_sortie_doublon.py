@@ -1,4 +1,4 @@
-"""Dossier complet (DOS-A1), paiement expiré (TRI-1), reste dû avant la sortie (CLO-2), doublons (ACC-3)."""
+"""Dossier complet (DOS-A1), paiement expiré (TRI-1), sortie par l'accueil (CLO-2), doublons (ACC-3)."""
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -100,6 +100,91 @@ class ParcoursTests(DansUnEtablissementMixin, APITestCase):
             self.assertEqual(v.statut, 'EN_COURS')
         r = self.client.get(f'{URL}/visites/{self.visite().id}/reste-du/', **entetes('Receptionniste'))
         self.assertEqual(r.json(), {'reste_du': [], 'sortie_bloquee': False})
+
+    def modifier(self, visite, role, **champs):
+        return self.client.patch(f'{URL}/visites/{visite.id}/', champs, format='json', **entetes(role))
+
+    def test_seul_l_accueil_cloture(self, _f):
+        v = self.visite()
+        for role in ('Medecin', 'Infirmier', 'Pharmacien', 'Caissier'):
+            for statut in ('TERMINE', 'ANNULE'):
+                r = self.modifier(v, role, statut=statut)
+                self.assertEqual((r.status_code, r.data['code']), (403, 'ROLE_NON_AUTORISE'), role)
+        # PUT suit les mêmes règles que PATCH.
+        r = self.client.put(f'{URL}/visites/{v.id}/', {'statut': 'TERMINE', 'motif_visite': 'x'}, format='json',
+                            **entetes('Medecin'))
+        self.assertEqual(r.status_code, 403)
+        v.refresh_from_db()
+        self.assertEqual(v.statut, 'EN_COURS')
+        self.assertEqual(self.modifier(v, 'Receptionniste', statut='TERMINE').status_code, 200)
+        r = self.modifier(v, 'Receptionniste', statut='EN_COURS')
+        self.assertEqual((r.status_code, r.data['code']), (409, 'VISITE_CLOSE'))
+
+    def test_annuler_ne_contourne_pas_le_solde(self, _f):
+        v = self.visite(paiement_valide=False, date_paiement=None, solde_exige=True)
+        for statut in ('TERMINE', 'ANNULE'):
+            r = self.modifier(v, 'Receptionniste', statut=statut)
+            self.assertEqual((r.status_code, r.data['code']), (402, 'FRAIS_RESTANT_DUS'))
+
+    def test_le_paiement_ne_se_contourne_pas_par_une_modification(self, _f):
+        v = self.visite(paiement_valide=False, date_paiement=None)
+        for champs in ({'paiement_requis': False}, {'mode_urgence': True}, {'parametres_complets': True}):
+            r = self.modifier(v, 'Receptionniste', **champs)
+            self.assertEqual((r.status_code, r.data['code']), (400, 'CHAMP_PROTEGE'), champs)
+        r = self.client.delete(f'{URL}/visites/{v.id}/', **entetes('Receptionniste'))
+        self.assertEqual(r.status_code, 405)
+        self.assertTrue(Visite.objects.filter(pk=v.pk, paiement_requis=True).exists())
+        self.assertEqual(self.modifier(v, 'Receptionniste', motif_visite='Toux').status_code, 200)
+
+    def test_produit_de_la_famille_non_du_en_urgence(self, _f):
+        from core.interne.client import ReponseInterne
+        for fournis_par, reponse, attendu in (
+                ('famille', None, []),
+                ('les_deux', ReponseInterne(False, 404), []),
+                ('pharmacie', ReponseInterne(True, 201, {}), ['le médicament « Sérum »'])):
+            v = self.visite(self.creer_patient(f"Mbarga{fournis_par}"), mode_urgence=True)
+            v.reglages.update({'produits.fournis_par': fournis_par, 'urgences.paiement': 'soins_d_abord'})
+            v.save()
+            c = Consultation.objects.create(visite=v, patient=v.patient, motif="Choc")
+            med = c.prescriptions.create(nom="Sérum", quantite="1", type_medicament="perfusion", posologie="1")
+            with patch('core.interne.client.appeler', return_value=reponse):
+                r = self.client.post(f'{URL}/prescriptions/{med.id}/delivrer/', {'quantite_delivree': '1'},
+                                     format='json', **entetes('Pharmacien'))
+            self.assertEqual(r.status_code, 201, r.content)
+            r = self.client.get(f'{URL}/visites/{v.id}/reste-du/', **entetes('Receptionniste'))
+            self.assertEqual(r.json()['reste_du'], attendu, fournis_par)
+
+    # ------------------------------------------------------------ Visite sans service ni médecin
+    def test_visite_sans_service_ni_medecin_vue_puis_prise_par_un_medecin(self, _f):
+        v = self.visite(service_id=None, parametres_complets=True)
+        close = self.visite(self.creer_patient("Close"), service_id=None, statut='TERMINE')
+        impayee = self.visite(self.creer_patient("Impayee"), service_id=None, paiement_valide=False, date_paiement=None)
+        confrere = self.visite(self.creer_patient("Confrere"), service_id=None,
+                               medecin_oriente_id='00000000-0000-0000-0000-0000000000b2')
+        vues = self.lister('Medecin')
+        self.assertIn(str(v.id), vues)
+        for cachee in (close, impayee, confrere):
+            self.assertNotIn(str(cachee.id), vues)
+        # Une visite close sans service n'ouvre pas le dossier du patient.
+        self.assertEqual(self.lister('Medecin', patient=str(close.patient_id)), set())
+        r = self.client.post(f'{URL}/visites/{v.id}/consultations/', {'motif': 'Fièvre'}, format='json',
+                             **entetes('Medecin'))
+        self.assertEqual(r.status_code, 201, r.content)
+        v.refresh_from_db()
+        self.assertEqual((str(v.medecin_oriente_id)[-2:], v.service_id), ('a1', SERVICE))
+        autre = dict(entetes('Medecin', '00000000-0000-0000-0000-0000000000b2'), HTTP_X_USER_SERVICE_ID='77')
+        self.assertEqual(self.client.get(f'{URL}/visites/{v.id}/', **autre).status_code, 404)
+
+    def test_le_service_de_l_accueil_n_est_pas_celui_du_patient(self, _f):
+        fiche = {'id': 'x', 'nom': 'Kengne', 'prenom': 'Alain', 'service': 12, 'service_nom': 'Médecine'}
+        for medecin, service in ((None, None), ('00000000-0000-0000-0000-0000000000b2', 12)):
+            corps = {'patient': str(self.creer_patient(f"Accueil{service}").id), 'motif_visite': 'Toux'}
+            if medecin:
+                corps['medecin_oriente_id'] = medecin
+            with patch('medical_workflow.personnel_names.agent', return_value=fiche):
+                r = self.client.post(f'{URL}/visites/', corps, format='json', **entetes('Receptionniste'))
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(r.data['service_id'], service)
 
     # ------------------------------------------------------------ ACC-3
     def inscrire(self, nom, **champs):

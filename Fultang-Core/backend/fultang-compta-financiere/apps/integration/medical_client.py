@@ -603,6 +603,8 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
         cid = str(med.get('consultation', ''))
         if consultation_to_patient.get(cid) != pid or med.get('statut') == 'ANOMALIE':
             continue
+        if med.get('fourni_par_famille') and not med.get('paiement_valide'):
+            continue  # apporté par la famille : rien n'est sorti du stock, rien n'est dû
         meta = consultation_meta.get(cid, {})
         date_tri = meta.get('date_tri') or ''
         article = trouver_medicament(med.get('nom'), snapshot.get('medicaments', []))

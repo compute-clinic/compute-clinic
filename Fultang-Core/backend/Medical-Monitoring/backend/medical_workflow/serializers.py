@@ -66,10 +66,10 @@ class MedicamentPrescritSerializer(serializers.ModelSerializer):
             'id', 'consultation', 'nom', 'quantite', 'type_medicament', 
             'posologie', 'statut', 'anomalies', 'delivrances',
             'patient_info', 'medecin', 'date_heure',
-            'paiement_valide', 'date_paiement', 'quittance_id', 'urgence', 'confirmer_allergie',
+            'paiement_valide', 'date_paiement', 'quittance_id', 'fourni_par_famille', 'urgence', 'confirmer_allergie',
         ]
         # Le paiement est enregistré par la caisse (table d'envoi), jamais par l'interface.
-        read_only_fields = ('paiement_valide', 'date_paiement', 'quittance_id')
+        read_only_fields = ('paiement_valide', 'date_paiement', 'quittance_id', 'fourni_par_famille')
 
     urgence = serializers.SerializerMethodField()
 

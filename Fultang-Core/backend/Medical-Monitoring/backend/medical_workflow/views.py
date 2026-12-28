@@ -24,6 +24,7 @@ from .serializers import (
 )
 from .scope import (
     ROLE_PHARMACIEN,
+    ROLES_SORTIE,
     appliquer_portee_service,
     est_isole_par_service,
     est_medecin,
@@ -76,7 +77,7 @@ def actes_impayes_visite(visite):
 
     - la consultation, si elle est facturée (urgence comprise : paiement différé) ;
     - les examens réalisés et les médicaments délivrés sans paiement (cas de l'urgence).
-      Un examen non réalisé ou un médicament non délivré n'est pas dû.
+      Un examen non réalisé, un médicament non délivré ou apporté par la famille n'est pas dû.
     """
     from .models.choices import StatutExamen
     restes = []
@@ -86,7 +87,7 @@ def actes_impayes_visite(visite):
     for c in visite.consultations.all():
         for e in c.examens.filter(paiement_valide=False).exclude(statut=StatutExamen.EN_ATTENTE):
             restes.append(f"l'examen « {e.nom} »")
-        for m in c.prescriptions.filter(paiement_valide=False, statut='DELIVREE'):
+        for m in c.prescriptions.filter(paiement_valide=False, statut='DELIVREE', fourni_par_famille=False):
             restes.append(f"le médicament « {m.nom} »")
     if visite.carnet_montant and not visite.carnet_paye:
         restes.append('le carnet')
@@ -146,8 +147,9 @@ class VisiteViewSet(viewsets.ModelViewSet):
         import uuid as uuid_lib
         extra = {}
         data = self.request.data
-        sid = data.get('service_id') or request_service_id(self.request)
-        snom = data.get('service_nom') or request_service_nom(self.request)
+        sid, snom = data.get('service_id'), data.get('service_nom')
+        if not sid and not snom:
+            sid, snom = self._service_par_defaut(data.get('medecin_oriente_id'))
         if sid not in (None, ''):
             try:
                 extra['service_id'] = int(sid)
@@ -188,6 +190,15 @@ class VisiteViewSet(viewsets.ModelViewSet):
         if visite.reprendre_consultation_valable() is not None:
             visite.save(update_fields=['paiement_valide', 'date_paiement', 'quittance_id',
                                        'consultation_reprise_de'])
+
+    def _service_par_defaut(self, medecin_id):
+        """Service d'une visite ouverte sans service : celui du médecin orienté, sinon celui du soignant
+        qui l'ouvre. Jamais celui de l'accueil : aucun soignant n'y verrait le patient."""
+        from .personnel_names import agent
+        if est_soignant(request_roles(self.request)):
+            return request_service_id(self.request), request_service_nom(self.request)
+        fiche = (agent(medecin_id, self.request) if medecin_id else None) or {}
+        return fiche.get('service'), fiche.get('service_nom')
 
     def _orientation_demandee(self, serializer):
         """Orientation vers un spécialiste que cette visite honore (« orientation_id »), vérifiée."""
@@ -293,10 +304,33 @@ class VisiteViewSet(viewsets.ModelViewSet):
             status=status.HTTP_402_PAYMENT_REQUIRED,
         )
 
-    def partial_update(self, request, *args, **kwargs):
+    # Décidés à l'ouverture ou par leur propre action (caisse, urgence, triage) : une simple
+    # modification permettait de contourner le paiement.
+    CHAMPS_PROTEGES = ('patient', 'paiement_requis', 'mode_urgence', 'urgence_grave',
+                       'parametres_complets', 'infirmier_en_charge_id')
+
+    def destroy(self, request, *args, **kwargs):
+        """Une visite ne se supprime pas : elle porte le dossier du patient et ce qu'il doit."""
+        return Response({'error': 'Une visite ne se supprime pas.', 'code': 'SUPPRESSION_INTERDITE'},
+                        status=status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def update(self, request, *args, **kwargs):
+        """Modification d'une visite (PUT et PATCH). La clôture revient à l'accueil (CLO-2)."""
+        from .models.choices import StatutVisite
         visite = self.get_object()
+        proteges = [c for c in self.CHAMPS_PROTEGES if c in request.data]
+        if proteges:
+            return Response({'error': "Ces informations ne se modifient pas directement : " + ', '.join(proteges) + '.',
+                             'code': 'CHAMP_PROTEGE'}, status=status.HTTP_400_BAD_REQUEST)
         new_statut = request.data.get('statut')
-        if new_statut == 'TERMINE':
+        if new_statut is not None and new_statut != visite.statut:
+            if not ROLES_SORTIE & set(request_roles(request)):
+                return Response({'error': "La sortie du patient est enregistrée par l'accueil.",
+                                 'code': 'ROLE_NON_AUTORISE'}, status=status.HTTP_403_FORBIDDEN)
+            if visite.statut != StatutVisite.EN_COURS:
+                return Response({'error': 'Cette visite est déjà close : ouvrez-en une nouvelle.',
+                                 'code': 'VISITE_CLOSE'}, status=status.HTTP_409_CONFLICT)
+        if new_statut in (StatutVisite.TERMINE, StatutVisite.ANNULE) and visite.statut == StatutVisite.EN_COURS:
             # RG-WP-005 : ce qui reste dû est toujours annoncé ; la sortie n'est
             # refusée que si l'établissement l'exige (réglage « sortie.solde_exige »).
             restes = actes_impayes_visite(visite)
@@ -307,11 +341,11 @@ class VisiteViewSet(viewsets.ModelViewSet):
                      'code': 'FRAIS_RESTANT_DUS', 'reste_du': restes},
                     status=status.HTTP_402_PAYMENT_REQUIRED,
                 )
-            reponse = super().partial_update(request, *args, **kwargs)
+            reponse = super().update(request, *args, **kwargs)
             if restes and reponse.status_code == 200:
                 reponse.data['reste_du'] = restes
             return reponse
-        return super().partial_update(request, *args, **kwargs)
+        return super().update(request, *args, **kwargs)
 
     @action(detail=True, methods=['get'], url_path='reste-du')
     def reste_du(self, request, pk=None):
@@ -456,8 +490,22 @@ class VisiteViewSet(viewsets.ModelViewSet):
         serializer = ConsultationSerializer(data=data)
         if serializer.is_valid():
             serializer.save()
+            self._attribuer_au_medecin(visite)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def _attribuer_au_medecin(self, visite):
+        """Une visite sans service ni médecin revient au médecin qui la reçoit : elle quitte la
+        salle d'attente des autres."""
+        if (visite.service_id is not None or visite.service_nom or visite.medecin_oriente_id
+                or not est_medecin(request_roles(self.request))):
+            return
+        visite.medecin_oriente_id = uuid_ou_none(self.request.META.get('HTTP_X_USER_ID'))
+        sid = request_service_id(self.request)
+        if sid and sid.isdigit():
+            visite.service_id = int(sid)
+        visite.service_nom = request_service_nom(self.request) or ''
+        visite.save(update_fields=['medecin_oriente_id', 'service_id', 'service_nom'])
 
     @action(detail=True, methods=['post'], url_path='hospitalisations')
     def hospitaliser(self, request, pk=None):
@@ -1127,12 +1175,13 @@ def delivrer_medicament(request, med):
                          'code': 'QUANTITE_INVALIDE'}, status=status.HTTP_400_BAD_REQUEST)
     # Le stock de la pharmacie baisse AVANT que la délivrance soit enregistrée
     # (PHA-4, PHA-6, PHA-7) : c'est le serveur qui le fait, plus l'écran.
-    refus = _vendre_en_pharmacie(request, med, quantite)
+    refus, vendu = _vendre_en_pharmacie(request, med, quantite)
     if refus:
         return refus
     delivrance = serializer.save()
     med.statut = 'DELIVREE'
-    med.save(update_fields=['statut'])
+    med.fourni_par_famille = not vendu
+    med.save(update_fields=['statut', 'fourni_par_famille'])
     return Response({
         **DelivranceMedicamentSerializer(delivrance).data,
         'circuit_financier': {
@@ -1146,7 +1195,7 @@ def delivrer_medicament(request, med):
 
 
 def _vendre_en_pharmacie(request, med, quantite):
-    """Vente enregistrée en comptabilité matière ; None si c'est fait, sinon la réponse de refus.
+    """Vente enregistrée en comptabilité matière : (réponse de refus ou None, sorti du stock ?).
 
     Selon le réglage « produits.fournis_par » : « famille » = la famille apporte le
     produit, rien ne sort du stock ; « les_deux » = un produit absent du catalogue
@@ -1157,7 +1206,7 @@ def _vendre_en_pharmacie(request, med, quantite):
     visite = _visite_de(med)
     fournis_par = visite.regle('produits.fournis_par') if visite is not None else 'pharmacie'
     if fournis_par == 'famille':
-        return None
+        return None, False
     patient = ''
     try:
         patient = f"{med.consultation.patient.nom} {med.consultation.patient.prenom or ''}".strip()
@@ -1169,17 +1218,17 @@ def _vendre_en_pharmacie(request, med, quantite):
                       'patient': patient, 'personnel_id': request.META.get('HTTP_X_USER_ID') or 'pharmacie',
                   })
     if rep.ok:
-        return None
+        return None, True
     if rep.statut == 404 and fournis_par == 'les_deux':
-        return None
+        return None, False
     if rep.statut == 404:
         return Response({'error': f"« {med.nom} » n'est pas au catalogue de la pharmacie : impossible de le délivrer.",
-                         'code': 'ARTICLE_INCONNU'}, status=status.HTTP_409_CONFLICT)
+                         'code': 'ARTICLE_INCONNU'}, status=status.HTTP_409_CONFLICT), False
     if rep.statut == 409:
         return Response({'error': f"Stock insuffisant pour « {med.nom} » : la délivrance est refusée.",
-                         'code': 'STOCK_INSUFFISANT'}, status=status.HTTP_409_CONFLICT)
+                         'code': 'STOCK_INSUFFISANT'}, status=status.HTTP_409_CONFLICT), False
     return Response({'error': "Le stock de la pharmacie ne répond pas : réessayez dans un instant.",
-                     'code': 'STOCK_INJOIGNABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                     'code': 'STOCK_INJOIGNABLE'}, status=status.HTTP_503_SERVICE_UNAVAILABLE), False
 
 
 def _quantite_en_unites(valeur):

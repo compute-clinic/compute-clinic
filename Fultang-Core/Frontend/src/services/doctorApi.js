@@ -668,24 +668,11 @@ export const doctorApi = {
     },
 
     /**
-     * Mettre à jour le statut d'une visite (ex: terminer la consultation).
-     */
-    /**
      * Le médecin a fini : la visite quitte sa salle d'attente et attend la sortie,
      * enregistrée par l'accueil une fois tout payé (RG-WP-005, fig. 3.9 de Serena).
      */
     terminerSoins: async (visiteId) => {
         const response = await axiosInstance.post(ROUTES.medical.visitesTerminerSoins(visiteId));
         return response.data;
-    },
-
-    updateVisiteStatus: async (visiteId, statut) => {
-        try {
-            const response = await axiosInstance.patch(ROUTES.medical.visitesParId(visiteId), { statut });
-            return response.data;
-        } catch (error) {
-            console.error("Erreur mise à jour statut visite:", error);
-            throw error;
-        }
     },
 };

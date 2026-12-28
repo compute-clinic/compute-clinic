@@ -87,6 +87,15 @@ class PrestationsDuLot2Tests(DansUnEtablissement):
         payer()
         self.assertEqual(reste(), 0)
 
+    def test_medicament_apporte_par_la_famille_non_facture(self, _t):
+        snap = self.snapshot(self.visite())
+        snap['consultation_to_patient'] = {'c1': 'p1'}
+        snap['prescriptions'] = [{'id': SOIN, 'consultation': 'c1', 'nom': 'Sérum', 'quantite': '1',
+                                  'statut': 'DELIVREE', 'fourni_par_famille': True}]
+        self.assertEqual(self.par_type(snap, 'medicament'), [])
+        snap['prescriptions'][0]['fourni_par_famille'] = False
+        self.assertEqual(len(self.par_type(snap, 'medicament')), 1)
+
     def test_soins_factures_au_prix_de_la_prestation(self, _t):
         soins = [{'id': SOIN, 'nom': 'Pansement simple', 'type_soin': 'PANSEMENT', 'paiement_valide': False},
                  {'id': VISITE, 'nom': 'Injection', 'type_soin': 'INJECTION', 'paiement_valide': False}]

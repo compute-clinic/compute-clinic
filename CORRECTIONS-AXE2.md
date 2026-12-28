@@ -664,3 +664,22 @@ J'ai corrigé les doublons (ACC-3) : quand la date de naissance manque, le serve
   - `Frontend/src/constants/apiRoutes.js`
 
 Tests : 7 nouveaux tests. Aucun nouvel échec : les 14 échecs du suivi médical et les 45 de la compta financière existaient déjà.
+
+## 35. Parcours patient : clôture par l'accueil, produit de la famille, visite sans médecin
+
+Tâches T9 et T12 de la feuille de route ; constats CLO-2 et DOS-A1.
+
+J'ai corrigé la clôture : seul l'accueil (ou l'administrateur) enregistre la sortie ou l'annulation d'une visite ; le médecin pouvait encore le faire par le serveur. Annuler une visite suit la même règle de solde que la terminer. Une visite close ne se rouvre pas.
+
+J'ai corrigé deux façons de contourner le paiement : une simple modification de la visite pouvait lever le passage à la caisse ou la déclarer en urgence, et une visite pouvait être supprimée avec ce que le patient devait. Ces informations ne changent plus que par leur propre action (caisse, urgence, triage), et une visite ne se supprime plus.
+
+J'ai corrigé la fausse dette en urgence : un médicament apporté par la famille, remis sans sortir du stock, était compté dans le reste dû et à la caisse. Il est maintenant marqué « apporté par la famille » et n'est plus réclamé. Les médicaments remis avant cette correction gardent leur état.
+
+J'ai corrigé la visite sans service ni médecin orienté : elle n'apparaissait chez aucun médecin. Elle est visible de tous les médecins une fois l'accès aux soins ouvert, puis revient à celui qui ouvre la consultation. Une visite ouverte à l'accueil prend le service du médecin orienté, et non plus celui de l'accueil, où aucun soignant ne la voyait.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/migrations/0030_medicament_fourni_par_famille.py`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `views.py`, `scope.py`, `serializers.py`, `models/consultation.py`, `tests/test_dossier_sortie_doublon.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
+  - `Frontend/src/services/doctorApi.js` (fonction de clôture par le médecin retirée, aucun écran ne l'appelait)
