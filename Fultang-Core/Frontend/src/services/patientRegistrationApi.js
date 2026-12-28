@@ -141,6 +141,7 @@ export const buildPatientCreatePayload = (formData, mode = 'identite') => {
     if (formData.email?.trim()) {
         payload.courriel = formData.email.trim();
     }
+    if (formData.confirmer_doublon) payload.confirmer_doublon = true;
     return payload;
 };
 

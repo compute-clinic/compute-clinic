@@ -98,6 +98,9 @@ class ActesPaiementConfirmeView(APIView):
             if acte is None:
                 resultats[ident] = 'introuvable'
                 continue
+            if genre == 'visite' and acte.renouveler_paiement_expire(quittance_id):
+                resultats[ident] = 'renouvele'
+                continue
             if acte.paiement_valide:
                 if not acte.quittance_id:
                     acte.quittance_id = quittance_id

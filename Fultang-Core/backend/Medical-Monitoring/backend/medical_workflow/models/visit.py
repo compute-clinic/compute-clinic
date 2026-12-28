@@ -229,6 +229,22 @@ class Visite(models.Model):
             return None
         return self.date_paiement + self.delai_validite
 
+    def renouveler_paiement_expire(self, quittance_id):
+        """Une NOUVELLE quittance paie une visite dont le paiement a expiré : le délai repart.
+
+        Avant, la visite restait « déjà payée » avec son ancienne date : le patient renvoyé à
+        la caisse ne pouvait plus jamais être reçu. La même quittance, renvoyée par la table
+        d'envoi, ne prolonge rien.
+        """
+        if (not self.paiement_valide or self.paiement_est_actif()
+                or not quittance_id or quittance_id == self.quittance_id):
+            return False
+        self.date_paiement = timezone.now()
+        self.quittance_id = quittance_id
+        self.consultation_reprise_de = None
+        self.save(update_fields=['date_paiement', 'quittance_id', 'consultation_reprise_de'])
+        return True
+
     def reprendre_consultation_valable(self):
         """Document de l'Axe 1, socle n° 6 : une consultation payée reste valable un certain
         temps pour revoir le médecin sans repayer.

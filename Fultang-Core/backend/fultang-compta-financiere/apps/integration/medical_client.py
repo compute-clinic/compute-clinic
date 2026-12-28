@@ -301,6 +301,15 @@ def _paiements_patient(patient_id: str) -> tuple[set, int]:
     return regles, credit_ancien
 
 
+def _paye_depuis(patient_id: str, acte: str, quand: str) -> bool:
+    """Une quittance validée, créée après cette date, nomme-t-elle cet acte ?"""
+    from apps.caisse.models import Quittance
+
+    return Quittance.objects.filter(
+        patient_id=str(patient_id), est_validee=True, prestations__contains=[acte], date_creation__gt=quand,
+    ).exists()
+
+
 def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict], list[dict], int]:
     """Classe chaque acte : payé, à payer, sans frais ou indisponible.
 
@@ -314,12 +323,18 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
     regles, credit = _paiements_patient(patient_id)
     classes, attente = [], []
     for p in sorted(prestations, key=lambda x: x.get('date_tri') or ''):
-        item = {k: v for k, v in p.items() if k not in ('date_tri', 'paye_hors_quittance')}
+        item = {k: v for k, v in p.items() if k not in ('date_tri', 'paye_hors_quittance', 'expire_le')}
         montant = int(p.get('montant', 0) or 0)
         if p.get('indisponible'):
             item['statut_encaissement'] = 'indisponible'
         elif montant <= 0:
             item['statut_encaissement'] = 'sans_frais'
+        elif p.get('expire_le'):
+            # Paiement expiré avant la consultation : seule une quittance faite depuis le renouvelle.
+            if _paye_depuis(patient_id, p['id'], p['expire_le']):
+                item['statut_encaissement'] = 'paye'
+            else:
+                attente.append(item)
         elif str(p.get('id')) in regles:
             item['statut_encaissement'] = 'paye'
         elif p.get('paye_hors_quittance'):
@@ -617,11 +632,15 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'date_heure': date_tri,
         })
 
+    visites_consultees = {m.get('visite_id') for m in snapshot['consultation_meta'].values()}
     for visite in snapshot['visites']:
         if str(visite.get('patient', '')) != pid:
             continue
         if visite.get('statut') not in ('EN_COURS', 'TERMINE'):
             continue
+        # Paiement expiré : la consultation est à repayer, sauf si le médecin a déjà reçu le patient.
+        expire = (visite.get('etape_parcours') == 'PAIEMENT_EXPIRE'
+                  and str(visite.get('id', '')) not in visites_consultees)
         date_tri = visite.get('date_heure') or ''
         urgence = bool(visite.get('mode_urgence'))
         # Chaque visite doit sa consultation, urgence comprise (les soins passent
@@ -640,6 +659,8 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             libelle = f"Visite sans frais — {motif}"
         elif urgence:
             libelle = 'Consultation médicale (urgence, à régulariser)'
+        elif expire:
+            libelle = 'Consultation médicale (paiement expiré, à renouveler)'
         else:
             libelle = 'Consultation médicale'
         _append_prestation(bucket, pid, {
@@ -649,6 +670,7 @@ def _collect_patient_prestations(patient_id: str, snapshot: dict) -> list[dict]:
             'motif': motif,
             'montant': montant_visite,
             'paye_hors_quittance': bool(visite.get('paiement_valide')),
+            'expire_le': visite.get('paiement_expire_le') if expire else None,
             'statut_medical': visite.get('statut'),
             'service': 'consultation',
             'type_recette': 'consultation',

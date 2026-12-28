@@ -627,6 +627,15 @@ export const doctorApi = {
             const allVisites = response.data.results || response.data;
             const patientVisites = allVisites.filter(v => String(v.patient) === String(patientId));
 
+            // Le médecin voit aussi les soins donnés par l'infirmier (DOS-A1).
+            let tousSoins = [];
+            try {
+                const soinsResponse = await axiosInstance.get(ROUTES.medical.patientsSoins(patientId));
+                tousSoins = soinsResponse.data.results || soinsResponse.data;
+            } catch (e) {
+                console.warn("Impossible de charger les soins du patient", e);
+            }
+
             const enriched = await Promise.all(
                 patientVisites.map(async (visite) => {
                     let consultations = [];
@@ -645,7 +654,8 @@ export const doctorApi = {
                     return {
                         ...visite,
                         consultations,
-                        examens
+                        examens,
+                        soins: tousSoins.filter(s => s.visite === visite.id)
                     };
                 })
             );

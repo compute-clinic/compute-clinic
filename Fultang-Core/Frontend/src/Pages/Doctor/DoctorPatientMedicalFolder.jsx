@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { SoinsVisite } from "../../GlobalComponents/SoinsVisite.jsx";
 import { libelleAntecedent } from "../../Utils/antecedents.js";
 import { useParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
@@ -333,6 +334,7 @@ export const DoctorPatientMedicalFolder = () => {
                                                             <AlertCircle className="w-3 h-3 mr-1" /> Aucune consultation détaillée enregistrée.
                                                         </div>
                                                     )}
+                                                    <SoinsVisite soins={visite.soins} />
                                                 </div>
                                             </div>
                                         ))}

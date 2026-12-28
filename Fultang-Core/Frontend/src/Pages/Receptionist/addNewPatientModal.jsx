@@ -124,19 +124,23 @@ export function AddNewPatientModal({
         e.preventDefault();
         if (!validate()) return;
         const existant = await dossierExistant();
-        if (existant) {
-            const creer = await new Promise((resolve) => Modal.confirm({
-                title: "Ce patient a peut-être déjà un dossier",
-                content: `${existant.nom} ${existant.prenom || ""}, matricule ${existant.matricule || "—"}, a le même nom et le même téléphone. Recherchez-le dans la liste des patients au lieu de créer un second dossier.`,
-                okText: "Créer quand même",
-                cancelText: "Ne pas créer",
-                okButtonProps: { danger: true },
-                onOk: () => resolve(true),
-                onCancel: () => resolve(false),
-            }));
-            if (!creer) return;
-        }
+        if (existant && !(await confirmerNouveauDossier(
+            `${existant.nom} ${existant.prenom || ""}, matricule ${existant.matricule || "—"}, a le même nom et le même téléphone.`,
+        ))) return;
+        await enregistrer(Boolean(existant));
+    };
 
+    const confirmerNouveauDossier = (constat) => new Promise((resolve) => Modal.confirm({
+        title: "Ce patient a peut-être déjà un dossier",
+        content: `${constat} Recherchez-le dans la liste des patients au lieu de créer un second dossier.`,
+        okText: "Créer quand même",
+        cancelText: "Ne pas créer",
+        okButtonProps: { danger: true },
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+    }));
+
+    const enregistrer = async (confirme) => {
         setIsLoading(true);
         setIsSubmitting(true);
         setApiError("");
@@ -146,6 +150,7 @@ export function AddNewPatientModal({
                 ...formData,
                 contact: formData.contact ? formatPhoneForApi(formData.contact) : "",
                 contact_proche: formData.contact_proche ? formatPhoneForApi(formData.contact_proche) : "",
+                confirmer_doublon: confirme,
             };
             const created = await createPatientWithDetails(submitData, registrationMode);
             if (created?.id) {
@@ -168,6 +173,12 @@ export function AddNewPatientModal({
             console.error("Registration Error:", error.response?.data);
             setIsLoading(false);
             setIsSubmitting(false);
+            // ACC-3 : même nom sans date de naissance pour trancher, le serveur demande de vérifier.
+            const refus = error.response?.data;
+            if (refus?.code === "DOSSIER_PROBABLE" && !confirme) {
+                if (await confirmerNouveauDossier(refus.detail)) await enregistrer(true);
+                return;
+            }
             setApiError(formatApiError(error, "Erreur lors de l'enregistrement du patient."));
         }
     };

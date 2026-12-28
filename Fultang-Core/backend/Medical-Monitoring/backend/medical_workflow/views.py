@@ -29,10 +29,13 @@ from .scope import (
     est_medecin,
     est_soignant,
     filtre_acces_soins,
+    historique_patient,
     est_infirmier,
     request_roles,
     request_service_id,
     request_service_nom,
+    uuid_ou_none,
+    visites_accessibles,
 )
 
 # --- ViewSets pour les Visites et Consultations ---
@@ -121,15 +124,23 @@ class VisiteViewSet(viewsets.ModelViewSet):
     ordering = ['-date_heure']
 
     def get_queryset(self):
-        qs = appliquer_portee_service(super().get_queryset(), self.request)
-        roles = request_roles(self.request)
-        # Le médecin ne voit une visite qu'une fois l'accès aux soins ouvert ;
-        # l'infirmier aussi, si l'établissement fait passer la caisse avant lui.
-        if est_medecin(roles):
-            qs = filtre_acces_soins(qs)
-        elif est_infirmier(roles):
-            qs = filtre_acces_soins(qs, pour_infirmier=True)
+        qs = visites_accessibles(self.request, super().get_queryset())
+        if self.action != 'list' or not est_soignant(request_roles(self.request)):
+            return qs
+        patient_id = uuid_ou_none(self.request.query_params.get('patient'))
+        if patient_id:
+            return historique_patient(self.request, patient_id)
+        if est_infirmier(request_roles(self.request)):
+            return self._sans_paiement_expire(qs)
         return qs
+
+    @staticmethod
+    def _sans_paiement_expire(qs):
+        """Un patient dont le paiement a expiré avant le triage retourne à la caisse : il
+        quitte la salle d'attente de l'infirmier (TRI-1). Le délai est propre à chaque visite."""
+        from .models.choices import StatutVisite
+        a_trier = qs.filter(statut=StatutVisite.EN_COURS, parametres_complets=False, paiement_valide=True)
+        return qs.exclude(pk__in=[v.pk for v in a_trier if v.etape_parcours == 'PAIEMENT_EXPIRE'])
 
     def perform_create(self, serializer):
         import uuid as uuid_lib
@@ -302,6 +313,13 @@ class VisiteViewSet(viewsets.ModelViewSet):
             return reponse
         return super().partial_update(request, *args, **kwargs)
 
+    @action(detail=True, methods=['get'], url_path='reste-du')
+    def reste_du(self, request, pk=None):
+        """Ce qui reste à payer, à montrer AVANT d'enregistrer la sortie (CLO-2)."""
+        visite = self.get_object()
+        restes = actes_impayes_visite(visite)
+        return Response({'reste_du': restes, 'sortie_bloquee': bool(restes and visite.regle('sortie.solde_exige'))})
+
     @action(detail=True, methods=['post'], url_path='terminer-soins')
     def terminer_soins(self, request, pk=None):
         """Le médecin a fini : la visite quitte sa salle d'attente et attend la sortie.
@@ -330,6 +348,8 @@ class VisiteViewSet(viewsets.ModelViewSet):
                              'code': 'ROLE_REFUSE'}, status=status.HTTP_403_FORBIDDEN)
         visite = self.get_object()
         quittance_id = str(request.data.get('quittance_id') or '').strip() or None
+        if visite.renouveler_paiement_expire(quittance_id):
+            return Response(VisiteSerializer(visite).data)
         if visite.paiement_valide:
             # Déjà payée : on complète seulement le lien vers la quittance s'il manque.
             if quittance_id and not visite.quittance_id:
@@ -500,6 +520,14 @@ class ConsultationViewSet(viewsets.ModelViewSet):
         if est_medecin(request_roles(self.request)):
             visites = filtre_acces_soins(visites)
         scope = Q(visite__in=visites)
+        # Dossier d'un patient suivi : ses consultations dans les autres services aussi (DOS-A1).
+        if self.action == 'list' and est_soignant(request_roles(self.request)):
+            patient_id = uuid_ou_none(self.request.query_params.get('patient'))
+            visite_id = uuid_ou_none(self.request.query_params.get('visite'))
+            if visite_id and not patient_id:
+                patient_id = Visite.objects.filter(pk=visite_id).values_list('patient_id', flat=True).first()
+            if patient_id:
+                scope |= Q(visite__in=historique_patient(self.request, patient_id))
         uid = request_user_id(self.request)
         if uid:
             scope |= Q(medecin_charge=str(uid))

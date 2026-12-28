@@ -372,11 +372,9 @@ export const nurseApi = {
      */
     getPatientVisites: async (patientId) => {
         try {
-            const response = await axiosInstance.get(ROUTES.medical.visites);
-            const allVisites = response.data.results || response.data;
-
-            // Filtrer les visites de ce patient
-            const patientVisites = allVisites.filter(v => v.patient === patientId);
+            // Filtre côté serveur : le dossier d'un patient suivi est complet, tous services confondus (DOS-A1).
+            const response = await axiosInstance.get(ROUTES.medical.visites, { params: { patient: patientId } });
+            const patientVisites = response.data.results || response.data;
 
             // Récupérer tous les soins du patient (via l'endpoint GET)
             let allSoins = [];

@@ -69,22 +69,37 @@ export const VisitesEnCours = () => {
         return `${p.nom || ''} ${p.prenom || ''}`.trim() || 'Patient';
     };
 
-    const enregistrerSortie = (v) => {
+    // CLO-2 : ce qui reste à payer est montré AVANT d'enregistrer la sortie.
+    const enregistrerSortie = async (v) => {
+        let reste = [];
+        try {
+            const { data } = await axiosInstance.get(ROUTES.medical.visitesResteDu(v.id));
+            reste = data.reste_du || [];
+            if (data.sortie_bloquee) {
+                Modal.warning({
+                    title: 'Sortie impossible pour le moment',
+                    content: `${nomPatient(v)} doit encore payer : ${reste.join(', ')}. Envoyez le patient à la caisse.`,
+                });
+                return;
+            }
+        } catch (err) {
+            Modal.warning({
+                title: 'Sortie non enregistrée',
+                content: formatApiError(err, "Impossible de vérifier ce qui reste à payer."),
+            });
+            return;
+        }
         Modal.confirm({
-            title: 'Enregistrer la sortie du patient ?',
-            content: `${nomPatient(v)} — la visite sera clôturée. Ce qui reste à payer vous sera indiqué.`,
-            okText: 'Enregistrer la sortie',
+            title: reste.length ? 'Il reste des frais à payer' : 'Enregistrer la sortie du patient ?',
+            content: reste.length
+                ? `${nomPatient(v)} doit encore payer : ${reste.join(', ')}. Orientez le patient vers la caisse avant de clôturer la visite.`
+                : `${nomPatient(v)} — rien ne reste à payer. La visite sera clôturée.`,
+            okText: reste.length ? 'Enregistrer la sortie quand même' : 'Enregistrer la sortie',
+            okButtonProps: { danger: reste.length > 0 },
             cancelText: 'Annuler',
             onOk: async () => {
                 try {
-                    const rep = await axiosInstance.patch(ROUTES.medical.visitesParId(v.id), { statut: 'TERMINE' });
-                    const reste = rep.data?.reste_du || [];
-                    if (reste.length) {
-                        Modal.info({
-                            title: 'Sortie enregistrée — frais encore dus',
-                            content: `Il reste à payer : ${reste.join(', ')}. Orientez le patient vers la caisse.`,
-                        });
-                    }
+                    await axiosInstance.patch(ROUTES.medical.visitesParId(v.id), { statut: 'TERMINE' });
                     charger();
                 } catch (err) {
                     Modal.warning({

@@ -1,8 +1,14 @@
-from rest_framework import serializers
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException
 from .models import (
     Patient, Adresse, Contact, Nationalite, 
     PersonneAPrevenir, LienParente
 )
+
+class DossierProbable(APIException):
+    """409 : même nom sans date de naissance pour trancher ; l'accueil confirme (« confirmer_doublon »)."""
+    status_code = status.HTTP_409_CONFLICT
+
 
 class AdresseSerializer(serializers.ModelSerializer):
     class Meta:
@@ -94,6 +100,9 @@ class PatientSerializer(serializers.ModelSerializer):
         many=True, queryset=PersonneAPrevenir.objects.all(), required=False
     )
     
+    # L'accueil a vérifié : c'est un homonyme (réponse 409 DOSSIER_PROBABLE sans cette confirmation).
+    confirmer_doublon = serializers.BooleanField(write_only=True, required=False, default=False)
+
     class Meta:
         model = Patient
         fields = '__all__'
@@ -114,6 +123,7 @@ class PatientSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate(self, attrs):
+        confirme = attrs.pop('confirmer_doublon', False)
         est_anonyme = attrs.get('est_anonyme', self.initial_data.get('est_anonyme'))
         code = (attrs.get('code_identifiant') or self.initial_data.get('code_identifiant') or '').strip()
         if est_anonyme and code:
@@ -132,27 +142,29 @@ class PatientSerializer(serializers.ModelSerializer):
             import uuid
             attrs['numero_securite_sociale'] = f"TMP-{uuid.uuid4().hex[:12].upper()}"
         if self.instance is None and not est_anonyme:
-            self._refuser_doublon(attrs)
+            self._refuser_doublon(attrs, confirme)
         return attrs
 
     @staticmethod
-    def _refuser_doublon(attrs):
+    def _refuser_doublon(attrs, confirme=False):
         """Un patient n'a qu'un seul dossier (rapport du parcours patient, § 4.4.2).
 
         Même nom, même prénom et même date de naissance = même personne : l'accueil
         doit rouvrir le dossier existant au lieu d'en créer un second.
         Reprise de notre correction du 28/11.
+
+        Si la date de naissance manque d'un côté, rien ne permet de trancher : l'accueil
+        voit les dossiers du même nom et confirme qu'il s'agit d'une autre personne (ACC-3).
         """
         from django.db.models import Q
         nom = (attrs.get('nom') or '').strip()
         prenom = (attrs.get('prenom') or '').strip()
         naissance = attrs.get('date_naissance')
-        if not nom or not naissance:
+        if not nom:
             return
         meme_prenom = Q(prenom__iexact=prenom) if prenom else (Q(prenom__isnull=True) | Q(prenom=''))
-        existant = Patient.objects.filter(
-            meme_prenom, nom__iexact=nom, date_naissance=naissance, est_anonyme=False,
-        ).first()
+        homonymes = Patient.objects.filter(meme_prenom, nom__iexact=nom, est_anonyme=False)
+        existant = homonymes.filter(date_naissance=naissance).first() if naissance else None
         if existant:
             identite = f"{existant.nom} {existant.prenom or ''}".strip()
             raise serializers.ValidationError({'detail': (
@@ -160,6 +172,18 @@ class PatientSerializer(serializers.ModelSerializer):
                 f"{existant.date_naissance:%d/%m/%Y}, matricule {existant.matricule}. "
                 "Recherchez-le dans la liste des patients au lieu de créer un second dossier."
             ), 'code': 'DOSSIER_EXISTANT'})
+        if confirme:
+            return
+        probables = list((homonymes.filter(date_naissance__isnull=True) if naissance else homonymes)[:5])
+        if probables:
+            dossiers = ', '.join(
+                f"{p.nom} {p.prenom or ''}".strip() + f" (matricule {p.matricule}"
+                + (f", né(e) le {p.date_naissance:%d/%m/%Y})" if p.date_naissance else ", date de naissance inconnue)")
+                for p in probables)
+            raise DossierProbable({
+                'detail': f"Un dossier existe déjà à ce nom : {dossiers}. Vérifiez qu'il ne s'agit pas du même patient.",
+                'code': 'DOSSIER_PROBABLE',
+            })
 
     def to_representation(self, instance):
         """Surcharge pour retourner les objets complets en lecture."""

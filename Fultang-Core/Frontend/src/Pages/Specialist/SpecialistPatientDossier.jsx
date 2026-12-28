@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { SoinsVisite } from "../../GlobalComponents/SoinsVisite.jsx";
 import { libelleAntecedent } from "../../Utils/antecedents.js";
 import { useParams, useNavigate } from 'react-router-dom';
 import { CustomDashboard } from "../../GlobalComponents/CustomDashboard.jsx";
@@ -228,11 +229,11 @@ export const SpecialistPatientDossier = () => {
                                                                                     <div key={i} className="bg-purple-50 p-2 rounded border border-purple-100">
                                                                                         <p className="text-sm font-bold text-purple-800">
                                                                                             {e.nom || e.nom_examen || "Examen sans nom"} 
-                                                                                            <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${e.statut === 'REALISE' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                                                                                                {e.statut === 'REALISE' ? 'Réalisé' : 'En attente'}
+                                                                                            <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${e.resultat?.resultats ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                                                                {e.resultat?.resultats ? 'Résultat disponible' : 'Résultat en attente'}
                                                                                             </span>
                                                                                         </p>
-                                                                                        {e.statut === 'REALISE' && e.resultat && (
+                                                                                        {e.resultat?.resultats && (
                                                                                             <div className="mt-2 text-xs bg-white p-2 rounded border border-purple-100">
                                                                                                 <p className="font-bold text-gray-700">Résultats :</p>
                                                                                                 <p className="text-gray-600 mb-1">{e.resultat.resultats}</p>
@@ -257,6 +258,7 @@ export const SpecialistPatientDossier = () => {
                                                         <AlertCircle className="w-3 h-3 mr-1" /> Aucune consultation détaillée.
                                                     </div>
                                                 )}
+                                                    <SoinsVisite soins={visite.soins} />
                                             </div>
                                         </div>
                                     ))}

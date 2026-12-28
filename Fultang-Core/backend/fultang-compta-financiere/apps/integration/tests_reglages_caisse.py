@@ -61,6 +61,32 @@ class PrestationsDuLot2Tests(DansUnEtablissement):
         self.assertEqual((p[0]['id'], p[0]['montant']), (f'carnet-{VISITE}', 1000))
         self.assertEqual(self.par_type(self.snapshot(self.visite()), 'carnet'), [])
 
+    def test_paiement_expire_a_renouveler(self, _t):
+        """La caisse représente la consultation expirée, jusqu'à une nouvelle quittance (TRI-1)."""
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.caisse.models import Quittance
+
+        def payer():
+            return Quittance.objects.create(montant=Decimal('10000'), motif='Consultation', type_recette='consultation',
+                                            mode_paiement='especes', est_validee=True, patient_id='p1',
+                                            prestations=[f'visite-{VISITE}'])
+        ancienne = payer()
+        Quittance.objects.filter(pk=ancienne.pk).update(date_creation=timezone.now() - timedelta(days=3))
+        visite = self.visite(paiement_valide=True, etape_parcours='PAIEMENT_EXPIRE',
+                             paiement_expire_le=(timezone.now() - timedelta(days=2)).isoformat())
+        snapshot = self.snapshot(visite)
+        def reste():
+            return mc._etat_paiements('p1', mc._collect_patient_prestations('p1', snapshot))[2]
+        self.assertEqual(reste(), 10000)
+        # Le médecin a déjà reçu le patient : la consultation n'est pas facturée deux fois.
+        snapshot['consultation_meta'] = {'c1': {'visite_id': VISITE, 'date_tri': ''}}
+        self.assertEqual(reste(), 0)
+        snapshot['consultation_meta'] = {}
+        payer()
+        self.assertEqual(reste(), 0)
+
     def test_soins_factures_au_prix_de_la_prestation(self, _t):
         soins = [{'id': SOIN, 'nom': 'Pansement simple', 'type_soin': 'PANSEMENT', 'paiement_valide': False},
                  {'id': VISITE, 'nom': 'Injection', 'type_soin': 'INJECTION', 'paiement_valide': False}]

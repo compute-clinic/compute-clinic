@@ -180,3 +180,44 @@ def appliquer_portee_service(qs, request, service_id_field='service_id', service
     if not clauses:
         return qs.none()
     return qs.filter(clauses).distinct()
+
+
+def visites_accessibles(request, qs=None):
+    """Visites que l'utilisateur prend en charge : son service, et l'accès aux soins ouvert.
+
+    Le médecin ne voit une visite qu'une fois l'accès aux soins ouvert ; l'infirmier
+    aussi, si l'établissement fait passer la caisse avant lui.
+    """
+    if qs is None:
+        from .models import Visite
+        qs = Visite.objects.all()
+    roles = request_roles(request)
+    qs = appliquer_portee_service(qs, request)
+    if est_medecin(roles) or est_infirmier(roles):
+        qs = filtre_acces_soins(qs, pour_infirmier=est_infirmier(roles))
+    return qs
+
+
+def historique_patient(request, patient_id):
+    """Toutes les visites d'un patient suivi par ce soignant, tous services confondus (RG-PP-10).
+
+    Le dossier est complet pour qui a déjà une visite de ce patient dans son service ;
+    il reste fermé (aucune visite) aux autres. Lecture seule : agir sur une visite
+    demande toujours d'en avoir la charge.
+    """
+    from .models import Visite
+    visites = Visite.objects.filter(patient_id=patient_id)
+    if not visites_accessibles(request, visites).exists():
+        return visites.none()
+    roles = request_roles(request)
+    if est_soignant(roles):
+        visites = filtre_acces_soins(visites, pour_infirmier=est_infirmier(roles))
+    return visites
+
+
+def uuid_ou_none(valeur):
+    import uuid
+    try:
+        return uuid.UUID(str(valeur))
+    except ValueError:
+        return None

@@ -640,3 +640,27 @@ J'ai corrigé l'attribution des lits : la salle et le lit doivent exister dans l
   - `Frontend/src/Pages/Nurse/` : `NurseHospitalizations.jsx`, `NurseAssignRoomModal.jsx`
 
 Tests : 10 nouveaux tests. Aucun nouvel échec : les 14 échecs restants du suivi médical existaient déjà. Le test d'isolation modifié demande la plateforme complète et n'a pas été relancé.
+
+## 34. Parcours patient : dossier complet, reste dû, paiement expiré, doublons
+
+J'ai corrigé le dossier du patient (DOS-A1) : le médecin et l'infirmier qui suivent un patient dans leur service voient toutes ses visites et consultations, dans tous les services (RG-PP-10). Le dossier reste fermé aux soignants qui ne suivent pas ce patient, une visite non payée n'y figure pas, et agir sur une visite demande toujours d'en avoir la charge. Le médecin et le spécialiste voient aussi les soins infirmiers. Chez le spécialiste, un résultat validé s'affichait « En attente », sans son contenu : il est maintenant montré.
+
+J'ai corrigé la sortie (CLO-2) : l'accueil voit ce qui reste à payer avant d'enregistrer la sortie, et non après. Si l'établissement exige le solde, la sortie est refusée dès cette étape.
+
+J'ai corrigé le paiement expiré (TRI-1) : le patient quitte la salle d'attente de l'infirmier si son paiement expire avant le triage. La caisse lui représente alors la consultation « paiement expiré, à renouveler » et une nouvelle quittance fait repartir le délai ; avant, la visite restait « déjà payée » et ne pouvait plus être débloquée. Une consultation déjà commencée par le médecin n'est jamais facturée deux fois.
+
+J'ai corrigé les doublons (ACC-3) : quand la date de naissance manque, le serveur signale les dossiers du même nom (409 `DOSSIER_PROBABLE`) et l'accueil confirme qu'il s'agit d'une autre personne. Même nom, même prénom et même date de naissance : toujours refusé.
+
+- **Ajoutés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/tests/test_dossier_sortie_doublon.py`
+  - `Frontend/src/GlobalComponents/SoinsVisite.jsx`
+- **Modifiés** :
+  - `backend/Medical-Monitoring/backend/medical_workflow/` : `scope.py`, `views.py`, `views_interne.py`, `models/visit.py`
+  - `backend/Medical-Monitoring/backend/patient/serializers.py`
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
+  - `Frontend/src/Pages/Receptionist/` : `VisitesEnCours.jsx`, `addNewPatientModal.jsx`
+  - `Frontend/src/Pages/Doctor/DoctorPatientMedicalFolder.jsx`, `Frontend/src/Pages/Specialist/SpecialistPatientDossier.jsx`
+  - `Frontend/src/services/` : `doctorApi.js`, `nurseApi.js`, `patientRegistrationApi.js`
+  - `Frontend/src/constants/apiRoutes.js`
+
+Tests : 7 nouveaux tests. Aucun nouvel échec : les 14 échecs du suivi médical et les 45 de la compta financière existaient déjà.
