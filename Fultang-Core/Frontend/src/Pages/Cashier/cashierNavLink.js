@@ -1,4 +1,4 @@
-import { MdPending, MdHelpOutline, MdAccountBalanceWallet, MdSend, MdReceiptLong } from "react-icons/md";
+import { MdPending, MdHelpOutline, MdAccountBalanceWallet, MdReceiptLong } from "react-icons/md";
 import { HiOutlineDocumentReport } from "react-icons/hi";
 import { AppRoutesPaths as appRoutes } from "../../Router/appRouterPaths.js";
 import { FaHistory } from "react-icons/fa";
@@ -13,11 +13,6 @@ export const cashierNavLink = [
         name: 'Caisse journalière',
         icon: MdAccountBalanceWallet,
         link: '/cashier/caisse',
-    },
-    {
-        name: 'Décaissements',
-        icon: MdSend,
-        link: '/cashier/decaissements',
     },
     {
         name: 'Factures patients',

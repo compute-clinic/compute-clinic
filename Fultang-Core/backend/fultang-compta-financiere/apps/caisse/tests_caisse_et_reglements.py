@@ -433,9 +433,11 @@ class ClotureTests(BaseCaisse, TestCase):
                                           statut='approuve_directeur', beneficiaire='Entretien')
         gros = OrdrePaiement.objects.create(type_sortie='charge', montant=90000, mode_paiement='caisse',
                                             statut='approuve_directeur', beneficiaire='Travaux')
-        self.assertEqual(self.appel('patch', f'ordres-paiement/{op.id}/executer/').status_code, 200)
+        r = self.appel('patch', f'ordres-paiement/{op.id}/executer/')  # le caissier ne décaisse pas
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.appel('patch', f'ordres-paiement/{op.id}/executer/', role='ComptableFinancier').status_code, 200)
         self.assertEqual(self.caisse.recalculer_solde_theorique(), 30000)
-        self.assertEqual(self.appel('patch', f'ordres-paiement/{gros.id}/executer/').json()['code'], 'CAISSE_INSUFFISANTE')
+        self.assertEqual(self.appel('patch', f'ordres-paiement/{gros.id}/executer/', role='ComptableFinancier').json()['code'], 'CAISSE_INSUFFISANTE')
         gros.refresh_from_db()
         self.assertEqual(gros.statut, 'approuve_directeur')
 

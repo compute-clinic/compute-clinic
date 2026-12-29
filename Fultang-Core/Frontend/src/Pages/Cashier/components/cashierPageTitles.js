@@ -5,7 +5,6 @@ export const CASHIER_PAGE_TITLES = {
   [routes.cashierPage]: 'Encaissement patients',
   '/cashier': 'Encaissement patients',
   [routes.cashierCaisseQuotidienne]: 'Caisse journalière',
-  [routes.cashierDecaissements]: 'Décaissements',
   [routes.cashierFacturesPatients]: 'Factures patients',
   [routes.cashierQuittancesValidees]: 'Quittances validées',
   [routes.cashierQuittancesAValider]: 'Quittances à valider',

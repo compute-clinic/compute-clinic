@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
     Card, Table, Button, Tag, Space, message, Tooltip, Statistic,
     Row, Col, Tabs, Alert, Badge, Modal, Form, Input, Divider
@@ -7,10 +7,10 @@ import {
     SendOutlined, CheckCircleOutlined, DollarOutlined, WalletOutlined,
     HistoryOutlined, SyncOutlined, InfoCircleOutlined, LockOutlined, SafetyCertificateOutlined
 } from '@ant-design/icons';
-import { CashierLayout } from './components/CashierLayout.jsx';
-import { CashierPageHeader } from './components/CashierPageHeader.jsx';
+import AccountantLayout from '../AccountantLayout';
+import AccountantPageHeader from '../AccountantPageHeader';
 import { Send } from 'lucide-react';
-import { getOrdresPaiement, executerOrdrePaiement } from '../../services/accountantApi';
+import { getOrdresPaiement, executerOrdrePaiement } from '../../../services/accountantApi';
 
 const { TabPane } = Tabs;
 
@@ -171,8 +171,8 @@ export const DecaissementsPage = () => {
     ];
 
     return (
-        <CashierLayout>
-                <CashierPageHeader
+        <AccountantLayout>
+                <AccountantPageHeader
                     icon={Send}
                     title="Décaissements — ordres de paiement"
                     subtitle="Exécuter les décaissements approuvés par le Directeur."
@@ -324,7 +324,7 @@ export const DecaissementsPage = () => {
                             <Form form={confirmForm} layout="vertical" onFinish={handleAuthAndExecuteOP}>
                                 <Form.Item
                                     name="password"
-                                    label="Mot de passe de session du Caissier"
+                                    label="Votre mot de passe"
                                     rules={[{ required: true, message: "Veuillez entrer votre mot de passe de connexion pour signer." }]}
                                     extra="Pour des raisons de sécurité, cette action est signée avec vos identifiants pour éviter qu'un tiers n'exécute ce paiement à votre insu."
                                 >
@@ -348,7 +348,7 @@ export const DecaissementsPage = () => {
                         </div>
                     )}
                 </Modal>
-        </CashierLayout>
+        </AccountantLayout>
     );
 };
 

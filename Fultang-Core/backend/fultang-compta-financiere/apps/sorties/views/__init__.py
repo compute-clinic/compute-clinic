@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled
+from config.permissions import HasFunctionalServiceEnabled, PeutDecaisser
 
 from apps.sorties.models import (
     CategorieSortie, Fournisseur,
@@ -389,7 +389,8 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
         )
         return Response(OrdrePaiementSerializer(op).data)
 
-    @action(detail=True, methods=['patch'], url_path='executer')
+    @action(detail=True, methods=['patch'], url_path='executer', permission_classes=[
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE'), PeutDecaisser])
     def executer(self, request, pk=None):
         op = self.get_object()
         if op.statut != 'approuve_directeur':
@@ -451,7 +452,7 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'], url_path='comptabiliser')
     def comptabiliser(self, request, pk=None):
-        """Génère l'écriture de décaissement pour un OP déjà exécuté par le caissier."""
+        """Génère l'écriture de décaissement pour un OP déjà exécuté."""
         op = self.get_object()
         if op.statut != 'execute':
             return Response({'error': 'Seul un ordre exécuté peut être comptabilisé.'}, status=400)

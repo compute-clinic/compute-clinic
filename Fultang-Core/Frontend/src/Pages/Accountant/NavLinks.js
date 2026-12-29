@@ -3,7 +3,7 @@
  * Removes: Saisie Écritures (auto-generated), Quittances Validées (merged in Comptabilisation)
  * Groups: Journal Comptable + Grand Livre under one expandable item
  */
-import { MdDashboard, MdHelpOutline, MdAccountBalanceWallet, MdReceiptLong, MdHistory } from "react-icons/md";
+import { MdDashboard, MdHelpOutline, MdAccountBalanceWallet, MdReceiptLong, MdHistory, MdSend } from "react-icons/md";
 import { HiOutlineDocumentReport } from "react-icons/hi";
 import { FaBookOpen, FaFileAlt, FaBalanceScale, FaShoppingCart, FaUsers, FaCalendarAlt, FaBook, FaBookReader } from "react-icons/fa";
 import { AppRoutesPaths as appRoutes } from "../../Router/appRouterPaths.js";
@@ -64,6 +64,11 @@ export const accountantNavLink = [
         name: 'Achats & Sorties',
         icon: FaShoppingCart,
         link: '/accountant/achats',
+    },
+    {
+        name: 'Décaissements',
+        icon: MdSend,
+        link: appRoutes.accountantDecaissements,
     },
     {
         name: 'Fournisseurs',

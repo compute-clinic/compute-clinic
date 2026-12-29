@@ -428,7 +428,7 @@ export const AchatsGestionPage = () => {
         try {
             setLoading(true);
             await approuverOrdrePaiement(id);
-            message.success("Ordre approuvé — prêt pour exécution par le caissier.");
+            message.success("Ordre approuvé — prêt à être payé dans « Décaissements ».");
             fetchData('op');
         } catch (error) {
             message.error(error.response?.data?.error || "Impossible d'approuver l'ordre de paiement.");
@@ -565,7 +565,7 @@ export const AchatsGestionPage = () => {
                                 </Tag>
                             )
                             : (
-                                <Tooltip title="Décaissé par le caissier. Générez l'écriture comptable de sortie.">
+                                <Tooltip title="Décaissé. Générez l'écriture comptable de sortie.">
                                     <Button
                                         type="primary"
                                         icon={<ThunderboltOutlined />}
@@ -636,7 +636,7 @@ export const AchatsGestionPage = () => {
                         </Button>
                     </div>
                     <p className="text-white/80 max-w-4xl text-sm leading-relaxed mt-4">
-                        Circuit d'approvisionnement et validation budgétaire : BC du comptable matières → Avis budgétaire → Approbation Directeur → Décaissement Caissier → Écriture Comptable automatisée.
+                        Circuit d'approvisionnement et validation budgétaire : BC du comptable matières → Avis budgétaire → Approbation Directeur → Décaissement par le comptable → Écriture Comptable automatisée.
                     </p>
                 </div>
 

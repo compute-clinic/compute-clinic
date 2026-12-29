@@ -49,8 +49,8 @@ export function HelpCenterContent({ showBack = true }) {
             <p className="text-gray-600 text-sm">Ouverture, fermeture, dépenses menues, écart de caisse.</p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
-            <h3 className="text-lg font-medium mb-2">Décaissements</h3>
-            <p className="text-gray-600 text-sm">Exécution des ordres de paiement approuvés.</p>
+            <h3 className="text-lg font-medium mb-2">Factures patients</h3>
+            <p className="text-gray-600 text-sm">Créer une facture, l&apos;encaisser, imprimer le reçu.</p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
             <h3 className="text-lg font-medium mb-2">FAQ</h3>
@@ -72,7 +72,7 @@ export function HelpCenterContent({ showBack = true }) {
             </p>
           </div>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
-            <h3 className="text-base font-medium">Où voir les décaissements dans l&apos;historique ?</h3>
+            <h3 className="text-base font-medium">Où voir les sorties d&apos;argent dans l&apos;historique ?</h3>
           </div>
         </div>
       </div>

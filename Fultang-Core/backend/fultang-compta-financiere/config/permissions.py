@@ -112,6 +112,15 @@ class PeutEncaisser(BasePermission):
         return False
 
 
+class PeutDecaisser(BasePermission):
+    """Exécuter un ordre de paiement : jamais le caissier, qui encaisse seulement."""
+    message = "Le caissier ne fait pas de décaissement : l'ordre de paiement est exécuté par le comptable financier."
+
+    def has_permission(self, request, view):
+        roles = set(getattr(request.user, 'roles', None) or [])
+        return 'Caissier' not in roles or bool(roles & {'ComptableFinancier', 'Admin'})
+
+
 class PeutCorrigerEncaissement(BasePermission):
     """
     Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.
