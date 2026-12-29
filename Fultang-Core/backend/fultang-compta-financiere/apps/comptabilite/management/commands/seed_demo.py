@@ -57,9 +57,11 @@ class Command(BaseCommand):
             self._seed_exercice_2025_historique(ex2025, comptes, journaux)
             self._seed_ordres_paiement(fournisseurs)
             self._seed_caisse_journaliere(ex2025)
+            self._verser_a_la_banque(ex2025)
             self._cloturer_exercice(ex2025)
             self._generer_report_nouveau(ex2025)
             self._seed_exercice_2026_caissier(ex2026, comptes, journaux)
+            self._verser_a_la_banque(ex2026)
 
         self._rebuild_audit_trail()
         self._print_summary()
@@ -966,6 +968,26 @@ class Command(BaseCommand):
             created += 1
 
         self.stdout.write(f'  🏦 Caisses journalières : {created} créées')
+
+    def _verser_a_la_banque(self, exercice):
+        """Verse à la banque les espèces qui ne sont plus dans le tiroir : sans cela, le compte de
+        caisse et l'argent des caisses journalières de la démonstration n'ont aucun rapport."""
+        from apps.caisse.models import CaisseJournaliere
+        from apps.comptabilite import moteur, parametrage
+        from apps.comptabilite.models import LigneEcriture
+
+        caisse = CaisseJournaliere.objects.order_by('-date', '-id').first()
+        lignes = LigneEcriture.objects.filter(
+            ecriture__exercice=exercice, ecriture__statut='validee', compte=parametrage.compte('caisse'))
+        solde = sum((l.montant_debit or 0) - (l.montant_credit or 0) for l in lignes)
+        tiroir = caisse.solde_physique if caisse.statut == 'fermee' else caisse.recalculer_solde_theorique()
+        if solde > tiroir:
+            moteur.enregistrer_ecriture(
+                journal=parametrage.journal('banque'), exercice=exercice,
+                date_ecriture=min(exercice.date_fin, max(timezone.localdate(), exercice.date_debut)),
+                libelle=f'Versement des espèces à la banque — {exercice.annee}',
+                lignes=[moteur.debit(parametrage.compte('banque'), solde - tiroir),
+                        moteur.credit(parametrage.compte('caisse'), solde - tiroir)])
 
     def _seed_exercice_2026_caissier(self, ex2026, comptes, journaux):
         """Quittances 2026 pour tester le module caissier (multi-modes)."""
