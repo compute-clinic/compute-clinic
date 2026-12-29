@@ -5,12 +5,13 @@ import {
 } from 'antd';
 import {
     SendOutlined, CheckCircleOutlined, DollarOutlined, WalletOutlined,
-    HistoryOutlined, SyncOutlined, InfoCircleOutlined, LockOutlined, SafetyCertificateOutlined
+    ClockCircleOutlined, HistoryOutlined, PlusOutlined, SyncOutlined, InfoCircleOutlined, LockOutlined, SafetyCertificateOutlined
 } from '@ant-design/icons';
 import AccountantLayout from '../AccountantLayout';
 import AccountantPageHeader from '../AccountantPageHeader';
 import { Send } from 'lucide-react';
 import DepensesMenues from './DepensesMenues.jsx';
+import NouveauDecaissementModal from './NouveauDecaissementModal.jsx';
 import { getOrdresPaiement, executerOrdrePaiement } from '../../../services/accountantApi';
 
 const { TabPane } = Tabs;
@@ -19,17 +20,17 @@ const { TabPane } = Tabs;
  * Mapping du mode de paiement vers le compte de trésorerie (Classe 5)
  */
 const MAPPING_TRESORERIE = {
-    especes:      { compte: '5711', intitule: 'Caisse Principale' },
-    cheque:       { compte: '5211', intitule: 'Banque Générale' },
-    carte:        { compte: '5211', intitule: 'Banque Générale' },
-    mobile_money: { compte: '5215', intitule: 'Mobile Money Orange/MTN' },
-    virement:     { compte: '5211', intitule: 'Banque Générale' },
+    caisse:   { compte: '571', intitule: 'Caisse' },
+    cheque:   { compte: '521', intitule: 'Banque' },
+    virement: { compte: '521', intitule: 'Banque' },
 };
 
 export const DecaissementsPage = () => {
     const [loading, setLoading] = useState(false);
     const [ordresApprouves, setOrdresApprouves] = useState([]);
     const [ordresExecutes, setOrdresExecutes] = useState([]);
+    const [ordresEnAccord, setOrdresEnAccord] = useState([]);
+    const [nouveauOuvert, setNouveauOuvert] = useState(false);
     const [stats, setStats] = useState({ count: 0, total: 0 });
 
     // Security Authorization Modal states
@@ -46,6 +47,7 @@ export const DecaissementsPage = () => {
 
             const approuves = all.filter(o => o.statut === 'approuve_directeur');
             setOrdresApprouves(approuves);
+            setOrdresEnAccord(all.filter(o => ['valide_comptable', 'refuse'].includes(o.statut)));
 
             const executes = all.filter(o => o.statut === 'execute' || o.statut === 'comptabilise');
             setOrdresExecutes(executes);
@@ -103,8 +105,8 @@ export const DecaissementsPage = () => {
         {
             title: 'Mode Paiement', dataIndex: 'mode_paiement', key: 'mode',
             render: mode => {
-                const safeMode = mode || 'especes';
-                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE['especes'];
+                const safeMode = mode || 'caisse';
+                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE.caisse;
                 return (
                     <Tooltip title={`Sortie sur compte : ${tresor.compte} — ${tresor.intitule}`}>
                         <Tag color="blue">{safeMode.replace('_', ' ').toUpperCase()}</Tag>
@@ -115,8 +117,8 @@ export const DecaissementsPage = () => {
         {
             title: 'Compte de Sortie', key: 'compte',
             render: (_, record) => {
-                const safeMode = record.mode_paiement || 'especes';
-                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE['especes'];
+                const safeMode = record.mode_paiement || 'caisse';
+                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE.caisse;
                 return <Tag color="purple">{tresor.compte} — {tresor.intitule}</Tag>;
             }
         },
@@ -135,6 +137,29 @@ export const DecaissementsPage = () => {
         }
     ];
 
+    const accordColumns = [
+        opColumns[0],
+        {
+            title: 'Dépense', key: 'depense',
+            render: (_, o) => (
+                <div>
+                    <strong>{o.motif || o.beneficiaire}</strong>
+                    <div style={{ fontSize: 12, color: '#666' }}>
+                        {[o.motif && o.beneficiaire, o.categorie_libelle, o.piece_justificative && `Pièce ${o.piece_justificative}`]
+                            .filter(Boolean).join(' · ')}
+                    </div>
+                </div>
+            )
+        },
+        opColumns[2], opColumns[3],
+        {
+            title: 'État', key: 'etat',
+            render: (_, o) => o.statut === 'refuse'
+                ? <div><Tag color="red">Refusé</Tag><div style={{ fontSize: 12 }}>{o.motif_refus}</div></div>
+                : <Tag color="gold">En attente du directeur</Tag>
+        },
+    ];
+
     const historiqueColumns = [
         { title: 'N° Ordre', dataIndex: 'numero', key: 'numero' },
         { title: 'Bénéficiaire', dataIndex: 'beneficiaire', key: 'beneficiaire' },
@@ -145,8 +170,8 @@ export const DecaissementsPage = () => {
         {
             title: 'Mode Paiement', dataIndex: 'mode_paiement', key: 'mode',
             render: mode => {
-                const safeMode = mode || 'especes';
-                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE['especes'];
+                const safeMode = mode || 'caisse';
+                const tresor = MAPPING_TRESORERIE[safeMode] || MAPPING_TRESORERIE.caisse;
                 return <Tag color="purple">{tresor.compte} — {tresor.intitule}</Tag>;
             }
         },
@@ -168,12 +193,17 @@ export const DecaissementsPage = () => {
         <AccountantLayout>
                 <AccountantPageHeader
                     icon={Send}
-                    title="Décaissements — ordres de paiement"
-                    subtitle="Exécuter les décaissements approuvés par le Directeur."
+                    title="Décaissements"
+                    subtitle="Préparer une sortie d’argent, puis la payer une fois approuvée par le directeur."
                     actions={(
-                        <Button icon={<SyncOutlined />} onClick={fetchData} loading={loading}>
-                            Actualiser
-                        </Button>
+                        <Space>
+                            <Button icon={<SyncOutlined />} onClick={fetchData} loading={loading}>
+                                Actualiser
+                            </Button>
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNouveauOuvert(true)}>
+                                Nouveau décaissement
+                            </Button>
+                        </Space>
                     )}
                 />
 
@@ -182,7 +212,7 @@ export const DecaissementsPage = () => {
                     type="info"
                     showIcon
                     icon={<InfoCircleOutlined />}
-                    message="Ordres approuvés par le Directeur. Après exécution, ils apparaissent dans Historique financier et Rapport (onglet Journal). Les OP en banque/virement sont marqués « hors caisse » ; seuls les OP « caisse » impactent le solde du tiroir."
+                    message="1. Vous préparez le décaissement. 2. Le directeur l’approuve ou le refuse. 3. Vous payez en signant avec votre mot de passe : l’argent sort de la caisse ou de la banque et l’écriture est créée."
                     style={{ marginBottom: 24, borderRadius: 8 }}
                 />
 
@@ -262,6 +292,22 @@ export const DecaissementsPage = () => {
                     </TabPane>
 
                     <TabPane
+                        tab={<span><ClockCircleOutlined /> En attente du directeur ({ordresEnAccord.filter(o => o.statut !== 'refuse').length})</span>}
+                        key="accord"
+                    >
+                        <Card style={{ borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                            <Table
+                                dataSource={ordresEnAccord}
+                                columns={accordColumns}
+                                rowKey="id"
+                                loading={loading}
+                                locale={{ emptyText: 'Aucun décaissement en attente de l’accord du directeur.' }}
+                                scroll={{ x: 900 }}
+                            />
+                        </Card>
+                    </TabPane>
+
+                    <TabPane
                         tab={<span><HistoryOutlined /> Historique des Décaissements</span>}
                         key="history"
                     >
@@ -281,6 +327,8 @@ export const DecaissementsPage = () => {
                         <DepensesMenues />
                     </TabPane>
                 </Tabs>
+
+                <NouveauDecaissementModal ouvert={nouveauOuvert} onFermer={() => setNouveauOuvert(false)} onCree={fetchData} />
 
                 {/* MODAL: Safe Transaction Authorization Password Prompt */}
                 <Modal

@@ -112,6 +112,7 @@ export function AppRoute() {
     const AdminServiceRequestsPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminServiceRequestsPage.jsx")).AdminServiceRequestsPage }));
     const PlatformAdminServiceDemandes = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/PlatformAdminServiceDemandes.jsx")).PlatformAdminServiceDemandes }));
     const DirectorReports = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorReports.jsx")).DirectorReports }));
+    const DirectorDecaissements = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorDecaissements.jsx")).DirectorDecaissements }));
     const DirectorClotureExercice = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorClotureExercice.jsx")).DirectorClotureExercice }));
     const DirectorAudit = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorAudit.jsx")).DirectorAudit }));
 
@@ -136,6 +137,7 @@ export function AppRoute() {
     const ComptabilisationPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Quittances/Comptabilisation.jsx")).ComptabilisationPage }));
     const QuittancesValideesPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Quittances/QuittancesValidees.jsx")).QuittancesValideesPage }));
     const EcrituresComptablesPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Ecritures/EcrituresComptables.jsx")).EcrituresComptablesPage }));
+    const GrandLivrePage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Ecritures/GrandLivre.jsx")).GrandLivrePage }));
     const BalancePage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Balance/Balance.jsx")).BalancePage }));
     const PlanComptablePage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/PlanComptable/PlanComptable.jsx")).PlanComptablePage }));
     const ExercicesBudgetsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Exercices/ExercicesBudgets.jsx")).ExercicesBudgetsPage }));
@@ -262,6 +264,7 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.directorApprovals} element={<DirectorApprovals />} />
                 <Route path={AppRoutesPaths.directorServiceRequests} element={<DirectorServiceRequests />} />
                 <Route path={AppRoutesPaths.directorReports} element={<DirectorReports />} />
+                <Route path={AppRoutesPaths.directorDecaissements} element={<DirectorDecaissements />} />
                 <Route path={AppRoutesPaths.directorClotureExercice} element={<DirectorClotureExercice />} />
                 <Route path={AppRoutesPaths.directorAudit} element={<DirectorAudit />} />
 
@@ -285,9 +288,9 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.accountantHome} element={<AccountantHomePage />} />
                 <Route path={AppRoutesPaths.accountantQuittancesValidees} element={<ComptabilisationPage />} />
                 <Route path={AppRoutesPaths.accountantComptabilisation} element={<ComptabilisationPage />} />
-                <Route path={AppRoutesPaths.accountantSaisieEcriture} element={<EcrituresComptablesPage defaultTab="journal" />} />
-                <Route path={AppRoutesPaths.accountantEcritures} element={<EcrituresComptablesPage defaultTab="journal" />} />
-                <Route path="/accountant/grand-livre" element={<EcrituresComptablesPage defaultTab="grand_livre" />} />
+                <Route path={AppRoutesPaths.accountantSaisieEcriture} element={<EcrituresComptablesPage />} />
+                <Route path={AppRoutesPaths.accountantEcritures} element={<EcrituresComptablesPage />} />
+                <Route path={AppRoutesPaths.accountantGrandLivre} element={<GrandLivrePage />} />
                 <Route path={AppRoutesPaths.accountantAchats} element={<AchatsGestionPage />} />
                 <Route path={AppRoutesPaths.accountantBalance} element={<BalancePage />} />
                 <Route path={AppRoutesPaths.accountantPlanComptable} element={<PlanComptablePage />} />

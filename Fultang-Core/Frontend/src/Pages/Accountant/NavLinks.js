@@ -1,7 +1,6 @@
 /**
  * Navigation Links for Accountant Module - Restructured
  * Removes: Saisie Écritures (auto-generated), Quittances Validées (merged in Comptabilisation)
- * Groups: Journal Comptable + Grand Livre under one expandable item
  */
 import { MdDashboard, MdHelpOutline, MdAccountBalanceWallet, MdReceiptLong, MdHistory, MdSend } from "react-icons/md";
 import { HiOutlineDocumentReport } from "react-icons/hi";
@@ -25,20 +24,14 @@ export const accountantNavLink = [
         link: '/accountant/factures-patients',
     },
     {
-        name: 'Journaux & Livres',
+        name: 'Journaux comptables',
         icon: FaBookReader,
-        subLinks: [
-            {
-                name: 'Journal Comptable',
-                icon: FaFileAlt,
-                link: '/accountant/ecritures',
-            },
-            {
-                name: 'Grand Livre',
-                icon: FaBook,
-                link: '/accountant/grand-livre',
-            },
-        ],
+        link: appRoutes.accountantEcritures,
+    },
+    {
+        name: 'Grand livre',
+        icon: FaBook,
+        link: appRoutes.accountantGrandLivre,
     },
     {
         name: 'Balance générale',

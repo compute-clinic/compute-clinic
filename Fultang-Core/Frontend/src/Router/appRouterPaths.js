@@ -113,6 +113,7 @@ export const AppRoutesPaths = {
     directorServiceRequests: "/director/demandes-service",
     platformAdminServiceDemandes: "/platform-admin/demandes-service",
     directorReports: "/director/reports",
+    directorDecaissements: "/director/decaissements",
     directorClotureExercice: "/director/cloture-exercice",
     directorAudit: "/director/audit",
 
@@ -137,6 +138,7 @@ export const AppRoutesPaths = {
     accountantQuittancesAValider: "/accountant/quittances/a-valider",
     accountantQuittancesValidees: "/accountant/quittances/validees",
     accountantEcritures: "/accountant/ecritures",
+    accountantGrandLivre: "/accountant/grand-livre",
     accountantBalance: "/accountant/balance",
     accountantPlanComptable: "/accountant/plan-comptable",
     accountantRapports: "/accountant/rapports",

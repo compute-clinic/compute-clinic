@@ -526,6 +526,7 @@ export const AchatsGestionPage = () => {
             if (s === 'approuve_directeur') color = 'purple';
             if (s === 'execute') color = r.ecriture_generee ? 'green' : 'cyan';
             if (s === 'comptabilise') color = 'green';
+            if (s === 'refuse') color = 'red';
             const label = s === 'execute' && r.ecriture_generee
                 ? 'EXÉCUTÉ — COMPTABILISÉ'
                 : s.replace(/_/g, ' ').toUpperCase();
@@ -547,7 +548,10 @@ export const AchatsGestionPage = () => {
                             Valider
                         </Button>
                     )}
-                    {record.statut === 'valide_comptable' && (
+                    {record.statut === 'valide_comptable' && !record.facture && (
+                        <Tag color="gold">En attente du directeur</Tag>
+                    )}
+                    {record.statut === 'valide_comptable' && record.facture && (
                         <Button
                             type="primary"
                             icon={<LikeOutlined />}

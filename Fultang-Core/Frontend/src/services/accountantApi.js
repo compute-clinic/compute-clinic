@@ -5,6 +5,18 @@
 import axiosInstanceCompta from '../Utils/axiosInstanceCompta';
 
 import { ROUTES } from '../constants/apiRoutes';
+
+/** Lit une liste en entier : le serveur l'envoie par pages, et un total calculé sur la première seule serait faux. */
+export const lireTout = async (url, params = {}) => {
+    const lignes = [];
+    for (let page = 1; ; page += 1) {
+        const { data } = await axiosInstanceCompta.get(url, { params: { ...params, page, page_size: 500 } });
+        if (!Array.isArray(data)) return data;
+        lignes.push(...data);
+        if (!data.next) return lignes;
+    }
+};
+
 // ==================== QUITTANCES ====================
 
 /**
@@ -106,8 +118,7 @@ export const getQuittancesDuMois = async () => {
  * @returns {Promise} List of accounts
  */
 export const getComptesComptables = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.comptesComptables);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.comptesComptables);
 };
 
 /**
@@ -196,8 +207,7 @@ export const deleteCompteComptable = async (id) => {
  * @returns {Promise} List of entries
  */
 export const getEcritures = async (exercice) => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecritures, { params: { exercice } });
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.ecritures, { exercice });
 };
 
 /**
@@ -299,6 +309,7 @@ export const getGrandLivreGlobal = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.date_debut) params.append('date_debut', filters.date_debut);
     if (filters.date_fin) params.append('date_fin', filters.date_fin);
+    if (filters.exercice) params.append('exercice', filters.exercice);
 
     const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.ecrituresGrandLivreGlobal}?${params.toString()}`);
     return response.data;
@@ -323,8 +334,7 @@ export const getComptesUtilises = async (filters = {}) => {
  * @returns {Promise} List of journals
  */
 export const getJournaux = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.journaux);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.journaux);
 };
 
 /**
@@ -560,8 +570,7 @@ export const getFluxTresorerie = async (filters = {}) => {
 // ==================== EXERCICES COMPTABLES ====================
 
 export const getExercices = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercices);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.exercices);
 };
 
 export const getExerciceCourant = async () => {
@@ -650,6 +659,11 @@ export const getQuittancesAComptabiliser = async () => {
     return response.data;
 };
 
+export const getQuittancesComptabilisees = async () => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.quittancesComptabilisees);
+    return response.data?.quittances || [];
+};
+
 export const comptabiliserQuittance = async (id, compteProduitId) => {
     const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.quittancesGenererEcriture(id), {
         compte_produit_id: compteProduitId
@@ -662,8 +676,7 @@ export const comptabiliserQuittance = async (id, compteProduitId) => {
 export const getCheques = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.est_encaisse !== undefined) params.append('est_encaisse', filters.est_encaisse);
-    const response = await axiosInstanceCompta.get(`${ROUTES.comptaFinanciere.cheques}?${params.toString()}`);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.cheques, Object.fromEntries(params));
 };
 
 export const encaisserCheque = async (id) => {
@@ -674,8 +687,7 @@ export const encaisserCheque = async (id) => {
 // ==================== CAISSE JOURNALIERE ====================
 
 export const getCaissesJournalieres = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caisseJournaliere);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.caisseJournaliere);
 };
 
 /**
@@ -700,8 +712,7 @@ export const fermerCaisse = async (id, data) => {
 // ==================== DEPENSES MENUES ====================
 
 export const getDepensesMenues = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.depensesMenues);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.depensesMenues);
 };
 
 export const createDepenseMenue = async (data) => {
@@ -712,8 +723,7 @@ export const createDepenseMenue = async (data) => {
 // ==================== INVENTAIRE CAISSE ====================
 
 export const getInventairesCaisse = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.inventairesCaisse);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.inventairesCaisse);
 };
 
 export const createInventaireCaisse = async (data) => {
@@ -729,8 +739,7 @@ export const cloreInventaire = async (id, data) => {
 // ==================== SORTIES / ACHATS ====================
 
 export const getDemandesAchat = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.demandesAchat);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.demandesAchat);
 };
 
 export const evaluerDemandeAchat = async (id, data) => {
@@ -745,8 +754,7 @@ export const getArbitrageDemandes = async (reserveRatio) => {
 };
 
 export const getBonsCommande = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.bonsCommande);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.bonsCommande);
 };
 
 export const createBonCommande = async (data) => {
@@ -765,8 +773,7 @@ export const approuverBonCommande = async (id) => {
 };
 
 export const getFactures = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.facturesFournisseur);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.facturesFournisseur);
 };
 
 export const getFacturesImpayees = async () => {
@@ -786,8 +793,7 @@ export const comptabiliserFacture = async (id, compteChargeId) => {
 };
 
 export const getOrdresPaiement = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ordresPaiement);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.ordresPaiement);
 };
 
 export const createOrdrePaiement = async (data) => {
@@ -805,6 +811,11 @@ export const approuverOrdrePaiement = async (id) => {
     return response.data;
 };
 
+export const refuserOrdrePaiement = async (id, motif) => {
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementRefuser(id), { motif });
+    return response.data;
+};
+
 export const executerOrdrePaiement = async (id, motDePasse) => {
     const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementExecuter(id), { mot_de_passe: motDePasse });
     return response.data;
@@ -818,8 +829,7 @@ export const comptabiliserOrdrePaiement = async (id) => {
 // ==================== PISTE D'AUDIT ====================
 
 export const getAuditLogs = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.auditLog);
-    const data = response.data;
+    const data = await lireTout(ROUTES.comptaFinanciere.auditLog);
     return Array.isArray(data) ? data : (data.results || []);
 };
 
@@ -837,8 +847,7 @@ export const getJournalStatistiques = async () => {
  * Obtenir toutes les prestations de service enregistrées
  */
 export const getPrestationsDeService = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.prestationsDeService);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.prestationsDeService);
 };
 
 /**
@@ -853,8 +862,7 @@ export const getPrestationsDeServiceByService = async (serviceId) => {
  * Obtenir les catégories de sorties (dépenses)
  */
 export const getCategoriesSortie = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.categoriesSortie);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.categoriesSortie);
 };
 
 /**
@@ -871,8 +879,7 @@ export const getResultatParService = async () => {
  * Obtenir la liste de tous les fournisseurs
  */
 export const getFournisseurs = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.fournisseurs);
-    return response.data;
+    return lireTout(ROUTES.comptaFinanciere.fournisseurs);
 };
 
 /**
