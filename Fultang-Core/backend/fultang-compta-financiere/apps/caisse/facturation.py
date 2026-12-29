@@ -11,6 +11,7 @@ Feuille de route compta financière, package 2 :
 Toutes ces opérations passent par le moteur d'écritures (package 1), dans UNE
 transaction : si une règle refuse, ni pièce, ni écriture, ni numéro n'est enregistré.
 """
+from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
@@ -19,7 +20,6 @@ from django.utils import timezone
 from config.tenant_routing.transactions import atomic_etablissement
 
 LONGUEUR_MIN_MOTIF = 5
-CLE_EXCEDENT = 'caisse.excedent_autorise'
 
 
 class OperationRefusee(ValidationError):
@@ -103,12 +103,6 @@ def verifier_disponible(caisse, montant):
             'CAISSE_INSUFFISANTE')
 
 
-def excedent_autorise_par_l_etablissement():
-    """Réglage « caisse.excedent_autorise ». Réglages illisibles : l'excédent reste refusé."""
-    from apps.integration.reglages import en_vigueur
-    return (en_vigueur() or {}).get(CLE_EXCEDENT) is True
-
-
 # ─────────────────────────────────────────────────────────────────────
 #  2.2 — Facture
 # ─────────────────────────────────────────────────────────────────────
@@ -129,8 +123,50 @@ def _verifier_actes_libres(patient_id, prestations):
                                    'ACTE_DEJA_REGLE')
 
 
-def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_nom=''):
-    """Crée la facture et son écriture : débit clients, crédit produits (journal des ventes)."""
+# Renseignements facultatifs de la facture, saisis à la caisse : champ → longueur maximale.
+RENSEIGNEMENTS = {'service': 100, 'prescripteur': 200, 'payeur': 200, 'payeur_telephone': 30,
+                  'assureur': 200, 'numero_police': 100, 'observations': 1000}
+
+
+def _renseignements(donnees, jour):
+    propres = {}
+    for champ, longueur in RENSEIGNEMENTS.items():
+        valeur = str(donnees.get(champ) or '').strip()
+        if len(valeur) > longueur:
+            raise OperationRefusee(f"« {champ.replace('_', ' ')} » est trop long ({longueur} caractères au plus).",
+                                   'CHAMP_TROP_LONG')
+        propres[champ] = valeur
+    echeance = str(donnees.get('date_echeance') or '').strip()
+    propres['date_echeance'] = None
+    if echeance:
+        try:
+            propres['date_echeance'] = date.fromisoformat(echeance[:10])
+        except ValueError:
+            raise OperationRefusee("La date d'échéance est invalide.", 'ECHEANCE_INVALIDE')
+        if propres['date_echeance'] < jour:
+            raise OperationRefusee("L'échéance ne peut pas être avant la date de la facture.", 'ECHEANCE_INVALIDE')
+    return propres
+
+
+def _montant_ligne(ligne, libelle):
+    """(quantité, prix unitaire, montant) ; sans prix unitaire, `montant` vaut pour une unité."""
+    if ligne.get('prix_unitaire') in (None, ''):
+        montant = en_francs(ligne.get('montant'), f"montant de « {libelle} »")
+        return 1, montant, montant
+    prix = en_francs(ligne['prix_unitaire'], f"prix de « {libelle} »")
+    quantite = ligne.get('quantite', 1)
+    if isinstance(quantite, bool) or not str(quantite).isdecimal() or not 1 <= int(quantite) <= 10000:
+        raise OperationRefusee(f"La quantité de « {libelle} » doit être un nombre entier entre 1 et 10 000.",
+                               'QUANTITE_INVALIDE')
+    return int(quantite), prix, en_francs(prix * int(quantite), f"montant de « {libelle} »")
+
+
+def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_nom='', renseignements=None):
+    """Crée la facture et son écriture : débit clients, crédit produits (journal des ventes).
+
+    Une ligne : libelle, type_recette, et soit quantite + prix_unitaire, soit montant.
+    `renseignements` : voir RENSEIGNEMENTS, et date_echeance.
+    """
     from apps.caisse.models import FacturePatient
     from apps.comptabilite import moteur, parametrage
     from apps.comptabilite.models import CompteComptable
@@ -148,9 +184,10 @@ def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_
         type_recette = ligne.get('type_recette') or 'autre'
         if type_recette not in parametrage.TYPES_RECETTE:
             type_recette = 'autre'
-        montant = en_francs(ligne.get('montant'), f"montant de « {libelle} »")
+        quantite, prix, montant = _montant_ligne(ligne, libelle)
         propres.append({'prestation': str(ligne.get('prestation') or ''), 'libelle': libelle[:300],
-                        'type_recette': type_recette, 'montant': int(montant)})
+                        'type_recette': type_recette, 'quantite': quantite, 'prix_unitaire': int(prix),
+                        'montant': int(montant)})
         compte = parametrage.compte_produit(type_recette)
         par_compte[compte.id] = par_compte.get(compte.id, 0) + int(montant)
     prestations = [l['prestation'] for l in propres if l['prestation']]
@@ -160,6 +197,7 @@ def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_
     total = Decimal(sum(par_compte.values()))
     motif = (str(motif or '').strip() or ' ; '.join(l['libelle'] for l in propres))[:300]
     jour = timezone.localdate()
+    renseignements = _renseignements(renseignements or {}, jour)
     with atomic_etablissement():
         exercice = exercice_du_jour()
         # Le numéro d'abord : la série verrouillée fait attendre une facturation simultanée
@@ -170,7 +208,7 @@ def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_
             numero=numero, exercice=exercice, date_facture=jour, patient_id=patient_id,
             patient_nom=str(patient_nom or '')[:200], visite_id=str(visite_id or '')[:36], motif=motif,
             lignes=propres, montant_total=total, solde=total, cree_par_nom=par_nom or '',
-            ventilation={str(pk): m for pk, m in par_compte.items()},
+            ventilation={str(pk): m for pk, m in par_compte.items()}, **renseignements,
         )
         comptes = CompteComptable.objects.in_bulk(par_compte)
         moteur.enregistrer_ecriture(
@@ -203,7 +241,7 @@ def _type_recette(facture):
     return types.pop() if len(types) == 1 else 'autre'
 
 
-def encaisser(facture, *, montant, mode_paiement='especes', payeur='', autoriser_excedent=False, taux_couverture=None,
+def encaisser(facture, *, montant, mode_paiement='especes', payeur='', taux_couverture=None,
               assurance_id=None, compte_tiers=None, caissier_id=None, caissier_uuid=None, par_nom='',
               details=None):
     """
@@ -232,24 +270,17 @@ def encaisser(facture, *, montant, mode_paiement='especes', payeur='', autoriser
         if facture.solde <= 0:
             raise OperationRefusee(f"La facture {facture.numero} est soldée : elle ne peut plus recevoir de règlement.",
                                    'FACTURE_SOLDEE')
-        excedent = max(montant - facture.solde, Decimal('0'))
-        if excedent:
-            if mode_paiement == 'assurance' or not excedent_autorise_par_l_etablissement():
-                raise OperationRefusee(
-                    f"Le montant reçu ({fcfa(montant)}) dépasse le solde dû ({fcfa(facture.solde)}).",
-                    'EXCEDENT_REFUSE')
-            if autoriser_excedent is not True:
-                raise OperationRefusee(
-                    f"Le montant reçu ({fcfa(montant)}) dépasse le solde dû ({fcfa(facture.solde)}) : "
-                    f"confirmez le trop-perçu de {fcfa(excedent)}.", 'EXCEDENT_A_CONFIRMER')
+        if montant > facture.solde:
+            raise OperationRefusee(
+                f"Le montant reçu ({fcfa(montant)}) dépasse le solde dû ({fcfa(facture.solde)}).", 'EXCEDENT_REFUSE')
 
         exercice = exercice_du_jour()
         journal = parametrage.journal(parametrage.JOURNAL_PAR_MODE_QUITTANCE[mode_paiement])
         quittance = Quittance(
             montant=montant, motif=facture.motif, type_recette=_type_recette(facture), mode_paiement=mode_paiement,
             est_validee=True, facture=facture, patient_id=facture.patient_id, visite_id=facture.visite_id or None,
-            payeur=(str(payeur or '').strip() or facture.patient_nom)[:200], montant_excedent=excedent,
-            excedent_autorise_par=(par_nom or '') if excedent else '', exercice=exercice, journal=journal,
+            payeur=(str(payeur or '').strip() or facture.payeur or facture.patient_nom)[:200],
+            exercice=exercice, journal=journal,
             caissier_id=caissier_id, caissier_uuid=caissier_uuid, compte_tiers=compte_tiers,
         )
         if mode_paiement == 'assurance':

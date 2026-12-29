@@ -308,7 +308,7 @@ def factures_en_cours(patient_id: str) -> list[dict]:
     from apps.caisse.models import FacturePatient
     return [{
         'id': f.id, 'numero': f.numero, 'date': f.date_facture.isoformat(), 'motif': f.motif,
-        'montant_total': float(f.montant_total), 'total_regle': float(f.total_regle),
+        'payeur': f.payeur, 'montant_total': float(f.montant_total), 'total_regle': float(f.total_regle),
         'total_avoirs': float(f.total_avoirs), 'reste_du': float(f.reste_du),
         'statut': f.statut, 'statut_libelle': f.get_statut_display(),
     } for f in FacturePatient.objects.filter(patient_id=str(patient_id), solde__gt=0).order_by('date_creation')]

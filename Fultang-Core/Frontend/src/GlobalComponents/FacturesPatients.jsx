@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Alert, Button, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd';
-import { Ban, History, Printer, RefreshCw, Undo2 } from 'lucide-react';
+import { Alert, Button, Descriptions, Input, InputNumber, Modal, Select, Space, Table, Tag, Tooltip, message } from 'antd';
+import { Ban, History, Printer, RefreshCw, Undo2, Wallet } from 'lucide-react';
 import {
     annulerRecu, creerAvoir, getFacturesPatient, getHistoriqueFacture,
 } from '../services/facturesPatientApi.js';
@@ -12,11 +12,26 @@ const fcfa = (v) => `${new Intl.NumberFormat('fr-FR').format(Number(v) || 0)} FC
 const COULEURS = { non_reglee: 'red', partiellement_reglee: 'orange', soldee: 'green' };
 const TYPES = { facture: 'Facture', reglement: 'Règlement', annulation: 'Reçu annulé', avoir: 'Avoir' };
 
+const RENSEIGNEMENTS = [
+    ['motif', 'Motif'], ['date_facture', 'Date'], ['date_echeance', 'Échéance'], ['service', 'Service'],
+    ['prescripteur', 'Prescripteur'], ['payeur', 'Payeur'], ['payeur_telephone', 'Téléphone du payeur'],
+    ['assureur', 'Assureur ou société'], ['numero_police', 'N° de police'], ['observations', 'Observations'],
+    ['cree_par_nom', 'Créée par'],
+];
+const COLONNES_LIGNES = [
+    { title: 'Acte', dataIndex: 'libelle' },
+    { title: 'Quantité', dataIndex: 'quantite', align: 'right', render: (q) => q ?? 1 },
+    { title: 'Prix unitaire', dataIndex: 'prix_unitaire', align: 'right', render: (p, l) => fcfa(p ?? l.montant) },
+    { title: 'Montant', dataIndex: 'montant', align: 'right', render: fcfa },
+];
+
 /**
  * Factures des patients : solde, règlements et avoirs.
+ * `onEncaisser(facture)` : bouton « Encaisser » sur les factures avec un reste dû (caisse).
+ * `rafraichir` : change de valeur pour recharger la liste.
  * `peutCorriger` : annuler un reçu ou émettre un avoir (comptable ; le serveur le vérifie aussi).
  */
-export default function FacturesPatients({ peutCorriger = false }) {
+export default function FacturesPatients({ peutCorriger = false, onEncaisser = null, rafraichir = 0 }) {
     const [factures, setFactures] = useState([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -42,7 +57,7 @@ export default function FacturesPatients({ peutCorriger = false }) {
         }
     }, [recherche, statut, page]);
 
-    useEffect(() => { charger(); }, [charger]);
+    useEffect(() => { charger(); }, [charger, rafraichir]);
 
     const ouvrirDetail = async (facture) => {
         try {
@@ -103,6 +118,9 @@ export default function FacturesPatients({ peutCorriger = false }) {
             title: '', key: 'actions', align: 'right', fixed: 'right',
             render: (_, f) => (
                 <Space>
+                    {onEncaisser && Number(f.reste_du) > 0 && (
+                        <Tooltip title="Encaisser"><Button type="primary" aria-label={`Encaisser ${f.numero}`} icon={<Wallet size={16} />} onClick={() => onEncaisser(f)} /></Tooltip>
+                    )}
                     <Tooltip title="Historique"><Button aria-label={`Historique de ${f.numero}`} icon={<History size={16} />} onClick={() => ouvrirDetail(f)} /></Tooltip>
                     {peutCorriger && !f.est_annulee && (
                         <Tooltip title="Émettre un avoir"><Button aria-label={`Avoir sur ${f.numero}`} icon={<Undo2 size={16} />} onClick={() => corriger('avoir', f)} /></Tooltip>
@@ -155,7 +173,13 @@ export default function FacturesPatients({ peutCorriger = false }) {
                 title={detail && `Facture ${detail.facture.numero} — ${detail.facture.patient_nom || 'patient'}`}>
                 {detail && (
                     <>
-                        <p className="text-gray-600">{detail.facture.motif}</p>
+                        <Descriptions size="small" column={2} className="mb-4"
+                            items={RENSEIGNEMENTS.filter(([champ]) => detail.facture[champ]).map(([champ, label]) => ({
+                                key: champ, label,
+                                children: champ.startsWith('date_') ? new Date(detail.facture[champ]).toLocaleDateString('fr-FR') : detail.facture[champ],
+                            }))} />
+                        <Table rowKey={(l) => `${l.prestation}-${l.libelle}-${l.montant}`} size="small" pagination={false} className="mb-4"
+                            columns={COLONNES_LIGNES} dataSource={detail.facture.lignes} />
                         <Table rowKey={(l) => `${l.type}-${l.numero}`} size="small" pagination={false} scroll={{ x: 'max-content' }}
                             columns={colonnesHistorique} dataSource={detail.historique} />
                     </>
@@ -185,4 +209,8 @@ export default function FacturesPatients({ peutCorriger = false }) {
     );
 }
 
-FacturesPatients.propTypes = { peutCorriger: PropTypes.bool };
+FacturesPatients.propTypes = {
+    peutCorriger: PropTypes.bool,
+    onEncaisser: PropTypes.func,
+    rafraichir: PropTypes.number,
+};

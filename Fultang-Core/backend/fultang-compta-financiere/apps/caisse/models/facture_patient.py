@@ -51,9 +51,19 @@ class FacturePatient(models.Model):
     patient_nom = models.CharField(max_length=200, blank=True, default='', verbose_name="Patient")
     visite_id = models.CharField(max_length=36, blank=True, default='', verbose_name="ID Visite", help_text="# EXT")
     motif = models.CharField(max_length=300, verbose_name="Motif")
+    service = models.CharField(max_length=100, blank=True, default='', verbose_name="Service")
+    prescripteur = models.CharField(max_length=200, blank=True, default='', verbose_name="Prescripteur")
+    payeur = models.CharField(max_length=200, blank=True, default='', verbose_name="Payeur",
+                              help_text="Vide : le patient")
+    payeur_telephone = models.CharField(max_length=30, blank=True, default='', verbose_name="Téléphone du payeur")
+    assureur = models.CharField(max_length=200, blank=True, default='', verbose_name="Assureur ou société")
+    numero_police = models.CharField(max_length=100, blank=True, default='',
+                                     verbose_name="N° de police ou de prise en charge")
+    date_echeance = models.DateField(null=True, blank=True, verbose_name="Échéance")
+    observations = models.TextField(blank=True, default='', verbose_name="Observations")
     lignes = models.JSONField(
         default=list, verbose_name="Actes facturés",
-        help_text="[{prestation, libelle, type_recette, montant}] ; prestation : « examen-<uuid> » ou vide",
+        help_text="[{prestation, libelle, type_recette, quantite, prix_unitaire, montant}] ; prestation : « examen-<uuid> » ou vide",
     )
     montant_total = models.DecimalField(max_digits=15, decimal_places=2, verbose_name="Montant total")
     ventilation = models.JSONField(

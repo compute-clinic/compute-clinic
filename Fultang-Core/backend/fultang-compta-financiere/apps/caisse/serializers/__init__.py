@@ -45,7 +45,7 @@ class QuittanceSerializer(serializers.ModelSerializer):
             'assurance_id', 'compte_tiers', 'journal', 'exercice',
             'caissier_id', 'caissier_uuid', 'patient_id', 'session_id', 'visite_id', 'couvre_consultation',
             'prestations',
-            'numero_recu', 'facture', 'payeur', 'montant_excedent', 'date_validation', 'valide_par_nom',
+            'numero_recu', 'facture', 'payeur', 'date_validation', 'valide_par_nom',
             'est_annulee', 'motif_annulation', 'annulee_par', 'date_annulation',
             'date_creation', 'date_modification',
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
@@ -54,7 +54,7 @@ class QuittanceSerializer(serializers.ModelSerializer):
                             'montant_assurance', 'montant_patient', 'caissier_uuid',
                             # Posés par le serveur : numéro de reçu, comptabilisation, rattachement à une
                             # facture (POST /factures-patient/{id}/encaisser/) et annulation.
-                            'est_comptabilisee', 'numero_recu', 'facture', 'montant_excedent', 'date_validation',
+                            'est_comptabilisee', 'numero_recu', 'facture', 'date_validation',
                             'valide_par_nom', 'est_annulee', 'motif_annulation', 'annulee_par', 'date_annulation']
 
     def validate_montant(self, valeur):

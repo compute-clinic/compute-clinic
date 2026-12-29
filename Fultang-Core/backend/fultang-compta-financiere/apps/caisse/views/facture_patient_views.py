@@ -63,7 +63,7 @@ class FacturePatientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
                 facture = facturation.facturer(
                     patient_id=donnees.get('patient_id'), patient_nom=donnees.get('patient_nom') or '',
                     visite_id=donnees.get('visite_id') or '', motif=donnees.get('motif') or '', lignes=lignes,
-                    par_nom=get_creator_display_name(request),
+                    par_nom=get_creator_display_name(request), renseignements=donnees,
                 )
                 if isinstance(encaissement, dict):
                     quittance = self._encaisser(request, facture, encaissement)
@@ -100,7 +100,7 @@ class FacturePatientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
         assurance_id, caissier = donnees.get('assurance_id'), request.META.get('HTTP_X_USER_ID')
         return facturation.encaisser(
             facture, montant=donnees.get('montant'), mode_paiement=donnees.get('mode_paiement') or 'especes',
-            payeur=donnees.get('payeur') or '', autoriser_excedent=donnees.get('autoriser_excedent') is True,
+            payeur=donnees.get('payeur') or '',
             taux_couverture=donnees.get('taux_couverture'), compte_tiers=compte_tiers,
             assurance_id=int(assurance_id) if str(assurance_id or '').isdigit() else None,
             caissier_id=outils._resolve_caissier_id(request), caissier_uuid=str(caissier)[:36] if caissier else None,
@@ -113,14 +113,13 @@ class FacturePatientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
         audit_action(request, 'validation', 'quittance',
                      f'Reçu {quittance.numero_recu} — {quittance.montant} FCFA sur facture {quittance.facture.numero}',
                      objet_id=quittance.id, objet_reference=quittance.numero_recu,
-                     donnees_apres={'montant': float(quittance.montant), 'facture': quittance.facture.numero,
-                                    'trop_percu': float(quittance.montant_excedent)})
+                     donnees_apres={'montant': float(quittance.montant), 'facture': quittance.facture.numero})
         from apps.caisse.views import publier_quittance_validee
         publier_quittance_validee(quittance)
 
     @action(detail=True, methods=['post'], url_path='encaisser')
     def encaisser(self, request, pk=None):
-        """Corps : montant, mode_paiement, payeur, autoriser_excedent (+ détails du mode de paiement)."""
+        """Corps : montant, mode_paiement, payeur (+ détails du mode de paiement)."""
         facture = self.get_object()
         try:
             quittance = self._encaisser(request, facture, request.data)

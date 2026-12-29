@@ -23,6 +23,7 @@ export default function PatientInvoiceModal({
     onClose,
     patient,
     mode = 'facturer',
+    factureInitiale = null,
     onSuccess,
 }) {
     PatientInvoiceModal.propTypes = {
@@ -30,6 +31,7 @@ export default function PatientInvoiceModal({
         onClose: PropTypes.func.isRequired,
         patient: PropTypes.object,
         mode: PropTypes.oneOf(['facturer', 'historique']),
+        factureInitiale: PropTypes.number, // facture à encaisser, choisie d'office
         onSuccess: PropTypes.func,
     };
 
@@ -111,17 +113,11 @@ export default function PatientInvoiceModal({
     // Réglage « assurance.active » de l'établissement : sans assurance, ce mode de paiement
     // n'est pas proposé (le serveur le refuse de toute façon). Réglages illisibles : proposé.
     const [assuranceActive, setAssuranceActive] = useState(true);
-    // Réglage « caisse.excedent_autorise » : recevoir plus que le solde dû, après confirmation.
-    const [excedentPermis, setExcedentPermis] = useState(false);
-    const [excedentConfirme, setExcedentConfirme] = useState(false);
     useEffect(() => {
         if (!isOpen) return;
         getMesReglages()
-            .then((r) => {
-                setAssuranceActive(r?.valeurs?.['assurance.active'] !== false);
-                setExcedentPermis(r?.valeurs?.['caisse.excedent_autorise'] === true);
-            })
-            .catch(() => { setAssuranceActive(true); setExcedentPermis(false); });
+            .then((r) => setAssuranceActive(r?.valeurs?.['assurance.active'] !== false))
+            .catch(() => setAssuranceActive(true));
     }, [isOpen]);
 
     useEffect(() => {
@@ -149,7 +145,6 @@ export default function PatientInvoiceModal({
                 mode_paiement: 'especes',
             }));
             setEncaisserMaintenant(true);
-            setExcedentConfirme(false);
             setFactureId(null);
             setResultat(null);
         }
@@ -160,17 +155,20 @@ export default function PatientInvoiceModal({
             const aPayer = fiche.prestations_a_payer || [];
             setSelection(aPayer.map((p) => p.id));
             // Plus rien à facturer mais un solde dû : on propose directement de l'encaisser.
-            setFactureId(aPayer.length === 0 ? (fiche.factures_en_cours?.[0]?.id ?? null) : null);
+            const enCours = fiche.factures_en_cours || [];
+            const demandee = enCours.find((f) => f.id === factureInitiale) || (aPayer.length === 0 && enCours[0]);
+            setFactureId(demandee ? demandee.id : null);
         }
     }, [fiche, mode, isFacturerMode]);
 
     // Montant et motif suivent les actes cochés.
     useEffect(() => {
         if (!isFacturerMode) return;
-        setExcedentConfirme(false);
         if (factureChoisie) {
             const reste = String(factureChoisie.reste_du);
-            setFormData((prev) => ({ ...prev, montant: reste, montant_recu: reste, motif: factureChoisie.motif }));
+            setFormData((prev) => ({
+                ...prev, montant: reste, montant_recu: reste, motif: factureChoisie.motif, payeur: factureChoisie.payeur || prev.payeur,
+            }));
         } else if (prestations.length > 0) {
             const montant = montantSuggere ? String(montantSuggere) : '';
             setFormData((prev) => ({
@@ -184,7 +182,6 @@ export default function PatientInvoiceModal({
     const estAssurance = formData.mode_paiement === 'assurance';
     const partAssurance = Math.round((du * (Number(formData.taux_couverture) || 0)) / 100);
     const recuSaisi = estAssurance ? partAssurance : Number(formData.montant_recu) || 0;
-    const excedent = Math.max(0, recuSaisi - du);
     const encaisse = encaisserMaintenant || !!factureChoisie;
 
     const loadQuittances = async () => {
@@ -245,13 +242,8 @@ export default function PatientInvoiceModal({
                 showWarning('Indiquez le montant reçu.', 'Montant');
                 return;
             }
-            if (excedent && !(excedentPermis && excedentConfirme && !estAssurance)) {
-                showWarning(
-                    excedentPermis
-                        ? `Confirmez le trop-perçu de ${formatFcfa(excedent)} FCFA avant d'encaisser.`
-                        : `Le montant reçu dépasse le solde dû (${formatFcfa(du)} FCFA).`,
-                    'Montant',
-                );
+            if (recuSaisi > du) {
+                showWarning(`Le montant reçu dépasse le solde dû (${formatFcfa(du)} FCFA).`, 'Montant');
                 return;
             }
             if (formData.mode_paiement === 'mobile_money' && formData.mobile_numero.length !== 9) {
@@ -271,7 +263,6 @@ export default function PatientInvoiceModal({
                 montant: estAssurance ? du : recuSaisi,
                 mode_paiement: formData.mode_paiement,
                 payeur: formData.payeur,
-                autoriser_excedent: excedent > 0 && excedentConfirme,
                 cheque_numero: formData.cheque_numero,
                 cheque_banque: formData.cheque_banque,
                 cheque_titulaire: formData.cheque_titulaire,
@@ -374,7 +365,6 @@ export default function PatientInvoiceModal({
                                 {Number(resultat.facture.reste_du) > 0
                                     ? `Reste dû sur ${resultat.facture.numero} : ${formatFcfa(resultat.facture.reste_du)} FCFA`
                                     : `Facture ${resultat.facture.numero} soldée`}
-                                {Number(resultat.facture.trop_percu) > 0 && ` — trop-perçu : ${formatFcfa(resultat.facture.trop_percu)} FCFA`}
                             </p>
                         </div>
                     )}
@@ -545,14 +535,7 @@ export default function PatientInvoiceModal({
                                         {recuSaisi > 0 && recuSaisi < du && (
                                             <p className="text-xs text-orange-700 mt-1">Règlement partiel : il restera {formatFcfa(du - recuSaisi)} FCFA à payer.</p>
                                         )}
-                                        {excedent > 0 && (excedentPermis ? (
-                                            <label className="flex items-center gap-2 text-xs text-purple-800 mt-1">
-                                                <input type="checkbox" checked={excedentConfirme} onChange={(e) => setExcedentConfirme(e.target.checked)} />
-                                                J&apos;encaisse {formatFcfa(excedent)} FCFA de trop-perçu
-                                            </label>
-                                        ) : (
-                                            <p className="text-xs text-red-700 mt-1">Le montant reçu dépasse le solde dû.</p>
-                                        ))}
+                                        {recuSaisi > du && <p className="text-xs text-red-700 mt-1">Le montant reçu dépasse le solde dû.</p>}
                                     </div>
                                 )}
                                 {encaisse && (

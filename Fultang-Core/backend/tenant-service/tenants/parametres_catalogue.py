@@ -150,11 +150,6 @@ CATALOGUE = {
     "assurance.pieces": _r(
         2, "Pièces exigées de l'assuré", TEXTE, "",
         "Documents demandés au patient assuré (carte, prise en charge…).", "E3"),
-    "caisse.excedent_autorise": _r(
-        2, "Encaissement supérieur au solde dû", BOOLEEN, False,
-        "La caisse peut recevoir plus que le solde de la facture ; le caissier doit le confirmer et "
-        "l'excédent est signalé comme trop-perçu. Sinon, l'encaissement est refusé.", "Axe 2, 2.1",
-        applique=True),
     "remises.categories": _r(
         2, "Remises et exonérations", TABLEAU, [],
         "Catégories de patients et taux : personnel, ayants droit, confrères. Une exonération se fait "

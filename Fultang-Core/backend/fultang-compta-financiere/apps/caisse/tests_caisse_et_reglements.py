@@ -113,24 +113,13 @@ class EncaissementTests(BaseCaisse, TestCase):
         self.assertEqual(self.appel('get', f"quittances/{recu['id']}/recu/").json()['montant_en_lettres'],
                          'Dix mille francs CFA')
 
-    def test_excedent_refuse_sans_autorisation(self):
+    def test_montant_superieur_au_solde_refuse(self):
         facture = self.facture(10000)
-        for reglage, confirme, code in ((None, True, 'EXCEDENT_REFUSE'), (False, True, 'EXCEDENT_REFUSE'),
-                                        (True, False, 'EXCEDENT_A_CONFIRMER')):
-            self.reglages['caisse.excedent_autorise'] = reglage
-            r = self.encaisser(facture, 12000, autoriser_excedent=confirme)
-            self.assertEqual((r.status_code, r.json()['code']), (400, code))
+        for plus in ({}, {'autoriser_excedent': True}):
+            r = self.encaisser(facture, 12000, **plus)
+            self.assertEqual((r.status_code, r.json()['code']), (400, 'EXCEDENT_REFUSE'))
         self.assertEqual(Quittance.objects.count(), 0)
         self.assertFalse(SequencePieceCaisse.objects.filter(type_piece='REC', dernier_numero__gt=0).exists())
-
-    def test_excedent_autorise_et_confirme_signale_en_trop_percu(self):
-        self.reglages['caisse.excedent_autorise'] = True
-        r = self.encaisser(self.facture(10000), 12000, autoriser_excedent=True)
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(Decimal(r.json()['facture']['trop_percu']), 2000)
-        self.assertEqual(Decimal(r.json()['facture']['solde']), -2000)
-        self.assertEqual(r.json()['facture']['statut'], 'soldee')
-        self.assertTrue(Quittance.objects.get().excedent_autorise_par)
 
     def test_recu_valide_ni_modifiable_ni_supprimable(self):
         recu = self.encaisser(self.facture(), 10000).json()['recu']
@@ -221,11 +210,38 @@ class ReglementsTests(BaseCaisse, TestCase):
         self.assertEqual(facture.reglements.count(), 2)  # lettrage : chaque règlement nomme sa facture
         self.assertEqual(self.solde('411'), 0)
 
-    def test_facture_soldee_refuse_meme_un_excedent_autorise(self):
-        self.reglages['caisse.excedent_autorise'] = True
-        facture = self.facture(5000)
-        self.encaisser(facture, 5000)
-        self.assertEqual(self.encaisser(facture, 100, autoriser_excedent=True).json()['code'], 'FACTURE_SOLDEE')
+    def test_le_caissier_cree_une_facture_avec_tous_ses_renseignements(self):
+        demain = (timezone.localdate() + timedelta(days=1)).isoformat()
+        renseignements = {
+            'service': 'Chirurgie', 'prescripteur': 'Dr Mbarga', 'payeur': 'Paul Bella',
+            'payeur_telephone': '690000000', 'assureur': 'Assurance A', 'numero_police': 'P-12',
+            'date_echeance': demain, 'observations': 'Règlement en fin de mois'}
+        r = self.appel('post', 'factures-patient/', {
+            'patient_id': PATIENT, 'patient_nom': 'Amina Bella', 'motif': 'Petite chirurgie', **renseignements,
+            'lignes': [{'libelle': 'Pansement', 'type_recette': 'chirurgie', 'quantite': 3, 'prix_unitaire': 1500},
+                       {'libelle': 'Consultation', 'type_recette': 'consultation', 'montant': 5000}]})
+        self.assertEqual(r.status_code, 201, r.content)
+        facture = r.json()['facture']
+        self.assertEqual({c: facture[c] for c in renseignements}, renseignements)
+        self.assertEqual(Decimal(facture['montant_total']), 9500)
+        self.assertEqual([(l['quantite'], l['prix_unitaire'], l['montant']) for l in facture['lignes']],
+                         [(3, 1500, 4500), (1, 5000, 5000)])
+        self.assertEquilibre()
+        # Sans autre précision, le reçu est au nom du payeur de la facture.
+        recu = self.encaisser(FacturePatient.objects.get(), 9500).json()['recu']
+        self.assertEqual(recu['payeur'], 'Paul Bella')
+
+    def test_facture_aux_renseignements_invalides_refusee(self):
+        hier = (timezone.localdate() - timedelta(days=1)).isoformat()
+        for plus, ligne, code in (
+                ({'date_echeance': hier}, {}, 'ECHEANCE_INVALIDE'), ({'date_echeance': 'bientôt'}, {}, 'ECHEANCE_INVALIDE'),
+                ({'service': 'x' * 101}, {}, 'CHAMP_TROP_LONG'), ({}, {'quantite': 0}, 'QUANTITE_INVALIDE'),
+                ({}, {'quantite': 1.5}, 'QUANTITE_INVALIDE'), ({}, {'prix_unitaire': -5}, 'MONTANT_INVALIDE')):
+            r = self.appel('post', 'factures-patient/', {
+                'patient_id': PATIENT, **plus,
+                'lignes': [{'libelle': 'Soin', 'quantite': 1, 'prix_unitaire': 100, **ligne}]})
+            self.assertEqual((r.status_code, r.json()['code']), (400, code), (plus, ligne))
+        self.assertEqual(FacturePatient.objects.count(), 0)
 
     def test_acte_facture_une_seule_fois(self):
         self.facture(prestation=EXAMEN)

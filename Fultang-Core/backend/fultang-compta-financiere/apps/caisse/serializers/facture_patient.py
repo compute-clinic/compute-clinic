@@ -14,6 +14,8 @@ class FacturePatientSerializer(serializers.ModelSerializer):
     class Meta:
         model = FacturePatient
         fields = ['id', 'numero', 'date_facture', 'patient_id', 'patient_nom', 'visite_id', 'motif', 'lignes',
+                  'service', 'prescripteur', 'payeur', 'payeur_telephone', 'assureur', 'numero_police',
+                  'date_echeance', 'observations',
                   'montant_total', 'total_regle', 'total_avoirs', 'solde', 'reste_du', 'trop_percu',
                   'statut', 'statut_libelle', 'est_annulee', 'cree_par_nom', 'date_creation']
         read_only_fields = fields
@@ -44,7 +46,6 @@ def recu(q: Quittance) -> dict:
         'mode_paiement': q.mode_paiement,
         'mode_paiement_libelle': q.get_mode_paiement_display(),
         'encaisse_par': q.valide_par_nom,
-        'trop_percu': str(q.montant_excedent),
         'est_annulee': q.est_annulee,
         'motif_annulation': q.motif_annulation,
         'annulee_par': q.annulee_par,

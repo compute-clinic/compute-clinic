@@ -108,10 +108,6 @@ class Quittance(models.Model):
         verbose_name="Facture réglée", help_text="Lettrage : la facture que ce règlement paie, en tout ou en partie",
     )
     payeur = models.CharField(max_length=200, blank=True, default='', verbose_name="Payeur")
-    montant_excedent = models.DecimalField(
-        max_digits=15, decimal_places=2, default=0, verbose_name="Trop-perçu",
-        help_text="Part du montant reçu au-delà du solde dû, autorisée explicitement")
-    excedent_autorise_par = models.CharField(max_length=200, blank=True, default='', verbose_name="Excédent autorisé par")
     date_validation = models.DateTimeField(null=True, blank=True, verbose_name="Date de validation")
     valide_par_nom = models.CharField(max_length=200, blank=True, default='', verbose_name="Validé par")
     caisse = models.ForeignKey(
