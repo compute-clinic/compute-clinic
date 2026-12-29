@@ -84,7 +84,7 @@ class HasFunctionalServiceEnabled(BasePermission):
 # ---------------------------------------------------------------------------
 # Droits par rôle sur les écritures (Sprint 2, ticket IP-S1-04, AH-29)
 #
-# Drapeau INFRA_PERMISSIONS_ENFORCED (variable d'environnement, éteint par défaut).
+# Drapeau INFRA_PERMISSIONS_ENFORCED (variable d'environnement, allumé par défaut).
 # Allumé : tout compte connecté lit (accueil, soins, caisse lisent les salles) ;
 # seule la direction crée, modifie ou supprime bâtiments, étages, salles et types.
 # À venir : un bâtiment, ressource critique, passera par une validation comme les

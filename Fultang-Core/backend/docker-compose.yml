@@ -50,8 +50,8 @@ services:
       # POSTGRES_USER/PASSWORD ci-dessus.
       - TENANT_DB_USER=admin
       - TENANT_DB_PASSWORD=password
-      # Droits par rôle (IP-S1-04) : éteints par défaut ; RH_PERMISSIONS_ENFORCED=1 pour les allumer.
-      - RH_PERMISSIONS_ENFORCED=${RH_PERMISSIONS_ENFORCED:-0}
+      # Droits par rôle (IP-S1-04) : allumés par défaut ; RH_PERMISSIONS_ENFORCED=0 pour les éteindre.
+      - RH_PERMISSIONS_ENFORCED=${RH_PERMISSIONS_ENFORCED:-1}
       # Données de démonstration (IP-S1-05) : chargées au démarrage en local, sans
       # jamais écraser un compte existant. SEED_DEMO=0 pour ne rien charger.
       - SEED_DEMO=${SEED_DEMO:-1}

@@ -33,10 +33,10 @@ services:
       - TENANT_SERVICE_INTERNAL_TOKEN=${TENANT_SERVICE_INTERNAL_TOKEN:-dev-local-only-shared-secret-change-me}
       - TENANT_DB_USER=infrastructure_user
       - TENANT_DB_PASSWORD=password
-      # Droits par rôle (IP-S1-04) : éteints par défaut ; INFRA_PERMISSIONS_ENFORCED=1 pour les allumer.
-      - INFRA_PERMISSIONS_ENFORCED=${INFRA_PERMISSIONS_ENFORCED:-0}
-      # Service des salles vérifié auprès du personnel (IP-S1-06) : VALIDATE_SERVICE_ID=1 pour l'allumer.
-      - VALIDATE_SERVICE_ID=${VALIDATE_SERVICE_ID:-0}
+      # Droits par rôle (IP-S1-04) : allumés par défaut ; INFRA_PERMISSIONS_ENFORCED=0 pour les éteindre.
+      - INFRA_PERMISSIONS_ENFORCED=${INFRA_PERMISSIONS_ENFORCED:-1}
+      # Service des salles vérifié auprès du personnel (IP-S1-06) : allumé par défaut, 0 pour l'éteindre.
+      - VALIDATE_SERVICE_ID=${VALIDATE_SERVICE_ID:-1}
       - PERSONNEL_SERVICE_URL=http://fultang-personnel:8000
     depends_on:
       infrastructure-db:

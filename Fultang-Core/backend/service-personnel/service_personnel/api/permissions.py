@@ -108,7 +108,7 @@ class HasFunctionalServiceEnabled(BasePermission):
 # Droits par rôle sur les écritures (Sprint 2, ticket IP-S1-04, AH-29)
 #
 # Derrière le drapeau RH_PERMISSIONS_ENFORCED (variable d'environnement,
-# éteint par défaut) : drapeau éteint, rien ne change. Drapeau allumé :
+# allumé par défaut depuis le Sprint 2 ; 0 pour l'éteindre). Drapeau allumé :
 #   - lecture ouverte à tout compte connecté (l'accueil lit les médecins) ;
 #   - un agent ordinaire est créé, modifié, supprimé par le RH seulement ;
 #   - un compte de direction ou RH (admin, directeur, rh) par la direction seulement ;
