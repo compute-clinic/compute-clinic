@@ -3,6 +3,7 @@
  * Affiche toutes les écritures comptables avec filtrage par journal
  */
 import { useState, useEffect } from "react";
+import { trouverExerciceActif } from '../Exercices/exerciceActif';
 import AccountantLayout from "../AccountantLayout.jsx";
 import AccountantPageHeader from "../AccountantPageHeader.jsx";
 import { BookOpen } from "lucide-react";
@@ -12,6 +13,7 @@ import { ACCOUNTANT_COLORS, accountantCardStyle, formatFcfa } from "../accountan
 import {
     getEcritures,
     getEcrituresStatistiques,
+    getExercices,
     getJournaux,
     getGrandLivre,
     getGrandLivreGlobal,
@@ -48,6 +50,9 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
     const [ecritures, setEcritures] = useState([]);
     const [journaux, setJournaux] = useState([]);
     const [stats, setStats] = useState(null);
+    // Autour du 1er janvier, les écritures de l'exercice écoulé restent à finir avant sa clôture.
+    const [exercices, setExercices] = useState([]);
+    const [exerciceChoisi, setExerciceChoisi] = useState(undefined);
     const [selectedJournal, setSelectedJournal] = useState(null);
     const [dateRange, setDateRange] = useState(null);
 
@@ -79,9 +84,9 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
         setIsLoading(true);
         try {
             const [ecrituresData, journauxData, statsData] = await Promise.all([
-                getEcritures(),
+                getEcritures(exerciceChoisi),
                 getJournaux(),
-                getEcrituresStatistiques()
+                getEcrituresStatistiques(exerciceChoisi)
             ]);
 
             setEcritures(ecrituresData.results || ecrituresData || []);
@@ -198,9 +203,17 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
 
     // Load comptes on mount
     useEffect(() => {
-        loadData();
         loadComptes();
+        getExercices().then((res) => {
+            const liste = res?.results || res || [];
+            setExercices(liste);
+            setExerciceChoisi((choix) => choix ?? trouverExerciceActif(liste)?.id);
+        }).catch(() => setExercices([]));
     }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [exerciceChoisi]);
 
     // Reload grand livre when selected compte or date range changes
     useEffect(() => {
@@ -656,6 +669,13 @@ export function EcrituresComptablesPage({ defaultTab = "journal" }) {
                                         {barreFiltres(
                                             <>
                                                 <FaFilter style={{ color: ACCOUNTANT_COLORS.slate500 }} />
+                                                <Select
+                                                    style={{ width: 150 }}
+                                                    aria-label="Exercice"
+                                                    value={exerciceChoisi}
+                                                    onChange={setExerciceChoisi}
+                                                    options={exercices.map(e => ({ value: e.id, label: `Exercice ${e.annee}` }))}
+                                                />
                                                 <Select
                                                     style={{ width: 240 }}
                                                     value={selectedJournal ?? TOUS_LES_JOURNAUX}

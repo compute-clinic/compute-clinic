@@ -195,8 +195,8 @@ export const deleteCompteComptable = async (id) => {
  * Get all accounting entries
  * @returns {Promise} List of entries
  */
-export const getEcritures = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecritures);
+export const getEcritures = async (exercice) => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecritures, { params: { exercice } });
     return response.data;
 };
 
@@ -253,8 +253,8 @@ export const getControleContinuite = async (filters = {}) => {
  * Get écritures statistics
  * @returns {Promise} Statistics
  */
-export const getEcrituresStatistiques = async () => {
-    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecrituresStatistiques);
+export const getEcrituresStatistiques = async (exercice) => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.ecrituresStatistiques, { params: { exercice } });
     return response.data;
 };
 
@@ -581,6 +581,12 @@ export const getExerciceSyntheseHistorique = async (exerciceId) => {
 
 export const createExercice = async (data) => {
     const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercices, data);
+    return response.data;
+};
+
+/** Ce qui empêche la clôture, ce qu'il faut savoir avant, et l'état du transfert des soldes. */
+export const getControleCloture = async (id) => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.exercicesControleCloture(id));
     return response.data;
 };
 
