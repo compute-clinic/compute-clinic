@@ -141,6 +141,13 @@ def exercice_pour(date_ecriture, exercice=None):
     return exercice
 
 
+def _verrouiller_exercice(exercice, date_ecriture):
+    """Relit l'exercice sous verrou : s'il vient d'être clôturé pendant l'opération, l'écriture est
+    refusée. Sinon elle entrerait dans un exercice dont les soldes sont déjà transférés."""
+    from apps.comptabilite.models import ExerciceComptable
+    return exercice_pour(date_ecriture, ExerciceComptable.objects.select_for_update(no_key=True).get(pk=exercice.pk))
+
+
 def _journal(valeur):
     from apps.comptabilite.models import Journal
 
@@ -245,7 +252,7 @@ def enregistrer_ecriture(*, journal, date_ecriture, libelle, lignes, exercice=No
     Tout est fait dans une seule transaction : si une règle refuse, rien n'est
     enregistré (ni écriture, ni ligne, ni numéro consommé).
     """
-    from apps.comptabilite.models import EcritureComptable, ExerciceComptable, LigneEcriture
+    from apps.comptabilite.models import EcritureComptable, LigneEcriture
 
     inconnus = set(liens) - LIENS_AUTORISES
     if inconnus:
@@ -264,7 +271,7 @@ def enregistrer_ecriture(*, journal, date_ecriture, libelle, lignes, exercice=No
         # Deux écritures simultanées calculaient le même identifiant interne (EC-…) et la
         # seconde échouait : l'exercice verrouillé les fait passer l'une après l'autre.
         # (no_key : n'empêche pas d'insérer une pièce rattachée à cet exercice.)
-        ExerciceComptable.objects.select_for_update(no_key=True).get(pk=exercice.pk)
+        exercice = _verrouiller_exercice(exercice, date_ecriture)
         ecriture = EcritureComptable.objects.create(
             date_ecriture=date_ecriture,
             libelle=libelle[:300],
@@ -312,6 +319,7 @@ def valider_ecriture(ecriture, *, valide_par_nom=None, date_validation=None):
         ]
         controler_lignes(lignes)
         exercice = exercice_pour(verrouillee.date_ecriture, verrouillee.exercice)
+        exercice = _verrouiller_exercice(exercice, verrouillee.date_ecriture)
 
         verrouillee.exercice = exercice
         verrouillee.numero_piece = attribuer_numero_piece(verrouillee.journal, exercice)

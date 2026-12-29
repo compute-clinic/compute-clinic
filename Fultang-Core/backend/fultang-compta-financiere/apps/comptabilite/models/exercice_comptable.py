@@ -8,7 +8,8 @@ from django.db import models
 class ExerciceComptable(models.Model):
     """
     Exercice comptable (année civile : 1er janvier — 31 décembre).
-    Un seul exercice peut être ouvert à la fois.
+    Le suivant s'ouvre avant la clôture du précédent : deux exercices au plus sont ouverts
+    à la fois (voir apps/comptabilite/changement_exercice.py).
     """
 
     STATUT_CHOICES = [
@@ -41,6 +42,10 @@ class ExerciceComptable(models.Model):
         null=True, blank=True,
         verbose_name="Clôturé par",
         help_text="# EXT — ID de l'utilisateur ayant clôturé"
+    )
+    cloture_par_nom = models.CharField(
+        max_length=200, blank=True, default='',
+        verbose_name="Clôturé par (nom)"
     )
     observations = models.TextField(
         blank=True, null=True,

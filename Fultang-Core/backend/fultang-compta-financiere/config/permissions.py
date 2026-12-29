@@ -129,6 +129,16 @@ class PeutEnregistrerDepense(PeutDecaisser):
         return request.method in ('GET', 'HEAD', 'OPTIONS') or super().has_permission(request, view)
 
 
+class PeutGererExercice(BasePermission):
+    """Ouvrir, clôturer un exercice ou en transférer les soldes : le comptable financier et l'administrateur."""
+    message = "L'ouverture et la clôture d'un exercice sont réservées au comptable financier ou à l'administrateur."
+    ROLES = {'ComptableFinancier', 'Admin'}
+
+    def has_permission(self, request, view):
+        return (request.method in ('GET', 'HEAD', 'OPTIONS')
+                or bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES))
+
+
 class PeutCorrigerEncaissement(BasePermission):
     """
     Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.

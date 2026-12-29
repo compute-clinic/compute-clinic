@@ -260,17 +260,29 @@ class ExerciceComptableSerializer(serializers.ModelSerializer):
         model = ExerciceComptable
         fields = [
             'id', 'annee', 'code', 'date_debut', 'date_fin', 'statut',
-            'resultat_net', 'date_cloture', 'cloture_par',
+            'resultat_net', 'date_cloture', 'cloture_par', 'cloture_par_nom',
             'observations', 'date_creation',
             'est_ouvert', 'nombre_ecritures',
+        ]
+        # Année, dates et statut ne changent que par l'ouverture et la clôture (changement_exercice.py).
+        read_only_fields = [
+            'id', 'annee', 'date_debut', 'date_fin', 'statut', 'date_creation',
+            'date_cloture', 'cloture_par', 'cloture_par_nom', 'resultat_net',
         ]
 
     def get_code(self, obj):
         return f'EX-{obj.annee}'
-        read_only_fields = ['id', 'date_creation', 'date_cloture', 'resultat_net']
 
     def get_nombre_ecritures(self, obj):
         return obj.ecritures.count()
+
+
+class OuvertureExerciceSerializer(serializers.Serializer):
+    """Demande d'ouverture : tout est facultatif, l'exercice suivant se déduit du dernier."""
+    annee = serializers.IntegerField(required=False, min_value=2000, max_value=2100)
+    date_debut = serializers.DateField(required=False)
+    date_fin = serializers.DateField(required=False)
+    observations = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 # ===================== BUDGET PRÉVISIONNEL =====================

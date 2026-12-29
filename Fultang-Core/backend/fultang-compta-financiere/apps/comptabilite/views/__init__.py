@@ -3,6 +3,7 @@ ViewSets de l'app Comptabilité — Passo.
 Tous les 34 endpoints du module comptabilité.
 """
 from decimal import Decimal
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from django.db.models import Sum, Q, Count
 from rest_framework import viewsets, status
@@ -12,7 +13,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled
+from config.permissions import HasFunctionalServiceEnabled, PeutGererExercice
 
 from apps.comptabilite.models import (
     CompteComptable, Journal, EcritureComptable, LigneEcriture,
@@ -33,6 +34,7 @@ from apps.comptabilite.serializers import (
     JournalSerializer, JournalListSerializer,
     EcritureComptableSerializer, EcritureComptableListSerializer,
     ExerciceComptableSerializer,
+    OuvertureExerciceSerializer,
     BudgetPrevisionnelSerializer,
     PrestationDeServiceSerializer,
     AuditLogSerializer,
@@ -214,6 +216,8 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
         ex_param = self.request.query_params.get('exercice')
         if ex_param:
             return qs.filter(exercice_id=ex_param)
+        if self.detail:  # pièce désignée : en janvier, celles de l'exercice écoulé restent accessibles
+            return qs
         ex = get_exercice_ouvert()
         if ex:
             return qs.filter(exercice=ex)
@@ -267,7 +271,6 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['patch'], url_path='valider')
     def valider(self, request, pk=None):
         """Valider une écriture brouillon : contrôle d'équilibre et d'exercice, numéro de pièce."""
-        from django.core.exceptions import ValidationError as DjangoValidationError
         from apps.comptabilite import moteur
         from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
 
@@ -290,7 +293,6 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
         l'écriture inverse, avec un motif obligatoire, une seule fois.
         Corps : {"motif": "…"}.
         """
-        from django.core.exceptions import ValidationError as DjangoValidationError
         from apps.comptabilite import moteur
         from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
 
@@ -494,7 +496,8 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='balance')
     def balance(self, request):
         """Balance Générale : tous les comptes avec débits, crédits, soldes."""
-        comptes = CompteComptable.objects.filter(actif=True).order_by('numero_compte')
+        # Tous les comptes : un compte désactivé qui porte un solde doit apparaître.
+        comptes = CompteComptable.objects.order_by('numero_compte')
 
         # Filtres optionnels
         date_debut = request.query_params.get('date_debut')
@@ -584,7 +587,7 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
 
 
 # =====================================================================
-#                  EXERCICE COMPTABLE (4 endpoints)
+#                  EXERCICE COMPTABLE
 # =====================================================================
 
 class ExerciceComptableViewSet(viewsets.ModelViewSet):
@@ -596,22 +599,38 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
     - GET       /api/exercices/{id}/
     - POST      /api/exercices/{id}/cloturer/
     - POST      /api/exercices/{id}/report-nouveau/
+    - GET       /api/exercices/{id}/controle-cloture/
+
+    Un exercice ne se supprime pas ; seules ses observations se modifient (PATCH).
     """
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE')]
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE'), PeutGererExercice]
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
     queryset = ExerciceComptable.objects.all()
     serializer_class = ExerciceComptableSerializer
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_fields = ['statut', 'annee']
     ordering = ['-annee']
 
-    def perform_create(self, serializer):
-        from apps.comptabilite.audit_helper import audit_action
-        exercice = serializer.save()
+    def create(self, request, *args, **kwargs):
+        """
+        Ouvre l'exercice suivant et y transfère les soldes. Corps facultatif : {annee, date_debut,
+        date_fin, observations} ; sans corps, l'année et les dates se déduisent du dernier exercice.
+        """
+        from apps.comptabilite import changement_exercice
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+        champs = OuvertureExerciceSerializer(data=request.data)
+        champs.is_valid(raise_exception=True)
+        try:
+            exercice, transfert = changement_exercice.ouvrir_exercice(
+                **champs.validated_data, par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
         audit_action(
-            self.request, 'creation', 'exercice',
-            f'Création exercice {exercice.annee}',
-            objet_id=exercice.id, objet_reference=f'EX-{exercice.annee}',
+            request, 'creation', 'exercice', f'Ouverture exercice {exercice.annee}',
+            objet_id=exercice.id, objet_reference=f'EX-{exercice.annee}', donnees_apres={'transfert': transfert},
         )
+        return Response({**ExerciceComptableSerializer(exercice).data, 'transfert': transfert},
+                        status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='courant')
     def courant(self, request):
@@ -720,111 +739,87 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
             'resultat_net_comptable': unified['resultat_net'],
         }
 
+    @action(detail=True, methods=['get'], url_path='controle-cloture')
+    def controle_cloture(self, request, pk=None):
+        """Ce qui empêche la clôture, ce qu'il faut savoir avant, et l'état du transfert vers N+1."""
+        from apps.comptabilite import changement_exercice
+        exercice = self.get_object()
+        try:
+            bloquants, avertissements = changement_exercice.controle_cloture(exercice)
+            etat = changement_exercice.etat_du_transfert(exercice)
+        except DjangoValidationError as exc:
+            return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'exercice': ExerciceComptableSerializer(exercice).data,
+            'peut_cloturer': not bloquants,
+            'bloquants': bloquants,
+            'avertissements': avertissements,
+            'exercice_suivant': exercice.annee + 1,
+            'exercice_suivant_ouvert': etat is not None,
+            'transfert': etat and {
+                'a_jour': etat['a_jour'],
+                'comptes_a_actualiser': len(etat['differences']),
+            },
+        })
+
+    @staticmethod
+    def _refus(exc):
+        return Response({
+            'error': exc.messages[0], 'code': getattr(exc, 'code', None),
+            'bloquants': getattr(exc, 'bloquants', []),
+        }, status=status.HTTP_400_BAD_REQUEST)
+
     @action(detail=True, methods=['post'], url_path='cloturer')
     def cloturer(self, request, pk=None):
-        """Clôturer l'exercice : calcul du résultat net."""
-        exercice = self.get_object()
-        if exercice.statut == 'cloture':
-            return Response(
-                {'error': "Cet exercice est déjà clôturé."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Vérifier que l'exercice a atteint son terme calendaire
-        today = timezone.localdate()
-        if today < exercice.date_fin:
-            return Response(
-                {
-                    'error': (
-                        f"Opération impossible : l'exercice comptable {exercice.annee} ne peut pas être clôturé "
-                        f"avant sa date de fin prévue ({exercice.date_fin.strftime('%d/%m/%Y')}). "
-                        f"La date courante du système est le {today.strftime('%d/%m/%Y')}."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Calcul du résultat : total produits (classe 7) - total charges (classe 6)
-        ecritures_validees = LigneEcriture.objects.filter(
-            ecriture__exercice=exercice,
-            ecriture__statut='validee'
-        )
-        total_produits = ecritures_validees.filter(
-            compte__classe='7'
-        ).aggregate(
-            debit=Sum('montant_debit'),
-            credit=Sum('montant_credit')
-        )
-        total_charges = ecritures_validees.filter(
-            compte__classe='6'
-        ).aggregate(
-            debit=Sum('montant_debit'),
-            credit=Sum('montant_credit')
-        )
-
-        produits = (total_produits['credit'] or 0) - (total_produits['debit'] or 0)
-        charges = (total_charges['debit'] or 0) - (total_charges['credit'] or 0)
-        resultat_net = produits - charges
-
-        exercice.statut = 'cloture'
-        exercice.resultat_net = resultat_net
-        exercice.date_cloture = timezone.now()
-        exercice.save()
-
-        from apps.comptabilite.audit_helper import audit_action
+        """Clôture tout ou rien : contrôles, résultat net, ouverture de N+1 s'il manque, transfert des soldes."""
+        from apps.comptabilite import changement_exercice
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+        try:
+            bilan = changement_exercice.cloturer_exercice(
+                self.get_object(), par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
+        exercice = bilan['exercice']
+        chiffres = {
+            'total_produits': float(bilan['produits']),
+            'total_charges': float(bilan['charges']),
+            'resultat_net': float(bilan['resultat']),
+        }
         audit_action(
             request, 'cloture', 'exercice',
-            f'Clôture exercice {exercice.annee} — résultat net {float(resultat_net):,.0f} FCFA',
+            f"Clôture exercice {exercice.annee} — résultat net {chiffres['resultat_net']:,.0f} FCFA",
             objet_id=exercice.id, objet_reference=f'EX-{exercice.annee}',
-            donnees_apres={
-                'resultat_net': float(resultat_net),
-                'total_produits': float(produits),
-                'total_charges': float(charges),
-            },
+            donnees_apres={**chiffres, 'transfert': bilan['transfert']},
         )
-
-        from apps.comptabilite.tresorerie_helper import generer_report_nouveau
-        report_result = generer_report_nouveau(exercice)
-
-        payload = {
+        return Response({
             'message': f"Exercice {exercice.annee} clôturé avec succès.",
-            'total_produits': float(produits),
-            'total_charges': float(charges),
-            'resultat_net': float(resultat_net),
-            'type_resultat': 'Bénéfice' if resultat_net >= 0 else 'Perte',
+            **chiffres,
+            'type_resultat': 'Bénéfice' if bilan['resultat'] >= 0 else 'Perte',
             'exercice': ExerciceComptableSerializer(exercice).data,
-        }
-        if report_result:
-            payload['report_a_nouveau'] = report_result
-
-        return Response(payload)
+            'report_a_nouveau': bilan['transfert'],
+        })
 
     @action(detail=True, methods=['post'], url_path='report-nouveau')
     def report_nouveau(self, request, pk=None):
-        """Générer les écritures de report à nouveau pour N+1."""
+        """Transférer (ou actualiser) les soldes vers N+1 : seule la différence est enregistrée."""
+        from apps.comptabilite import changement_exercice
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
         exercice = self.get_object()
-        from apps.comptabilite.tresorerie_helper import generer_report_nouveau
-
-        result = generer_report_nouveau(exercice)
-        if result is None:
+        try:
+            resultat = changement_exercice.transferer_soldes(exercice, par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
+        if resultat is None:
             return Response(
                 {'error': f"L'exercice {exercice.annee + 1} n'existe pas. Créez-le d'abord."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if result.get('error'):
-            return Response({'error': result['error']}, status=status.HTTP_400_BAD_REQUEST)
-        if result.get('skipped'):
-            return Response({
-                'message': result['message'],
-                'ecritures_creees': 0,
-                'exercice_cible': result.get('exercice_cible'),
-            })
-        return Response({
-            'message': result['message'],
-            'numero_ecriture': result['numero_ecriture'],
-            'comptes_reportes': result['comptes_reportes'],
-            'tresorerie_reportee': result.get('tresorerie_reportee'),
-        })
+        if resultat.get('created'):
+            audit_action(
+                request, 'creation', 'exercice', resultat['message'],
+                objet_id=exercice.id, objet_reference=f'EX-{exercice.annee}', donnees_apres=resultat,
+            )
+        return Response({**resultat, 'ecritures_creees': 1 if resultat.get('created') else 0})
 
 
 # =====================================================================
@@ -853,6 +848,8 @@ class BudgetPrevisionnelViewSet(viewsets.ModelViewSet):
         ex_param = self.request.query_params.get('exercice')
         if ex_param:
             return qs.filter(exercice_id=ex_param)
+        if self.detail:  # pièce désignée : en janvier, celles de l'exercice écoulé restent accessibles
+            return qs
         ex = get_exercice_ouvert()
         if ex:
             return qs.filter(exercice=ex)
@@ -1003,7 +1000,7 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
     def _soldes_par_compte(self, filters, classes):
         """Calculer les soldes par compte pour des classes données."""
         comptes = CompteComptable.objects.filter(
-            classe__in=classes, actif=True
+            classe__in=classes
         ).order_by('numero_compte')
         resultats = []
         for compte in comptes:
@@ -1358,6 +1355,7 @@ class TableauDeBordViewSet(viewsets.ViewSet):
                 'solde': solde_tresorerie_f,
                 'solde_report_a_nouveau': tresorerie_detail['solde_report_a_nouveau'],
                 'solde_mouvements_exercice': tresorerie_detail['solde_mouvements_exercice'],
+                'report_en_attente': tresorerie_detail['report_en_attente'],
                 'report_manquant': tresorerie_detail['report_manquant'],
                 'exercice_report_source': tresorerie_detail['exercice_report_source'],
                 'report_a_nouveau_present': tresorerie_detail['report_a_nouveau_present'],

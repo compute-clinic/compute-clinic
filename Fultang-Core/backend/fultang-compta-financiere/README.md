@@ -188,9 +188,10 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/ecritures/grand-livre/{compte_id}/` | Grand livre d'un compte |
 | `GET` | `/api/ecritures/balance/` | Balance générale |
 | `GET` | `/api/ecritures/statistiques/` | Statistiques des écritures |
-| `GET/POST` | `/api/exercices/` | Exercices comptables |
-| `POST` | `/api/exercices/{id}/cloturer/` | Clôturer un exercice |
-| `POST` | `/api/exercices/{id}/report-nouveau/` | Générer le report à nouveau |
+| `GET/POST` | `/api/exercices/` | Exercices comptables ; `POST` ouvre le suivant et y transfère les soldes |
+| `GET` | `/api/exercices/{id}/controle-cloture/` | Points à régler avant la clôture |
+| `POST` | `/api/exercices/{id}/cloturer/` | Clôturer un exercice et transférer ses soldes dans le suivant |
+| `POST` | `/api/exercices/{id}/report-nouveau/` | Transférer ou actualiser les soldes vers l'exercice suivant (seule la différence est enregistrée) |
 | `GET` | `/api/etats-financiers/bilan/` | Bilan SYSCOHADA |
 | `GET` | `/api/etats-financiers/compte-resultat/` | Compte de résultat |
 | `GET` | `/api/etats-financiers/flux-tresorerie/` | Tableau des flux |
