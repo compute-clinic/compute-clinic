@@ -303,7 +303,40 @@ class BudgetPrevisionnelSerializer(serializers.ModelSerializer):
             'observations', 'date_creation', 'date_modification',
             'montant_disponible', 'taux_consommation',
         ]
-        read_only_fields = ['id', 'date_creation', 'date_modification']
+        # Le montant consommé vient des dépenses réelles, il ne se saisit pas.
+        read_only_fields = ['id', 'montant_consomme', 'date_creation', 'date_modification']
+        validators = []  # l'unicité est vérifiée ci-dessous, avec un message clair et sans service aussi
+
+    def validate_montant_prevu(self, montant):
+        if montant <= 0:
+            raise serializers.ValidationError("Le montant du budget doit être supérieur à zéro.")
+        return montant
+
+    def validate_service_hospitalier(self, service):
+        return (service or '').strip() or None
+
+    def validate(self, donnees):
+        from apps.comptabilite.flux_operationnels import codes_equivalents
+
+        def valeur(champ):
+            return donnees.get(champ, getattr(self.instance, champ, None))
+        exercice, categorie, service = valeur('exercice'), valeur('categorie'), valeur('service_hospitalier')
+        if self.instance and exercice != self.instance.exercice:
+            raise serializers.ValidationError({'exercice': "Un budget ne change pas d'année : définissez-en un autre."})
+        if exercice.statut != 'ouvert':
+            raise serializers.ValidationError({'exercice': f"L'exercice {exercice.annee} est clôturé : son budget ne change plus."})
+        doublons = BudgetPrevisionnel.objects.filter(
+            exercice=exercice, categorie__code__in=codes_equivalents(categorie.code), service_hospitalier=service,
+        ).exclude(pk=getattr(self.instance, 'pk', None))
+        if doublons.exists():
+            raise serializers.ValidationError({'categorie': (
+                f"Un budget « {categorie.libelle} » existe déjà pour ce service en {exercice.annee} : modifiez-le.")})
+        if self.instance and self.instance.montant_consomme > 0 and categorie != self.instance.categorie:
+            raise serializers.ValidationError({'categorie': "Ce budget est déjà entamé : sa catégorie ne change plus."})
+        if self.instance and 'montant_prevu' in donnees and valeur('montant_prevu') < self.instance.montant_consomme:
+            raise serializers.ValidationError({'montant_prevu': (
+                f"{int(self.instance.montant_consomme)} FCFA sont déjà dépensés : le budget ne peut pas être inférieur.")})
+        return donnees
 
 
 # ===================== PRESTATION DE SERVICE =====================

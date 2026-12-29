@@ -1,7 +1,7 @@
 """Agrégation des flux opérationnels (alignés vue caissier ↔ comptabilité)."""
 from __future__ import annotations
 
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from apps.comptabilite.models import LigneEcriture
@@ -134,29 +134,54 @@ TYPE_SORTIE_TO_CAT = {
 }
 
 
+# seed_demo et seed_initial nomment différemment les mêmes catégories : un budget vaut pour les deux codes.
+CODES_EQUIVALENTS = (
+    ('ACH-MED', 'CAT-MED'), ('ACH-CONS', 'CAT-FOUR'), ('ACH-FOUR', 'CAT-BUREAU'), ('SRV-EXT', 'CAT-SERV'),
+    ('SAL', 'CAT-SAL'), ('CHG-SOC', 'CAT-SOC'), ('INV-MAT', 'CAT-INV'), ('FONC', 'CAT-FONC'),
+)
+
+
+def codes_equivalents(code):
+    return next((codes for codes in CODES_EQUIVALENTS if code in codes), (code,))
+
+
 def maj_budget_consomme(exercice, montant, categorie_sortie=None, type_sortie=None):
     """Incrémente le budget prévisionnel correspondant à une sortie."""
     from decimal import Decimal
     from apps.comptabilite.models import BudgetPrevisionnel
-    from apps.sorties.models import CategorieSortie
 
     if not exercice or not montant:
         return
 
-    cat = categorie_sortie
-    if not cat and type_sortie:
-        code = TYPE_SORTIE_TO_CAT.get(type_sortie)
-        if code:
-            cat = CategorieSortie.objects.filter(code=code).first()
-    if not cat:
+    code = categorie_sortie.code if categorie_sortie else TYPE_SORTIE_TO_CAT.get(type_sortie)
+    if not code:
         return
 
+    # Une dépense ne porte pas de service : le budget commun de la catégorie la reçoit d'abord.
     budget = BudgetPrevisionnel.objects.filter(
-        exercice=exercice, categorie=cat
-    ).order_by('id').first()
+        exercice=exercice, categorie__code__in=codes_equivalents(code)
+    ).order_by(F('service_hospitalier').asc(nulls_first=True), 'id').first()
     if budget:
         budget.montant_consomme = (budget.montant_consomme or Decimal('0')) + Decimal(str(montant))
         budget.save(update_fields=['montant_consomme'])
+
+
+def depenses_deja_faites(exercice, categorie):
+    """Dépenses de la catégorie déjà passées en écriture dans l'exercice, avant que son budget soit défini."""
+    from decimal import Decimal
+    from apps.caisse.models import DepenseMenue
+    from apps.comptabilite.models import EcritureComptable
+    from apps.sorties.models import OrdrePaiement
+
+    ecritures = EcritureComptable.objects.filter(exercice=exercice)
+    types = [t for t, code in TYPE_SORTIE_TO_CAT.items() if code in codes_equivalents(categorie.code)]
+    ordres = OrdrePaiement.objects.filter(
+        type_sortie__in=types,
+        id__in=ecritures.filter(ordre_paiement_id__isnull=False).values('ordre_paiement_id'))
+    menues = DepenseMenue.objects.filter(
+        categorie_sortie__code__in=codes_equivalents(categorie.code),
+        id__in=ecritures.filter(depense_menue_id__isnull=False).values('depense_menue_id'))
+    return sum((qs.aggregate(t=Sum('montant'))['t'] or Decimal('0') for qs in (ordres, menues)), Decimal('0'))
 
 
 def synchroniser_budgets_exercice(exercice):
@@ -164,7 +189,7 @@ def synchroniser_budgets_exercice(exercice):
     from decimal import Decimal
     from apps.caisse.models import DepenseMenue
     from apps.comptabilite.models import BudgetPrevisionnel
-    from apps.sorties.models import OrdrePaiement, CategorieSortie
+    from apps.sorties.models import OrdrePaiement
 
     if not exercice:
         return

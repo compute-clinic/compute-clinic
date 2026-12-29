@@ -139,6 +139,10 @@ class PeutGererExercice(BasePermission):
                 or bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES))
 
 
+class PeutDefinirBudget(PeutGererExercice):
+    message = "Le budget est défini par le comptable financier ou l'administrateur."
+
+
 class PeutCloturerExercice(BasePermission):
     """Seul le comptable financier clôture, une fois l'accord du directeur donné."""
     message = "La clôture d'un exercice est faite par le comptable financier, après l'accord du directeur."

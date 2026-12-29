@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import EstDirecteur, HasFunctionalServiceEnabled, PeutCloturerExercice, PeutGererExercice
+from config.permissions import EstDirecteur, HasFunctionalServiceEnabled, PeutCloturerExercice, PeutDefinirBudget, PeutGererExercice
 
 from apps.comptabilite.models import (
     CompteComptable, Journal, EcritureComptable, LigneEcriture,
@@ -877,9 +877,10 @@ class BudgetPrevisionnelViewSet(viewsets.ModelViewSet):
     - GET       /api/budgets/par-service/{id}/
     - GET       /api/budgets/evaluation/
     """
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE')]
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE'), PeutDefinirBudget]
     queryset = BudgetPrevisionnel.objects.select_related('exercice', 'categorie')
     serializer_class = BudgetPrevisionnelSerializer
+    pagination_class = None  # le budget d'une année se lit en entier : ses totaux en dépendent
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['exercice', 'priorite', 'service_hospitalier']
     search_fields = ['libelle', 'service_hospitalier']
@@ -899,7 +900,13 @@ class BudgetPrevisionnelViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         from apps.comptabilite.audit_helper import audit_action
-        budget = serializer.save()
+        from apps.comptabilite.flux_operationnels import codes_equivalents, depenses_deja_faites
+        exercice, categorie = (serializer.validated_data[c] for c in ('exercice', 'categorie'))
+        # Budget défini en cours d'année : ce qui est déjà dépensé compte dès la première ligne.
+        premiere = not BudgetPrevisionnel.objects.filter(
+            exercice=exercice, categorie__code__in=codes_equivalents(categorie.code)).exists()
+        budget = serializer.save(
+            montant_consomme=depenses_deja_faites(exercice, categorie) if premiere else 0)
         audit_action(
             self.request, 'creation', 'budget',
             f'Allocation budget « {budget.libelle} » — {float(budget.montant_prevu or 0):,.0f} FCFA',
@@ -910,6 +917,33 @@ class BudgetPrevisionnelViewSet(viewsets.ModelViewSet):
                 'service': budget.service_hospitalier,
             },
         )
+
+    def perform_update(self, serializer):
+        from apps.comptabilite.audit_helper import audit_action
+        avant = float(serializer.instance.montant_prevu)
+        budget = serializer.save()
+        audit_action(
+            self.request, 'modification', 'budget',
+            f'Budget {budget.exercice.annee} « {budget.libelle} » : {avant:,.0f} → {float(budget.montant_prevu):,.0f} FCFA',
+            objet_id=budget.id, objet_reference=budget.libelle,
+            donnees_avant={'montant_prevu': avant}, donnees_apres={'montant_prevu': float(budget.montant_prevu)},
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        from apps.comptabilite.audit_helper import audit_action
+        budget = self.get_object()
+        if budget.exercice.statut != 'ouvert':
+            return Response({'error': f"L'exercice {budget.exercice.annee} est clôturé : son budget ne change plus."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if budget.montant_consomme > 0:
+            return Response({'error': "Ce budget est déjà entamé par des dépenses : il ne peut plus être supprimé."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        audit_action(
+            request, 'suppression', 'budget', f'Suppression budget {budget.exercice.annee} « {budget.libelle} »',
+            objet_id=budget.id, objet_reference=budget.libelle,
+            donnees_avant={'montant_prevu': float(budget.montant_prevu)},
+        )
+        return super().destroy(request, *args, **kwargs)
 
     @action(detail=False, methods=['get'], url_path='par-service/(?P<service_id>[0-9]+)')
     def par_service(self, request, service_id=None):
