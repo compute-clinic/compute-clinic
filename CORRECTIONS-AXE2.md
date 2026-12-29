@@ -706,9 +706,8 @@ J'ai complété la fermeture de caisse : alerte si la caisse d'un jour précéde
 J'ai corrigé les rapports d'archives (bilan, balance) d'un exercice clôturé, affichés vides, et le nom de la personne qui a clôturé, qui était inventé.
 
 À savoir :
-- ouvrir, transférer et clôturer sont réservés au comptable financier et à l'administrateur ;
-- les budgets ne sont pas reconduits : ceux du nouvel exercice restent à saisir ;
-- le transfert reprend le solde comptable de la caisse (compte 571) ; le solde du tiroir suit, lui, le comptage de la dernière fermeture. S'ils diffèrent, le transfert ne corrige pas l'écart ;
+- ouvrir et transférer sont réservés au comptable financier et à l'administrateur ; seul le comptable financier clôture, après l'accord du directeur (section 36) ;
+- les budgets ne sont pas reconduits : ils sont définis chaque année ;
 - l'ancien script `test_scenarios.sh` rouvrait et supprimait des exercices par l'API (sans connexion) : ce n'est plus possible, les tests automatiques le remplacent ;
 - des soldes d'ouverture déjà saisis à la main au journal `JRN` ne sont pas touchés : s'ils diffèrent du calcul, il faut les contre-passer avant la clôture.
 
@@ -716,3 +715,25 @@ J'ai corrigé les rapports d'archives (bilan, balance) d'un exercice clôturé, 
 - **API** : `GET /api/exercices/{id}/controle-cloture/` ; `POST /api/exercices/` accepte un corps vide ; `DELETE` et `PUT` sont retirés
 
 Tests : 19 nouveaux tests ; 100 tests du socle, de la caisse et de l'exercice réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 36. Clôture d'exercice : accord du directeur et exactitude du bilan
+
+J'ai ajouté l'accord du directeur : il voit les produits, les charges et le résultat de l'année sur la page « Clôture d'exercice », puis donne son accord. Il ne peut le donner que lorsque le comptable a tout réglé. Si une écriture s'ajoute ensuite, l'accord est à redonner. Seul le comptable financier clôture.
+
+J'ai corrigé le bilan : il ne contenait pas le résultat de l'année, si bien que l'actif et le passif ne s'équilibraient jamais avant la clôture. Une perte reportée s'y lit maintenant en négatif, au lieu d'être additionnée comme un gain.
+
+J'ai corrigé les autres états :
+- le tableau des flux comptait les soldes repris de l'année précédente comme de l'argent entré, et la somme de ses trois lignes différait du total ;
+- le comparatif des années affichait un résultat calculé sur les seuls paiements, différent de celui de la comptabilité ;
+- un ordre de paiement exécuté en décembre et comptabilisé en janvier est une charge de décembre.
+
+J'ai ajouté un contrôle de la caisse avant la clôture : si le compte de caisse diffère de l'argent du tiroir, la clôture est refusée. Le comptable indique d'où vient la différence (banque, fond de départ, écart inexpliqué) avec un motif ; le serveur calcule le montant et passe l'écriture. Un compte de banque négatif et un ordre exécuté sans date sont signalés, un ordre exécuté sans écriture bloque.
+
+J'ai corrigé les dépenses menues : une dépense dont l'écriture échouait était enregistrée quand même. Elle est maintenant refusée.
+
+J'ai corrigé les données de démonstration (`seed_demo`) : les espèces encaissées n'étaient jamais versées à la banque, d'où une caisse trop élevée et une banque négative.
+
+- **Ajoutés** : `Frontend/src/Pages/Director/DirectorClotureExercice.jsx` (avec sa route et son entrée de menu), migration comptabilite `0014_accord_du_directeur.py`
+- **API** : `POST /api/exercices/{id}/accord-cloture/`, `POST /api/exercices/{id}/regulariser-caisse/`
+
+Tests : 25 tests dans `tests_changement_exercice.py`, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
