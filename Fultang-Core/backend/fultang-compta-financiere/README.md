@@ -197,7 +197,8 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/etats-financiers/bilan/` | Bilan SYSCOHADA |
 | `GET` | `/api/etats-financiers/compte-resultat/` | Compte de résultat |
 | `GET` | `/api/etats-financiers/flux-tresorerie/` | Tableau des flux |
-| `GET/POST` | `/api/budgets/` | Budgets prévisionnels |
+| `GET/POST` | `/api/budgets/` | Budget de l'exercice (`?exercice={id}`, l'exercice en cours par défaut) |
+| `PATCH/DELETE` | `/api/budgets/{id}/` | Modifier ou supprimer une ligne de budget d'un exercice ouvert |
 | `GET` | `/api/budgets/evaluation/` | Évaluation budgétaire globale |
 | `GET` | `/api/budgets/par-service/{id}/` | Budget par service |
 | `GET` | `/api/tableau-de-bord/dashboard/` | KPIs financiers |

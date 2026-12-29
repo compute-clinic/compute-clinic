@@ -737,3 +737,26 @@ J'ai corrigé les données de démonstration (`seed_demo`) : les espèces encais
 - **API** : `POST /api/exercices/{id}/accord-cloture/`, `POST /api/exercices/{id}/regulariser-caisse/`
 
 Tests : 25 tests dans `tests_changement_exercice.py`, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 37. Budget de l'année défini dans la plateforme
+
+J'ai refait l'onglet « Budgets & Services » de la page des exercices. Le comptable choisit l'année, y compris l'année suivante dès qu'elle est ouverte, puis ajoute, modifie ou supprime les lignes du budget : un service (ou le budget commun à tout l'établissement), une catégorie de dépense et un montant. Un message signale une année dont le budget n'est pas défini.
+
+J'ai ajouté les contrôles côté serveur :
+- seuls le comptable financier et l'administrateur définissent le budget ; les autres rôles le consultent ;
+- le budget d'un exercice clôturé ne change plus ;
+- une seule ligne par service et par catégorie dans l'année ;
+- le montant dépensé vient des dépenses réelles et ne se saisit pas ; une ligne entamée ne se supprime pas, ne change pas de catégorie et ne descend pas sous le montant dépensé ;
+- chaque création, modification et suppression est inscrite dans la piste d'audit.
+
+J'ai corrigé le calcul du montant dépensé :
+- un budget défini en cours d'année compte les dépenses déjà faites dans sa catégorie ;
+- `seed_initial` et `seed_demo` créent les mêmes catégories sous deux codes (`CAT-SAL` et `SAL`, par exemple) : le budget défini sur l'un ne voyait pas les paiements de l'autre ;
+- la liste s'arrêtait à 20 lignes, ce qui faussait les totaux ;
+- le rapport par service affichait le budget de l'année en cours, même pour une autre année.
+
+À savoir : les ordres de paiement et les dépenses menues n'indiquent pas le service. Une dépense est donc imputée au budget commun de sa catégorie, ou à défaut à la première ligne de service de cette catégorie.
+
+- **Ajoutés** : `apps/comptabilite/tests_budget.py`, `Frontend/src/Pages/Accountant/Exercices/BudgetsTab.jsx`
+
+Tests : 9 nouveaux tests, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
