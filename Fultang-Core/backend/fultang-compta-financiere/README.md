@@ -190,6 +190,8 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/ecritures/statistiques/` | Statistiques des écritures |
 | `GET/POST` | `/api/exercices/` | Exercices comptables ; `POST` ouvre le suivant et y transfère les soldes |
 | `GET` | `/api/exercices/{id}/controle-cloture/` | Points à régler avant la clôture |
+| `POST` | `/api/exercices/{id}/regulariser-caisse/` | Aligner le compte de caisse sur l'argent du tiroir |
+| `POST` | `/api/exercices/{id}/accord-cloture/` | Accord du directeur, préalable à la clôture |
 | `POST` | `/api/exercices/{id}/cloturer/` | Clôturer un exercice et transférer ses soldes dans le suivant |
 | `POST` | `/api/exercices/{id}/report-nouveau/` | Transférer ou actualiser les soldes vers l'exercice suivant (seule la différence est enregistrée) |
 | `GET` | `/api/etats-financiers/bilan/` | Bilan SYSCOHADA |

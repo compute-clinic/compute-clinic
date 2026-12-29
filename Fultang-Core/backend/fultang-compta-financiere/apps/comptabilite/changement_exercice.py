@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from apps.comptabilite import moteur, parametrage
@@ -196,6 +196,122 @@ def ouvrir_exercice(*, annee=None, date_debut=None, date_fin=None, observations=
 #  Clôture
 # ─────────────────────────────────────────────────────────────────────
 
+def chiffres(exercice):
+    """Produits, charges et résultat de l'exercice (écritures validées)."""
+    def solde(classe):
+        t = LigneEcriture.objects.filter(
+            ecriture__exercice=exercice, ecriture__statut='validee', compte__classe=classe,
+        ).aggregate(d=Sum('montant_debit'), c=Sum('montant_credit'))
+        return (t['d'] or ZERO) - (t['c'] or ZERO)
+
+    charges, produits = solde('6'), -solde('7')
+    return {'produits': produits, 'charges': charges, 'resultat': produits - charges}
+
+
+def comparaison_caisse(exercice):
+    """
+    Compare le compte de caisse à l'argent du tiroir : (compte, tiroir, certain). None sans caisse.
+    `certain` est faux pour une garde à cheval sur deux exercices : son comptage mêle les deux.
+    """
+    from apps.caisse.models import CaisseJournaliere, Quittance
+
+    if exercice.statut != 'ouvert' or ExerciceComptable.objects.filter(annee__lt=exercice.annee, statut='ouvert').exists():
+        return None  # tant que le précédent est ouvert, le tiroir se compare à lui
+    caisses = CaisseJournaliere.objects.filter(date__lte=exercice.date_fin)
+    caisse = caisses.filter(statut='ouverte').order_by('-date', '-id').first()
+    if caisse:
+        tiroir = caisse.recalculer_solde_theorique()
+    else:
+        caisse = caisses.filter(solde_physique__isnull=False).order_by(
+            F('date_fermeture').desc(nulls_last=True), '-date', '-id').first()
+        if caisse is None:
+            return None
+        tiroir = caisse.solde_physique
+    # Reçus en espèces pas encore comptabilisés : dans le tiroir, pas encore au compte.
+    en_attente = Quittance.objects.filter(
+        exercice=exercice, mode_paiement='especes', est_validee=True, est_annulee=False, est_comptabilisee=False,
+    ).aggregate(t=Sum('montant'))['t'] or ZERO
+    lignes = LigneEcriture.objects.filter(
+        ecriture__exercice=exercice, ecriture__statut='validee', compte=parametrage.compte('caisse'))
+    compte = sum(_soldes(lignes).values(), ZERO)
+    fin = caisse.date_fermeture or timezone.now()
+    a_cheval = (timezone.localdate(fin) > exercice.date_fin and caisse.periode_fin_prevue
+                and timezone.localdate(caisse.periode_fin_prevue) > exercice.date_fin)
+    return compte, tiroir - en_attente, not a_cheval
+
+
+CONTREPARTIES = {
+    'banque': "versement ou retrait à la banque non enregistré",
+    'report': "fond de caisse de départ ou erreur d'une année antérieure",
+    'ecart': "écart de caisse inexpliqué",
+}
+
+
+def regulariser_caisse(exercice, *, contrepartie, motif, par_nom=None):
+    """
+    Aligne le compte de caisse sur l'argent du tiroir. Le montant est calculé ici ; le comptable
+    dit d'où vient la différence, avec un motif.
+    """
+    if contrepartie not in CONTREPARTIES:
+        raise ChangementRefuse("Indiquez d'où vient la différence.", 'CONTREPARTIE_INVALIDE')
+    motif = str(motif or '').strip()
+    if len(motif) < moteur.LONGUEUR_MIN_MOTIF:
+        raise ChangementRefuse(
+            f"Le motif est obligatoire ({moteur.LONGUEUR_MIN_MOTIF} caractères au moins).", 'MOTIF_REQUIS')
+    with atomic_etablissement():
+        exercice = ExerciceComptable.objects.select_for_update().get(pk=exercice.pk)
+        etat = comparaison_caisse(exercice)
+        if etat is None or etat[0] == etat[1]:
+            raise ChangementRefuse("Le compte de caisse correspond déjà à l'argent du tiroir.", 'CAISSE_CONFORME')
+        compte, tiroir, certain = etat
+        if not certain:
+            raise ChangementRefuse(
+                "La dernière caisse est une garde à cheval sur deux exercices : la différence ne peut pas être calculée.",
+                'CAISSE_A_CHEVAL')
+        ecart = tiroir - compte
+        autre = parametrage.compte({
+            'banque': 'banque', 'report': 'report_a_nouveau',
+            'ecart': 'ecart_caisse_excedent' if ecart > 0 else 'ecart_caisse_manquant',
+        }[contrepartie])
+        caisse, montant = parametrage.compte('caisse'), abs(ecart)
+        lignes = ([moteur.debit(caisse, montant, motif), moteur.credit(autre, montant, motif)] if ecart > 0
+                  else [moteur.debit(autre, montant, motif), moteur.credit(caisse, montant, motif)])
+        ecriture = moteur.enregistrer_ecriture(
+            journal=parametrage.journal('operations_diverses'), exercice=exercice,
+            date_ecriture=min(timezone.localdate(), exercice.date_fin),
+            libelle=f"Régularisation de la caisse ({CONTREPARTIES[contrepartie]}) — {motif}",
+            piece_justificative=f'REGUL-CAISSE-{exercice.annee}', created_by_nom=par_nom, lignes=lignes)
+    return ecriture, ecart
+
+
+# ─────────────────────────────────────────────────────────────────────
+#  Accord du directeur
+# ─────────────────────────────────────────────────────────────────────
+
+def _nb_ecritures(exercice):
+    return EcritureComptable.objects.filter(exercice=exercice, statut='validee').count()
+
+
+def accord_valable(exercice):
+    # Une écriture validée ne change ni ne disparaît : même nombre, mêmes chiffres.
+    return exercice.accord_date is not None and exercice.accord_nb_ecritures == _nb_ecritures(exercice)
+
+
+def donner_accord(exercice, *, par_nom=None):
+    """Le directeur approuve les chiffres définitifs : tout le reste doit donc être réglé avant."""
+    with atomic_etablissement():
+        exercice = ExerciceComptable.objects.select_for_update().get(pk=exercice.pk)
+        bloquants = [b for b in controle_cloture(exercice)[0] if b['code'] != 'ACCORD_DIRECTEUR']
+        if bloquants:
+            raise ChangementRefuse(
+                f"L'accord porte sur des chiffres définitifs : {bloquants[0]['message']}", 'ACCORD_IMPOSSIBLE', bloquants)
+        exercice.accord_par_nom = (par_nom or '')[:200]
+        exercice.accord_date = timezone.now()
+        exercice.accord_nb_ecritures = _nb_ecritures(exercice)
+        exercice.save(update_fields=['accord_par_nom', 'accord_date', 'accord_nb_ecritures'])
+    return exercice
+
+
 def controle_cloture(exercice):
     """
     Ce qui empêche la clôture (bloquants) et ce qu'il faut savoir avant (avertissements).
@@ -260,6 +376,30 @@ def controle_cloture(exercice):
     if (totaux['d'] or ZERO) != (totaux['c'] or ZERO):
         bloque('BALANCE', "La balance n'est pas équilibrée : le total des débits diffère du total des crédits.")
 
+    etat_caisse = comparaison_caisse(exercice)
+    if etat_caisse and etat_caisse[0] != etat_caisse[1]:
+        compte, tiroir, certain = etat_caisse
+        message = f"Le compte de caisse indique {_fcfa(compte)} alors que le tiroir contient {_fcfa(tiroir)}"
+        if certain:
+            bloque('CAISSE_DIFFERENTE', f"{message} : le bilan serait faux. Régularisez la différence.")
+        else:
+            avertit('CAISSE_DIFFERENTE', f"{message} : la dernière garde est à cheval sur deux exercices, vérifiez.")
+
+    tresorerie = _soldes(LigneEcriture.objects.filter(
+        ecriture__exercice=exercice, ecriture__statut='validee', compte__classe='5'))
+    for compte in CompteComptable.objects.filter(pk__in=tresorerie).order_by('numero_compte'):
+        if tresorerie[compte.pk] < 0:
+            avertit('TRESORERIE_NEGATIVE', f"Le compte {compte.numero_compte} ({compte.libelle}) est négatif de "
+                                           f"{_fcfa(-tresorerie[compte.pk])} : comparez avec le relevé de la banque.")
+
+    sans_ecriture = OrdrePaiement.objects.filter(
+        statut='execute', date_execution__date__lte=exercice.date_fin,
+    ).exclude(pk__in=EcritureComptable.objects.filter(
+        ordre_paiement_id__isnull=False).values('ordre_paiement_id'))
+    if sans_ecriture.exists():
+        bloque('ORDRES_SANS_ECRITURE', "Ordres de paiement exécutés sans écriture comptable.", sans_ecriture.count(),
+               sans_ecriture.order_by('id').values_list('numero', flat=True)[:20])
+
     impayees = FacturePatient.objects.filter(exercice=exercice, solde__gt=0)
     if impayees.exists():
         avertit('FACTURES_IMPAYEES', f"Factures de patients non réglées ({_fcfa(impayees.aggregate(t=Sum('solde'))['t'])}) : "
@@ -268,14 +408,18 @@ def controle_cloture(exercice):
     if fournisseurs.exists():
         avertit('FACTURES_FOURNISSEURS', f"Factures de fournisseurs non comptabilisées : après la clôture, leur charge "
                                          f"comptera pour {annee + 1}.", fournisseurs.count())
-    ordres = OrdrePaiement.objects.filter(statut='execute', est_comptabilise=False)
+    ordres = OrdrePaiement.objects.filter(statut='execute', date_execution__isnull=True)
     if ordres.exists():
-        avertit('ORDRES_SANS_ECRITURE', "Ordres de paiement marqués exécutés sans écriture comptable : à vérifier.",
-                ordres.count())
+        avertit('ORDRES_SANS_DATE', "Ordres de paiement marqués exécutés sans date d'exécution : ils ne comptent pas "
+                                    "dans les chiffres, à vérifier.", ordres.count())
     a_payer = OrdrePaiement.objects.exclude(statut='execute')
     if a_payer.exists():
         avertit('ORDRES_EN_COURS', f"Ordres de paiement pas encore exécutés : ils resteront à payer en {annee + 1}.",
                 a_payer.count())
+
+    if not accord_valable(exercice):
+        bloque('ACCORD_DIRECTEUR', "Des écritures ont été ajoutées depuis l'accord du directeur : il doit le redonner."
+               if exercice.accord_date else "Le directeur n'a pas encore donné son accord.")
     return bloquants, avertissements
 
 
@@ -298,15 +442,9 @@ def cloturer_exercice(exercice, *, par_nom=None):
         if not ExerciceComptable.objects.filter(annee=exercice.annee + 1).exists():
             _, transfert = ouvrir_exercice(annee=exercice.annee + 1, par_nom=par_nom)
 
-        def solde(classe):
-            t = LigneEcriture.objects.filter(
-                ecriture__exercice=exercice, ecriture__statut='validee', compte__classe=classe,
-            ).aggregate(s=Sum('montant_debit'), c=Sum('montant_credit'))
-            return (t['s'] or ZERO) - (t['c'] or ZERO)
-
-        charges, produits = solde('6'), -solde('7')
+        totaux = chiffres(exercice)
         exercice.statut = 'cloture'
-        exercice.resultat_net = produits - charges
+        exercice.resultat_net = totaux['resultat']
         exercice.date_cloture = timezone.now()
         exercice.cloture_par_nom = (par_nom or '')[:200]
         exercice.save()
@@ -318,6 +456,5 @@ def cloturer_exercice(exercice, *, par_nom=None):
         if not etat_du_transfert(exercice)['a_jour']:  # filet : jamais de clôture avec un solde non transféré
             raise ChangementRefuse("Le transfert des soldes est incomplet : la clôture est annulée.", 'TRANSFERT_INCOMPLET')
     return {
-        'exercice': exercice, 'produits': produits, 'charges': charges, 'resultat': produits - charges,
-        'transfert': transfert, 'exercice_suivant': exercice.annee + 1,
+        'exercice': exercice, **totaux, 'transfert': transfert, 'exercice_suivant': exercice.annee + 1,
     }

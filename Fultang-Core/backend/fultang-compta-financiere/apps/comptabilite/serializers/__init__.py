@@ -260,14 +260,14 @@ class ExerciceComptableSerializer(serializers.ModelSerializer):
         model = ExerciceComptable
         fields = [
             'id', 'annee', 'code', 'date_debut', 'date_fin', 'statut',
-            'resultat_net', 'date_cloture', 'cloture_par', 'cloture_par_nom',
+            'resultat_net', 'date_cloture', 'cloture_par', 'cloture_par_nom', 'accord_par_nom', 'accord_date',
             'observations', 'date_creation',
             'est_ouvert', 'nombre_ecritures',
         ]
         # Année, dates et statut ne changent que par l'ouverture et la clôture (changement_exercice.py).
         read_only_fields = [
             'id', 'annee', 'date_debut', 'date_fin', 'statut', 'date_creation',
-            'date_cloture', 'cloture_par', 'cloture_par_nom', 'resultat_net',
+            'date_cloture', 'cloture_par', 'cloture_par_nom', 'resultat_net', 'accord_par_nom', 'accord_date',
         ]
 
     def get_code(self, obj):

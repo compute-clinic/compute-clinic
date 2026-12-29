@@ -139,6 +139,21 @@ class PeutGererExercice(BasePermission):
                 or bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES))
 
 
+class PeutCloturerExercice(BasePermission):
+    """Seul le comptable financier clôture, une fois l'accord du directeur donné."""
+    message = "La clôture d'un exercice est faite par le comptable financier, après l'accord du directeur."
+
+    def has_permission(self, request, view):
+        return 'ComptableFinancier' in (getattr(request.user, 'roles', None) or [])
+
+
+class EstDirecteur(BasePermission):
+    message = "L'accord pour la clôture d'un exercice est donné par le directeur."
+
+    def has_permission(self, request, view):
+        return 'Directeur' in (getattr(request.user, 'roles', None) or [])
+
+
 class PeutCorrigerEncaissement(BasePermission):
     """
     Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.

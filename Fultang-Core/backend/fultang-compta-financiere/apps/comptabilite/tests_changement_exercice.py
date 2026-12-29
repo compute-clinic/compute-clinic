@@ -56,7 +56,16 @@ class ChangementExerciceTests(DansUnEtablissement, TestCase):
         self.assertEqual(reponse.status_code, 201, reponse.data)
         return ExerciceComptable.objects.get(pk=reponse.data['id'])
 
+    def accorder(self, statut=200):
+        self.role('Directeur')
+        reponse = self.client.post(f'/api/exercices/{self.ancien.id}/accord-cloture/')
+        self.role('ComptableFinancier')
+        self.assertEqual(reponse.status_code, statut, reponse.data)
+        return reponse.data
+
     def cloturer(self, statut=200):
+        if statut == 200:
+            self.accorder()
         reponse = self.client.post(f'/api/exercices/{self.ancien.id}/cloturer/')
         self.assertEqual(reponse.status_code, statut, reponse.data)
         self.ancien.refresh_from_db()
@@ -137,7 +146,7 @@ class ChangementExerciceTests(DansUnEtablissement, TestCase):
             annee=ANNEE, date_debut=date(ANNEE, 1, 1), date_fin=date(ANNEE, 12, 31))
         saisie = self.ecrit('JRN', '571', '12', 90000, jour=date(ANNEE, 1, 1))
         self.assertEqual(self.client.post(f'/api/exercices/{self.ancien.id}/report-nouveau/').status_code, 400)
-        self.assertEqual([b['code'] for b in self.cloturer(400)['bloquants']], ['REPORT_MANUEL'])
+        self.assertEqual([b['code'] for b in self.cloturer(400)['bloquants']], ['REPORT_MANUEL', 'ACCORD_DIRECTEUR'])
         moteur.contre_passer(saisie, motif='Remplacée par le transfert')
         self.cloturer()
         self.verifier_transfert(nouveau)
@@ -172,7 +181,7 @@ class ChangementExerciceTests(DansUnEtablissement, TestCase):
         controle = self.client.get(f'/api/exercices/{self.ancien.id}/controle-cloture/').data
         self.assertFalse(controle['peut_cloturer'])
         self.assertEqual({b['code'] for b in self.cloturer(400)['bloquants']},
-                         {'BROUILLONS', 'RECUS_A_COMPTABILISER', 'CAISSE_OUVERTE'})
+                         {'BROUILLONS', 'RECUS_A_COMPTABILISER', 'CAISSE_OUVERTE', 'CAISSE_DIFFERENTE', 'ACCORD_DIRECTEUR'})
         self.assertEqual(self.ancien.statut, 'ouvert')
         self.assertFalse(ExerciceComptable.objects.filter(annee=ANNEE).exists())
 
@@ -181,6 +190,7 @@ class ChangementExerciceTests(DansUnEtablissement, TestCase):
             self.assertEqual(self.cloturer(400)['bloquants'][0]['code'], 'NON_ECHU')
 
     def test_un_transfert_impossible_annule_toute_la_cloture(self):
+        self.accorder()
         Journal.objects.filter(code='JRN').delete()
         self.cloturer(400)
         self.assertEqual(self.ancien.statut, 'ouvert')
@@ -199,11 +209,73 @@ class ChangementExerciceTests(DansUnEtablissement, TestCase):
         self.ecrit('JC', '571', '411', 40000, jour=date(ANNEE, 1, 2))
         demain = date(ANNEE + 1, 1, 2)
         with patch('apps.comptabilite.changement_exercice.timezone.localdate', return_value=demain):
+            changement_exercice.donner_accord(nouveau)
             changement_exercice.cloturer_exercice(nouveau)
         troisieme = ExerciceComptable.objects.get(annee=ANNEE + 1)
         self.assertEqual(self.solde(troisieme, '571'), 140000)
         self.assertEqual(self.solde(troisieme, '411'), 0)
         self.assertEqual(self.solde(troisieme, '12'), -110000)
+
+    # ── Accord du directeur ──────────────────────────────────────────
+    def test_le_directeur_donne_son_accord_et_le_comptable_cloture(self):
+        url = f'/api/exercices/{self.ancien.id}/'
+        self.assertEqual([b['code'] for b in self.cloturer(400)['bloquants']], ['ACCORD_DIRECTEUR'])
+        for role in ('ComptableFinancier', 'Admin', 'Caissier'):
+            self.role(role)
+            self.assertEqual(self.client.post(url + 'accord-cloture/').status_code, 403)
+        self.accorder()
+        for role in ('Directeur', 'Admin', 'Caissier'):
+            self.role(role)
+            self.assertEqual(self.client.post(url + 'cloturer/').status_code, 403)
+        self.role('ComptableFinancier')
+        self.cloturer()
+        self.assertTrue(self.ancien.accord_par_nom)
+
+    def test_l_accord_tombe_si_les_chiffres_changent(self):
+        self.accorder()
+        self.ecrit('JB', '521', '706', 5000)
+        self.assertEqual([b['code'] for b in self.cloturer(400)['bloquants']], ['ACCORD_DIRECTEUR'])
+        self.cloturer()
+
+    def test_pas_d_accord_sur_des_chiffres_provisoires(self):
+        self.ecrit('JC', '571', '706', 1000, valider=False)
+        self.assertEqual(self.accorder(400)['code'], 'ACCORD_IMPOSSIBLE')
+
+    # ── Exactitude du bilan ──────────────────────────────────────────
+    def test_la_caisse_comptable_doit_correspondre_au_tiroir(self):
+        CaisseJournaliere.objects.create(date=FIN_N, solde_ouverture=0, solde_physique=30000, statut='fermee',
+                                         date_fermeture=timezone.make_aware(datetime(N, 12, 30, 19)))
+        self.assertEqual(self.cloturer(400)['bloquants'][0]['code'], 'CAISSE_DIFFERENTE')
+        url = f'/api/exercices/{self.ancien.id}/regulariser-caisse/'
+        self.assertEqual(self.client.post(url, {'contrepartie': 'banque'}, format='json').status_code, 400)
+        corps = {'contrepartie': 'banque', 'motif': 'Versement du 30 décembre'}
+        reponse = self.client.post(url, corps, format='json')
+        self.assertEqual((reponse.status_code, reponse.data['montant']), (201, -70000))
+        self.assertEqual((self.solde(self.ancien, '571'), self.solde(self.ancien, '521')), (30000, 70000))
+        self.assertEqual(self.client.post(url, corps, format='json').data['code'], 'CAISSE_CONFORME')
+        self.cloturer()
+
+    def test_etats_financiers_exacts(self):
+        def etats(exercice):
+            return [self.client.get(f'/api/etats-financiers/{nom}/?exercice={exercice.id}').data
+                    for nom in ('bilan', 'compte-resultat', 'flux-tresorerie')]
+        nouveau = self.ouvrir()
+        for exercice, resultat, capitaux in ((self.ancien, 110000, {'131': 110000}), (nouveau, 0, {'12': 110000})):
+            bilan, compte, flux = etats(exercice)
+            self.assertTrue(bilan['equilibre'])
+            self.assertEqual(bilan['actif']['total_actif'], 140000)
+            self.assertEqual({c['numero_compte']: c['solde'] for c in bilan['passif']['capitaux_propres']}, capitaux)
+            self.assertEqual(compte['resultat_net'], resultat)
+            self.assertEqual(flux['variation_tresorerie'], 100000 if exercice == self.ancien else 0)
+            self.assertEqual(flux['flux_operationnels'], flux['variation_tresorerie'])
+        lignes = self.client.get('/api/exercices/comparatif/').data['exercices']
+        self.assertEqual([e['resultat_net'] for e in lignes], [110000, 0])
+
+    def test_bilan_d_une_annee_en_perte(self):
+        self.ecrit('JA', '601', '401', 200000)
+        bilan = self.client.get(f'/api/etats-financiers/bilan/?exercice={self.ancien.id}').data
+        self.assertTrue(bilan['equilibre'])
+        self.assertEqual(bilan['passif']['capitaux_propres'][0]['solde'], -90000)
 
     # ── Janvier : les pièces de l'exercice écoulé ─────────────────────
     def test_les_pieces_de_l_exercice_ecoule_restent_accessibles(self):

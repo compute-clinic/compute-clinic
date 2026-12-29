@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled, PeutGererExercice
+from config.permissions import EstDirecteur, HasFunctionalServiceEnabled, PeutCloturerExercice, PeutGererExercice
 
 from apps.comptabilite.models import (
     CompteComptable, Journal, EcritureComptable, LigneEcriture,
@@ -660,8 +660,8 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
                 'annee': ex.annee,
                 'code': f'EX-{ex.annee}',
                 'statut': ex.statut,
-                'resultat_net': float(ex.resultat_net) if ex.resultat_net is not None else kpis['resultat_net'],
                 **kpis,
+                'resultat_net': float(ex.resultat_net) if ex.resultat_net is not None else kpis['resultat_net'],
                 'budget_prevu': float(budget_prevu),
                 'budget_consomme': float(budget_consomme),
             }
@@ -728,14 +728,14 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
         unified = get_kpis_exercice_unifies(exercice)
         return {
             'total_recettes': unified['total_recettes'],
-            'total_depenses': unified['total_sorties'],
+            'total_depenses': unified['total_depenses'],
             'depenses_comptabilisees': unified['total_depenses'],
             'depenses_operationnelles': unified['total_sorties'],
             'total_sorties': unified['total_sorties'],
             'depenses_menues': unified['depenses_menues'],
             'ordres_paiement_executes': unified['ordres_paiement_executes'],
             'recettes_en_attente': unified['recettes_en_attente'],
-            'resultat_net': unified['resultat_net_operationnel'],
+            'resultat_net': unified['resultat_net'],
             'resultat_net_comptable': unified['resultat_net'],
         }
 
@@ -747,6 +747,7 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
         try:
             bloquants, avertissements = changement_exercice.controle_cloture(exercice)
             etat = changement_exercice.etat_du_transfert(exercice)
+            caisse = changement_exercice.comparaison_caisse(exercice)
         except DjangoValidationError as exc:
             return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
         return Response({
@@ -756,6 +757,11 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
             'avertissements': avertissements,
             'exercice_suivant': exercice.annee + 1,
             'exercice_suivant_ouvert': etat is not None,
+            'chiffres': {cle: float(v) for cle, v in changement_exercice.chiffres(exercice).items()},
+            'caisse': caisse and {'compte': float(caisse[0]), 'tiroir': float(caisse[1])},
+            'accord_valable': changement_exercice.accord_valable(exercice),
+            # L'accord se donne quand il ne manque plus que lui.
+            'accord_possible': [b['code'] for b in bloquants] == ['ACCORD_DIRECTEUR'],
             'transfert': etat and {
                 'a_jour': etat['a_jour'],
                 'comptes_a_actualiser': len(etat['differences']),
@@ -769,7 +775,43 @@ class ExerciceComptableViewSet(viewsets.ModelViewSet):
             'bloquants': getattr(exc, 'bloquants', []),
         }, status=status.HTTP_400_BAD_REQUEST)
 
-    @action(detail=True, methods=['post'], url_path='cloturer')
+    @action(detail=True, methods=['post'], url_path='accord-cloture', permission_classes=[
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE'), EstDirecteur])
+    def accord_cloture(self, request, pk=None):
+        """Le directeur approuve les chiffres définitifs ; le comptable peut alors clôturer."""
+        from apps.comptabilite import changement_exercice
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+        try:
+            exercice = changement_exercice.donner_accord(self.get_object(), par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
+        audit_action(
+            request, 'validation', 'exercice', f'Accord du directeur pour la clôture {exercice.annee}',
+            objet_id=exercice.id, objet_reference=f'EX-{exercice.annee}',
+            donnees_apres={cle: float(v) for cle, v in changement_exercice.chiffres(exercice).items()},
+        )
+        return Response(ExerciceComptableSerializer(exercice).data)
+
+    @action(detail=True, methods=['post'], url_path='regulariser-caisse')
+    def regulariser_caisse(self, request, pk=None):
+        """Aligne le compte de caisse sur le tiroir. Corps : {contrepartie: banque|report|ecart, motif}."""
+        from apps.comptabilite import changement_exercice
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+        try:
+            ecriture, ecart = changement_exercice.regulariser_caisse(
+                self.get_object(), contrepartie=request.data.get('contrepartie'), motif=request.data.get('motif'),
+                par_nom=get_creator_display_name(request))
+        except DjangoValidationError as exc:
+            return self._refus(exc)
+        audit_action(
+            request, 'creation', 'ecriture', f'{ecriture.reference} — {ecriture.libelle}'[:300],
+            objet_id=ecriture.id, objet_reference=ecriture.reference, donnees_apres={'montant': float(ecart)},
+        )
+        return Response({'numero_piece': ecriture.numero_piece, 'montant': float(ecart)},
+                        status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='cloturer', permission_classes=[
+        IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE'), PeutCloturerExercice])
     def cloturer(self, request, pk=None):
         """Clôture tout ou rien : contrôles, résultat net, ouverture de N+1 s'il manque, transfert des soldes."""
         from apps.comptabilite import changement_exercice
@@ -1021,6 +1063,11 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
             })
         return resultats
 
+    @staticmethod
+    def _au_passif(lignes):
+        """Comptes créditeurs : solde = crédit − débit, positif dans le sens normal."""
+        return [{**ligne, 'solde': -ligne['solde']} for ligne in lignes]
+
     @action(detail=False, methods=['get'], url_path='bilan')
     def bilan(self, request):
         """
@@ -1046,11 +1093,23 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
                       sum(c['solde'] for c in actif_tiers) + \
                       sum(c['solde'] for c in actif_tresorerie_active)
 
-        # PASSIF
-        passif_capitaux = self._soldes_par_compte(filters, ['1'])
-        total_passif = sum(abs(c['solde']) for c in passif_capitaux) + \
-                       sum(abs(c['solde']) for c in passif_tiers) + \
-                       sum(abs(c['solde']) for c in passif_tresorerie)
+        # PASSIF : un solde créditeur s'y lit en positif, une perte reportée en négatif.
+        passif_capitaux, passif_tiers, passif_tresorerie = (
+            self._au_passif(lignes) for lignes in
+            (self._soldes_par_compte(filters, ['1']), passif_tiers, passif_tresorerie))
+        # Le résultat de l'année fait partie des capitaux propres : sans lui, l'actif et le
+        # passif différaient toujours du bénéfice ou de la perte.
+        gestion = [self._solde_classe(filters, classe) for classe in ('6', '7')]
+        resultat = sum(c['credit'] - c['debit'] for c in gestion)
+        if resultat:
+            passif_capitaux.append({
+                'numero_compte': '131' if resultat > 0 else '139',
+                'libelle': f"Résultat de l'exercice ({'bénéfice' if resultat > 0 else 'perte'})",
+                'debit': float(-resultat) if resultat < 0 else 0.0,
+                'credit': float(resultat) if resultat > 0 else 0.0,
+                'solde': float(resultat),
+            })
+        total_passif = sum(c['solde'] for c in passif_capitaux + passif_tiers + passif_tresorerie)
 
         return Response({
             'titre': 'Bilan — SYSCOHADA',
@@ -1079,12 +1138,12 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
         filters = self._get_date_filters(request)
 
         charges_detail = self._soldes_par_compte(filters, ['6'])
-        produits_detail = self._soldes_par_compte(filters, ['7'])
+        produits_detail = self._au_passif(self._soldes_par_compte(filters, ['7']))
 
         # Charges = débit - crédit (solde débiteur)
         total_charges = sum(c['solde'] for c in charges_detail)
-        # Produits = crédit - débit (solde créditeur, donc on inverse)
-        total_produits = sum(abs(c['solde']) for c in produits_detail)
+        # Produits = crédit - débit (un produit annulé au-delà de ses recettes vient en moins)
+        total_produits = sum(c['solde'] for c in produits_detail)
 
         resultat_net = total_produits - total_charges
 
@@ -1109,8 +1168,11 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
         3 catégories : opérationnels, investissement, financement.
         """
         filters = self._get_date_filters(request)
+        # Les soldes repris de l'exercice précédent ne sont pas des mouvements de l'année.
+        filters &= ~Q(ecriture__journal__code='JRN')
+        filters &= Q(ecriture__contre_passation_de__isnull=True) | ~Q(ecriture__contre_passation_de__journal__code='JRN')
 
-        # Flux opérationnels : recettes (classe 7) - charges (classe 6) via trésorerie
+        # Variation de l'argent disponible : caisse, banque, mobile money (classe 5)
         tresorerie = self._solde_classe(filters, '5')
         flux_tresorerie_net = tresorerie['debit'] - tresorerie['credit']
 
@@ -1123,10 +1185,8 @@ class EtatsFinanciersViewSet(viewsets.ViewSet):
         flux_financement = financement['credit'] - financement['debit']
 
         # Flux opérationnels = total - investissement - financement
-        produits = self._solde_classe(filters, '7')
-        charges = self._solde_classe(filters, '6')
-        flux_operationnel = (produits['credit'] - produits['debit']) - \
-                           (charges['debit'] - charges['credit'])
+        # (ce que les patients doivent encore n'est pas de l'argent entré).
+        flux_operationnel = flux_tresorerie_net - flux_investissement - flux_financement
 
         return Response({
             'titre': 'Tableau des Flux de Trésorerie — SYSCOHADA',
