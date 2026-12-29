@@ -174,7 +174,7 @@ export function RapportsPage() {
       } else if (activeTab === 'analytique') {
         const [repResponse, budgetsList] = await Promise.all([
           getResultatParService(filters),
-          getBudgets().catch(() => []),
+          getBudgets({ exercice: selectedExercice }).catch(() => []),
         ]);
         const rawServices = repResponse?.services || repResponse || [];
 

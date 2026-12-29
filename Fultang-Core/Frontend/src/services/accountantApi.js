@@ -627,6 +627,15 @@ export const createBudget = async (data) => {
     return response.data;
 };
 
+export const updateBudget = async (id, data) => {
+    const response = await axiosInstanceCompta.patch(`${ROUTES.comptaFinanciere.budgets}${id}/`, data);
+    return response.data;
+};
+
+export const deleteBudget = async (id) => {
+    await axiosInstanceCompta.delete(`${ROUTES.comptaFinanciere.budgets}${id}/`);
+};
+
 export const getEvaluationBudget = async (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.exercice) params.append('exercice', filters.exercice);

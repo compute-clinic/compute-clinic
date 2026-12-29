@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, Row, Col, message, Progress, Alert } from 'antd';
+import { Card, Tabs, Table, Button, Tag, Space, Row, Col, message, Alert } from 'antd';
 import { CalendarOutlined, BarChartOutlined, PlusOutlined, LockOutlined, CloudUploadOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
 import {
     Calendar,
@@ -14,17 +14,14 @@ import {
 } from 'lucide-react';
 import {
     getExercices, genererReportNouveau,
-    getBudgets, createBudget, getEvaluationBudget,
-    getCategoriesSortie,
     getExerciceComparatif, getExerciceSyntheseHistorique,
     getBilan, getBalance, getCompteResultat, getFluxTresorerie
 } from '../../../services/accountantApi';
 import AccountantLayout from '../AccountantLayout';
+import BudgetsTab from './BudgetsTab';
 import HistoriqueComparatifTab from './HistoriqueComparatifTab';
 import { CloturerExerciceModal, OuvrirExerciceModal } from './ChangementExerciceModals';
 import { dateDuJour, trouverExerciceActif } from './exerciceActif';
-
-const { Option } = Select;
 
 export const ExercicesBudgetsPage = () => {
     const [activeTab, setActiveTab] = useState('exercices');
@@ -32,14 +29,11 @@ export const ExercicesBudgetsPage = () => {
 
     // Data
     const [exercices, setExercices] = useState([]);
-    const [budgets, setBudgets] = useState([]);
-    const [consumption, setConsumption] = useState([]);
     const [comparatif, setComparatif] = useState([]);
     const [selectedHistoriqueId, setSelectedHistoriqueId] = useState(null);
     const [syntheseHistorique, setSyntheseHistorique] = useState(null);
     const [rapportHistorique, setRapportHistorique] = useState(null);
     const [rapportType, setRapportType] = useState('bilan');
-    const [categoriesSortie, setCategoriesSortie] = useState([]);
     const exerciceActif = trouverExerciceActif(exercices);
     const dernierExercice = exercices.reduce((d, e) => (!d || e.annee > d.annee ? e : d), null);
     // Deux exercices ouverts au plus : le suivant s'ouvre quand le précédent est clôturé.
@@ -51,61 +45,21 @@ export const ExercicesBudgetsPage = () => {
     const [exModalVisible, setExModalVisible] = useState(false);
     const [exerciceACloturer, setExerciceACloturer] = useState(null);
 
-    const [bgModalVisible, setBgModalVisible] = useState(false);
-    const [bgForm] = Form.useForm();
 
     const fetchData = async (tab) => {
         setLoading(true);
         try {
-            if (tab === 'exercices' || tab === 'historique') {
-                const res = await getExercices();
-                const list = res || [];
-                setExercices(list);
-                if (tab === 'historique') {
-                    const comp = await getExerciceComparatif();
-                    const rows = comp?.exercices || [];
-                    setComparatif(rows);
-                    const clos = list.filter(e => e.statut !== 'ouvert');
-                    if (clos.length && !selectedHistoriqueId) {
-                        const last = clos[clos.length - 1];
-                        setSelectedHistoriqueId(last.id);
-                        await loadSyntheseHistorique(last.id);
-                    }
+            const list = (await getExercices()) || [];
+            setExercices(list);
+            if (tab === 'historique') {
+                const comp = await getExerciceComparatif();
+                setComparatif(comp?.exercices || []);
+                const clos = list.filter(e => e.statut !== 'ouvert');
+                if (clos.length && !selectedHistoriqueId) {
+                    const last = clos[clos.length - 1];
+                    setSelectedHistoriqueId(last.id);
+                    await loadSyntheseHistorique(last.id);
                 }
-            } else if (tab === 'budgets') {
-                const [res, cats] = await Promise.all([
-                    getBudgets(),
-                    getCategoriesSortie().catch(() => []),
-                ]);
-                setCategoriesSortie(cats || []);
-                const budgetsList = res || [];
-                setBudgets(budgetsList);
-
-                // Service labels mapping
-                const serviceNames = {
-                    maternite: "Maternité & Gynécologie",
-                    pediatrie: "Pédiatrie",
-                    chirurgie: "Chirurgie Générale",
-                    laboratoire: "Laboratoire d'analyses",
-                    pharmacie: "Pharmacie"
-                };
-
-                // Aggregate client-side to prevent crashes from invalid objects in Table dataSource
-                const serviceConsumption = Object.keys(serviceNames).map(key => {
-                    const serviceBudgets = budgetsList.filter(b => b.service_hospitalier === key);
-                    const alloue = serviceBudgets.reduce((sum, b) => sum + parseFloat(b.montant_prevu || 0), 0);
-                    const consomme = serviceBudgets.reduce((sum, b) => sum + parseFloat(b.montant_consomme || 0), 0);
-                    return {
-                        service: serviceNames[key],
-                        alloue,
-                        consomme
-                    };
-                }).filter(s => s.alloue > 0 || s.consomme > 0);
-
-                setConsumption(serviceConsumption);
-
-                const exRes = await getExercices();
-                setExercices(exRes || []);
             }
         } catch (error) {
             console.error("Error loading exercices or budgets:", error);
@@ -179,38 +133,6 @@ export const ExercicesBudgetsPage = () => {
         return ['green', 'Actif'];
     };
 
-    // ====== BUDGETS ======
-
-    const handleCreateBudget = async (values) => {
-        try {
-            setLoading(true);
-            const serviceLabels = {
-                maternite: 'Maternité & Gynécologie',
-                pediatrie: 'Pédiatrie',
-                chirurgie: 'Chirurgie Générale',
-                laboratoire: "Laboratoire d'analyses",
-                pharmacie: 'Pharmacie',
-                neurologie: 'Neurologie',
-            };
-            await createBudget({
-                exercice: values.exercice_id,
-                categorie: values.categorie_id,
-                libelle: values.libelle || `Budget ${serviceLabels[values.service_hospitalier] || values.service_hospitalier}`,
-                service_hospitalier: values.service_hospitalier,
-                montant_prevu: values.montant_prevu,
-                priorite: values.priorite || 'normale',
-            });
-            message.success("Dotation budgétaire enregistrée !");
-            setBgModalVisible(false);
-            bgForm.resetFields();
-            fetchData('budgets');
-        } catch (error) {
-            message.error("Erreur lors de la création de la dotation budgétaire.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
     // ====== COLONNES ======
 
     const exColumns = [
@@ -263,48 +185,6 @@ export const ExercicesBudgetsPage = () => {
                 {new Intl.NumberFormat('fr-FR').format(r)} FCFA
             </span>
         ) : '-' }
-    ];
-
-    const bgColumns = [
-        { title: 'Service Clinique', key: 'service', render: (_, r) => {
-            const serviceNames = {
-                maternite: "Maternité & Gynécologie",
-                pediatrie: "Pédiatrie",
-                chirurgie: "Chirurgie Générale",
-                laboratoire: "Laboratoire d'analyses",
-                pharmacie: "Pharmacie",
-                neurologie: "Neurologie"
-            };
-            return <span className="font-semibold text-gray-800">{serviceNames[r.service_hospitalier] || r.service_hospitalier || 'Service Commun'}</span>;
-        } },
-        { title: 'Catégorie', dataIndex: 'categorie_libelle', key: 'categorie', render: (c, r) => <Tag color="blue" className="border-none rounded-full px-3 font-semibold text-[10px]">{c || r.categorie}</Tag> },
-        { title: 'Enveloppe', dataIndex: 'montant_prevu', key: 'montant', align: 'right', render: m => <span className="font-extrabold text-[#051161]">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> }
-    ];
-
-    const cColumns = [
-        { title: 'Service', dataIndex: 'service', key: 'service', render: text => <span className="font-semibold text-gray-800">{text}</span> },
-        { title: 'Budget Alloué', dataIndex: 'alloue', key: 'alloue', align: 'right', render: m => <span className="font-bold text-[#051161]">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> },
-        { title: 'Dépenses', dataIndex: 'consomme', key: 'consomme', align: 'right', render: m => <span className="font-bold text-rose-600">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> },
-        { title: 'Taux Consommation', key: 'taux', render: (_, r) => {
-            const pct = r.alloue > 0 ? Math.min(Math.round((r.consomme / r.alloue) * 100), 100) : 0;
-            const reste = Math.max(0, r.alloue - r.consomme);
-            return (
-                <div style={{ width: '100%' }}>
-                    <div className="flex justify-between text-xs font-semibold text-gray-500 mb-1">
-                        <span>Consommé : {pct}%</span>
-                        <span>Reste : {new Intl.NumberFormat('fr-FR').format(reste)} FCFA</span>
-                    </div>
-                    <Progress 
-                        percent={pct} 
-                        size="small" 
-                        status={pct > 90 ? "exception" : "normal"} 
-                        strokeColor={pct > 90 ? '#f43f5e' : pct > 75 ? '#eab308' : '#10b981'}
-                        trailColor="#f1f5f9"
-                        showInfo={false}
-                    />
-                </div>
-            );
-        }}
     ];
 
     const comparativeChartData = (comparatif.length ? comparatif : exercicesClos).map((row) => ({
@@ -546,75 +426,7 @@ export const ExercicesBudgetsPage = () => {
         {
             key: 'budgets',
             label: <span className="flex items-center gap-2 font-semibold"><BarChartOutlined /> Budgets & Services</span>,
-            children: (
-                <div style={{ marginTop: '20px' }} className="space-y-6">
-                    <Alert
-                        type="info"
-                        showIcon
-                        message="Enveloppes budgétaires (contrôle de gestion)"
-                        description="Le budget alloué ici est un plafond d'autorisation prévisionnel — il ne crée pas de liquidités. La trésorerie réelle (classe 5 SYSCOHADA) provient des encaissements comptabilisés. Consommation : uniquement à l'exécution des OP et dépenses menues, pas à l'approbation ni aux encaissements."
-                        className="rounded-xl border border-slate-100 bg-slate-50"
-                    />
-                    <Row gutter={[24, 24]}>
-                        <Col xs={24} lg={11}>
-                            <Card
-                                title={
-                                    <div className="flex items-center gap-2 py-1">
-                                        <PieChart className="w-5 h-5 text-[#1A73A3]" />
-                                        <span className="font-extrabold text-[#051161]">Dotations Budgétaires</span>
-                                    </div>
-                                }
-                                style={{ borderRadius: '16px', border: '1px solid #e2e8f0' }}
-                                className="shadow-sm"
-                                bordered={false}
-                                extra={
-                                    <Button 
-                                        type="primary" 
-                                        size="middle" 
-                                        icon={<PlusOutlined />} 
-                                        onClick={() => setBgModalVisible(true)}
-                                        className="rounded-xl font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm flex items-center gap-1"
-                                    >
-                                        Allouer
-                                    </Button>
-                                }
-                            >
-                                <Table 
-                                    dataSource={budgets} 
-                                    columns={bgColumns} 
-                                    rowKey="id" 
-                                    loading={loading} 
-                                    pagination={{ pageSize: 5 }} 
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={24} lg={13}>
-                            <Card 
-                                title={
-                                    <div className="flex flex-col gap-1 py-1">
-                                        <div className="flex items-center gap-2">
-                                            <Activity className="w-5 h-5 text-emerald-500" />
-                                            <span className="font-extrabold text-[#051161]">Évaluation Budgétaire par Service</span>
-                                        </div>
-                                        <span className="text-xs text-gray-400 font-normal">Alloué vs consommé (dépenses) — reste disponible</span>
-                                    </div>
-                                } 
-                                style={{ borderRadius: '16px', border: '1px solid #e2e8f0' }}
-                                className="shadow-sm"
-                                bordered={false}
-                            >
-                                <Table 
-                                    dataSource={consumption} 
-                                    columns={cColumns} 
-                                    rowKey="service" 
-                                    loading={loading} 
-                                    pagination={false}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                </div>
-            )
+            children: <BudgetsTab exercices={exercices} />
         }
     ];
 
@@ -652,58 +464,6 @@ export const ExercicesBudgetsPage = () => {
                     onTermine={() => { setExerciceACloturer(null); fetchData('exercices'); }}
                 />
 
-                {/* MODAL ALLOCATION BUDGET */}
-                <Modal
-                    title={<span className="text-lg font-extrabold text-[#051161]">Allouer un Budget Prévisionnel</span>}
-                    open={bgModalVisible}
-                    onCancel={() => setBgModalVisible(false)}
-                    footer={null}
-                    className="rounded-2xl overflow-hidden"
-                    bodyStyle={{ padding: '20px 0' }}
-                >
-                    <Form form={bgForm} layout="vertical" onFinish={handleCreateBudget} className="px-1">
-                        <Form.Item name="exercice_id" label={<span className="font-semibold text-gray-700">Exercice comptable lié</span>} rules={[{ required: true, message: 'L\'exercice est requis' }]}>
-                            <Select placeholder="Choisir l'exercice..." className="h-10 rounded-xl">
-                                {exercices.map(e => (
-                                    <Option key={e.id} value={e.id}>{e.code} ({e.statut})</Option>
-                                ))}
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="service_hospitalier" label={<span className="font-semibold text-gray-700">Service Clinique bénéficiaire</span>} rules={[{ required: true, message: 'Le service est requis' }]}>
-                            <Select placeholder="Choisir le service..." className="h-10 rounded-xl">
-                                <Option value="maternite">Maternité & Gynécologie</Option>
-                                <Option value="pediatrie">Pédiatrie</Option>
-                                <Option value="chirurgie">Chirurgie Générale</Option>
-                                <Option value="laboratoire">Laboratoire d'analyses</Option>
-                                <Option value="pharmacie">Pharmacie</Option>
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="categorie_id" label={<span className="font-semibold text-gray-700">Catégorie de dépense</span>} rules={[{ required: true, message: 'La catégorie est requise' }]}>
-                            <Select placeholder="Catégorie..." className="h-10 rounded-xl">
-                                {(categoriesSortie || []).map((c) => (
-                                    <Option key={c.id} value={c.id}>{c.code} — {c.libelle}</Option>
-                                ))}
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="montant_prevu" label={<span className="font-semibold text-gray-700">Montant de l'Enveloppe (FCFA)</span>} rules={[{ required: true, message: 'Le montant est requis' }]}>
-                            <InputNumber style={{ width: '100%' }} formatter={val => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} parser={val => val.replace(/\s?/g, '')} className="h-10 rounded-xl" />
-                        </Form.Item>
-                        <Form.Item style={{ textAlign: 'right', marginBottom: 0 }} className="pt-2">
-                            <Space size="middle">
-                                <Button onClick={() => setBgModalVisible(false)} className="rounded-xl h-10 px-5 font-semibold">
-                                    Annuler
-                                </Button>
-                                <Button 
-                                    type="primary" 
-                                    htmlType="submit"
-                                    className="rounded-xl h-10 px-6 font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm"
-                                >
-                                    Enregistrer la Dotation
-                                </Button>
-                            </Space>
-                        </Form.Item>
-                    </Form>
-                </Modal>
             </div>
         </AccountantLayout>
     );
