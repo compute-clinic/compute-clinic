@@ -143,6 +143,16 @@ class PeutDefinirBudget(PeutGererExercice):
     message = "Le budget est défini par le comptable financier ou l'administrateur."
 
 
+class PeutCreerDecaissement(PeutGererExercice):
+    message = "Un décaissement est préparé par le comptable financier ou l'administrateur."
+
+
+class PeutApprouverDecaissement(PeutGererExercice):
+    """Une deuxième personne donne son accord : jamais le comptable qui a préparé la dépense."""
+    message = "Ce décaissement doit être approuvé par le directeur."
+    ROLES = {'Directeur', 'Admin'}
+
+
 class PeutCloturerExercice(BasePermission):
     """Seul le comptable financier clôture, une fois l'accord du directeur donné."""
     message = "La clôture d'un exercice est faite par le comptable financier, après l'accord du directeur."

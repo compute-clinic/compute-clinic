@@ -11,7 +11,9 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled, PeutDecaisser
+from config.permissions import (
+    HasFunctionalServiceEnabled, PeutApprouverDecaissement, PeutCreerDecaissement, PeutDecaisser,
+)
 
 from apps.sorties.models import (
     CategorieSortie, Fournisseur,
@@ -252,9 +254,7 @@ class FactureViewSet(viewsets.ModelViewSet):
 
             # Compte fournisseur : sous-compte 40x du fournisseur s'il existe,
             # sinon le rôle « fournisseurs » du paramétrage.
-            compte_fournisseur = getattr(facture.fournisseur, 'compte_comptable', None)
-            if not (compte_fournisseur and str(compte_fournisseur.numero_compte).startswith('40')):
-                compte_fournisseur = parametrage.compte('fournisseurs')
+            compte_fournisseur = _compte_fournisseur(facture)
 
             with atomic_etablissement():
                 ecriture = moteur.enregistrer_ecriture(
@@ -285,6 +285,28 @@ class FactureViewSet(viewsets.ModelViewSet):
         return Response(FactureSerializer(facture).data)
 
 
+def _compte_fournisseur(facture):
+    """Le même compte à la facture (crédit) et au paiement (débit), sinon la dette ne se solde jamais."""
+    from apps.comptabilite import parametrage
+
+    compte = getattr(facture.fournisseur, 'compte_comptable', None)
+    if compte and str(compte.numero_compte).startswith('40'):
+        return compte
+    return parametrage.compte('fournisseurs')
+
+
+def _compte_debite(op):
+    """Compte débité par un ordre de paiement."""
+    from apps.comptabilite import parametrage
+
+    # Payer une facture solde la dette : la charge est constatée par la facture, pas une deuxième fois ici.
+    if op.facture_id:
+        return _compte_fournisseur(op.facture)
+    if op.categorie_id:
+        return op.categorie.compte_comptable
+    return parametrage.compte(parametrage.CHARGE_PAR_TYPE_SORTIE.get(op.type_sortie, 'charges_diverses'))
+
+
 def _generer_ecriture_decaissement_op(op, created_by_nom=None):
     """Génère l'écriture de décaissement (Débit charge/401, Crédit trésorerie) pour un OP exécuté."""
     from apps.comptabilite.models import (
@@ -304,7 +326,6 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
     from apps.comptabilite import moteur, parametrage
 
     # Comptes lus dans le paramétrage de l'établissement (feuille de route 1.5).
-    role_charge = parametrage.CHARGE_PAR_TYPE_SORTIE.get(op.type_sortie, 'charges_diverses')
     role_tres = parametrage.TRESORERIE_PAR_MODE_DECAISSEMENT.get(op.mode_paiement, 'banque')
     try:
         ecriture = moteur.enregistrer_ecriture(
@@ -312,12 +333,12 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
             # Un ordre exécuté en décembre et comptabilisé en janvier est une charge de décembre.
             date_ecriture=date_comptable(timezone.localdate(op.date_execution) if op.date_execution else None),
             libelle=f"Décaissement OP {op.numero} — {op.beneficiaire}",
-            piece_justificative=op.numero,
+            piece_justificative=op.piece_justificative or op.numero,
             ordre_paiement_id=op.id,
             created_by_nom=created_by_nom,
             lignes=[
-                moteur.debit(parametrage.compte(role_charge), op.montant,
-                             f"Charge {op.type_sortie} — {op.beneficiaire}"),
+                moteur.debit(_compte_debite(op), op.montant,
+                             f"{op.motif or f'Charge {op.type_sortie}'} — {op.beneficiaire}"),
                 moteur.credit(parametrage.compte(role_tres), op.montant,
                               f"Sortie trésorerie {op.mode_paiement} — {op.numero}"),
             ],
@@ -330,7 +351,7 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
 
     if exercice:
         from apps.comptabilite.flux_operationnels import maj_budget_consomme
-        maj_budget_consomme(exercice, op.montant, type_sortie=op.type_sortie)
+        maj_budget_consomme(exercice, op.montant, categorie_sortie=op.categorie, type_sortie=op.type_sortie)
 
     return True, None
 
@@ -375,7 +396,7 @@ def _refus_signature(request, op):
 
 class OrdrePaiementViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE')]
-    queryset = OrdrePaiement.objects.all()
+    queryset = OrdrePaiement.objects.select_related('categorie__compte_comptable')
     serializer_class = OrdrePaiementSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['statut', 'type_sortie', 'mode_paiement']
@@ -385,10 +406,7 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         facture_id = request.data.get('facture')
         if not facture_id:
-            return Response(
-                {'error': 'Une facture fournisseur est requise avant de créer un ordre de paiement.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return self._creer_sans_facture(request)
         try:
             facture = Facture.objects.get(pk=facture_id)
         except Facture.DoesNotExist:
@@ -399,6 +417,76 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().create(request, *args, **kwargs)
+
+    # Payés par le module Personnel (feuille de route) : ni salaire ni cotisation par cette voie.
+    NATURES_EXCLUES = ('salaire', 'charge_sociale')
+
+    def _creer_sans_facture(self, request):
+        """Décaissement sans facture fournisseur : nature, motif et pièce obligatoires, puis accord du directeur."""
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+
+        self._exiger(PeutCreerDecaissement, request)
+        donnees = {**dict(request.data.items()), 'type_sortie': 'charge', 'facture': None}
+        for champ, libelle in (('beneficiaire', 'le bénéficiaire'), ('motif', 'le motif'),
+                               ('piece_justificative', 'le numéro de la pièce justificative')):
+            if not str(donnees.get(champ) or '').strip():
+                return Response({'error': f'Indiquez {libelle}.'}, status=400)
+        if not donnees.get('categorie'):
+            return Response({'error': 'Choisissez la nature de la dépense, ou une facture fournisseur à payer.'}, status=400)
+        serializer = self.get_serializer(data=donnees)
+        serializer.is_valid(raise_exception=True)
+        categorie = serializer.validated_data['categorie']
+        compte = categorie.compte_comptable
+        if categorie.type_categorie in self.NATURES_EXCLUES:
+            return Response({'error': 'Les salaires et cotisations se paient avec le module Personnel.'}, status=400)
+        if compte.classe not in ('2', '6') or not compte.actif:
+            return Response({'error': f'La nature « {categorie.libelle} » utilise le compte {compte.numero_compte}, qui '
+                                      "n'est pas un compte de charge ou d'investissement actif."}, status=400)
+        # Préparé et validé par la même personne : il attend directement l'accord du directeur.
+        op = serializer.save(statut='valide_comptable', cree_par_nom=(get_creator_display_name(request) or '')[:150])
+        audit_action(request, 'creation', 'ordre_paiement',
+                     f'Décaissement {op.numero} préparé — {op.motif} ({op.beneficiaire})',
+                     objet_id=op.id, objet_reference=op.numero,
+                     donnees_apres={'montant': float(op.montant), 'nature': categorie.libelle,
+                                    'piece_justificative': op.piece_justificative})
+        return Response(self.get_serializer(op).data, status=201)
+
+    def _exiger(self, permission, request):
+        if not permission().has_permission(request, self):
+            self.permission_denied(request, message=permission.message)
+
+    def _refuser_si_engage(self, op):
+        """Le montant approuvé est celui qui est payé : après validation, l'ordre ne change plus."""
+        from rest_framework.exceptions import ValidationError
+        if op.statut != 'brouillon':
+            raise ValidationError({'error': "Cet ordre de paiement est déjà validé : il ne se modifie plus."})
+
+    def perform_update(self, serializer):
+        self._refuser_si_engage(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._refuser_si_engage(instance)
+        instance.delete()
+
+    @action(detail=True, methods=['patch'], url_path='refuser')
+    def refuser(self, request, pk=None):
+        """Refus du directeur (corps : motif) : rien n'est payé, l'ordre reste visible."""
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
+
+        self._exiger(PeutApprouverDecaissement, request)
+        op = self.get_object()
+        if op.statut != 'valide_comptable':
+            return Response({'error': "Seul un ordre en attente d'accord peut être refusé."}, status=400)
+        motif = str(request.data.get('motif') or '').strip()
+        if len(motif) < 5:
+            return Response({'error': 'Indiquez le motif du refus (5 caractères au moins).'}, status=400)
+        op.statut, op.motif_refus = 'refuse', motif[:300]
+        op.decide_par_nom = (get_creator_display_name(request) or '')[:150]
+        op.save()
+        audit_action(request, 'refus', 'ordre_paiement', f'Refus du décaissement {op.numero} — {op.motif_refus}',
+                     objet_id=op.id, objet_reference=op.numero)
+        return Response(self.get_serializer(op).data)
 
     @action(detail=True, methods=['patch'], url_path='valider')
     def valider(self, request, pk=None):
@@ -421,9 +509,12 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
         op = self.get_object()
         if op.statut != 'valide_comptable':
             return Response({'error': "L'ordre doit être validé par le comptable d'abord."}, status=400)
+        if not op.facture_id:  # aucune facture ne justifie la dépense : l'accord d'une autre personne est exigé
+            self._exiger(PeutApprouverDecaissement, request)
+        from apps.comptabilite.audit_helper import audit_action, get_creator_display_name
         op.statut = 'approuve_directeur'
+        op.decide_par_nom = (get_creator_display_name(request) or '')[:150]
         op.save()
-        from apps.comptabilite.audit_helper import audit_action
         audit_action(
             request, 'validation', 'ordre_paiement',
             f'Approbation directeur ordre de paiement {op.numero}',

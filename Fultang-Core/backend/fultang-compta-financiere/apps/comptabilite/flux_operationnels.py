@@ -1,7 +1,7 @@
 """Agrégation des flux opérationnels (alignés vue caissier ↔ comptabilité)."""
 from __future__ import annotations
 
-from django.db.models import F, Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from apps.comptabilite.models import LigneEcriture
@@ -176,7 +176,7 @@ def depenses_deja_faites(exercice, categorie):
     ecritures = EcritureComptable.objects.filter(exercice=exercice)
     types = [t for t, code in TYPE_SORTIE_TO_CAT.items() if code in codes_equivalents(categorie.code)]
     ordres = OrdrePaiement.objects.filter(
-        type_sortie__in=types,
+        Q(categorie__isnull=True, type_sortie__in=types) | Q(categorie__code__in=codes_equivalents(categorie.code)),
         id__in=ecritures.filter(ordre_paiement_id__isnull=False).values('ordre_paiement_id'))
     menues = DepenseMenue.objects.filter(
         categorie_sortie__code__in=codes_equivalents(categorie.code),
@@ -206,8 +206,8 @@ def synchroniser_budgets_exercice(exercice):
     for op in OrdrePaiement.objects.filter(
         statut__in=['execute', 'comptabilise'],
         date_execution__year=annee,
-    ):
-        maj_budget_consomme(exercice, op.montant, type_sortie=op.type_sortie)
+    ).select_related('categorie'):
+        maj_budget_consomme(exercice, op.montant, categorie_sortie=op.categorie, type_sortie=op.type_sortie)
 
 
 def get_sorties_mensuelles(annee, exercice=None):

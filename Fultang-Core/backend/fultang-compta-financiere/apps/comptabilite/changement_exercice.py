@@ -412,7 +412,7 @@ def controle_cloture(exercice):
     if ordres.exists():
         avertit('ORDRES_SANS_DATE', "Ordres de paiement marqués exécutés sans date d'exécution : ils ne comptent pas "
                                     "dans les chiffres, à vérifier.", ordres.count())
-    a_payer = OrdrePaiement.objects.exclude(statut='execute')
+    a_payer = OrdrePaiement.objects.exclude(statut__in=('execute', 'refuse'))
     if a_payer.exists():
         avertit('ORDRES_EN_COURS', f"Ordres de paiement pas encore exécutés : ils resteront à payer en {annee + 1}.",
                 a_payer.count())
