@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from config.permissions import HasFunctionalServiceEnabled
 
-from apps.caisse.models import Quittance
+from apps.caisse.models import FacturePatient, Quittance
 from apps.caisse.serializers import QuittanceListSerializer
 from apps.integration.medical_client import (
     fetch_fiche_encaissement,
@@ -398,7 +398,8 @@ class CaissierViewSet(viewsets.ViewSet):
                 'decaissements_op_banque': decaissements_op_banque,
                 'resultat_net': resultat_net,
                 'solde_tresorerie': solde_tresorerie,
-                'creances_clients': 0,
+                'creances_clients': float(
+                    FacturePatient.objects.filter(solde__gt=0).aggregate(t=Sum('solde'))['t'] or 0),
                 'dettes_fournisseurs': decaissements_op,
             },
             'quittances': {

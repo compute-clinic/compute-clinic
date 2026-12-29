@@ -544,6 +544,7 @@ class ListePatientsTests(BaseCaisse, TestCase):
         self.assertIn('page=2&page_size=20&search=bella', medical.call_args.args[0])
         self.assertEqual((r['count'], r['page'], r['complet']), (41, 2, True))
         self.assertEqual((r['data'][0]['nb_factures_dues'], r['data'][0]['reste_du_factures']), (2, 6500))
+        self.assertEqual(self.appel('get', 'caissier/rapport-caisse/').json()['kpis']['creances_clients'], 6500)
 
     def test_suivi_medical_injoignable(self):
         from apps.messaging.patient_cache import PatientCache
