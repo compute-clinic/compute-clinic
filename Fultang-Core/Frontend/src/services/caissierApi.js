@@ -10,6 +10,12 @@ export const getPatientsEnAttente = async () => {
     return response.data;
 };
 
+/** Patients qui ont quelque chose à payer : actes en attente ou reste dû. */
+export const getPatientsAEncaisser = async () => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierPatientsEnAttente, { params: { avec_restes_dus: 1 } });
+    return response.data;
+};
+
 /** Tous les patients, page par page ; `q` : nom, matricule ou téléphone. */
 export const getPatients = async (params = {}) => {
     const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierPatients, { params });

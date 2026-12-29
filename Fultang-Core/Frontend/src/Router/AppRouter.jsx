@@ -34,7 +34,7 @@ export function AppRoute() {
 
     const ReceptionistPage = React.lazy(async () => ({ default: (await import("../Pages/Receptionist/Receptionist.jsx")).Receptionist }));
     /*const LaboratoryAssistantPage = React.lazy(async () => ({default: (await import("../Pages/Laboratory/LaboratoryAssistant.jsx")).LaboratoryAssistant}));*/
-    const CashierPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/Cashier.jsx")).Cashier }));
+    const CashierPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/Encaissements.jsx")).Encaissements }));
     const FinancialReport = React.lazy(async () => ({ default: (await import("../Pages/Cashier/FinancialReport.jsx")).CashierFinancialReport }));
     const FinancialHistory = React.lazy(async () => ({ default: (await import("../Pages/Cashier/FinancialHistory.jsx")).default }));
     const HelpCenter = React.lazy(async () => ({ default: (await import("../GlobalComponents/HelpCenter.jsx")).HelpCenter }));
@@ -144,15 +144,12 @@ export function AppRoute() {
     const AchatsGestionPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Achats/AchatsGestion.jsx")).AchatsGestionPage }));
     const FournisseursPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Fournisseurs/Fournisseurs.jsx")).FournisseursPage }));
     const AccountantFacturesPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Quittances/FacturesPatientsPage.jsx")).AccountantFacturesPatientsPage }));
-    const CashierFacturesPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/FacturesPatientsPage.jsx")).CashierFacturesPatientsPage }));
     const ChequesPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Cheques/Cheques.jsx")).ChequesPage }));
     const PrestationsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Prestations/Prestations.jsx")).PrestationsPage }));
 
     // Cashier Module components
-    const CashierHomePage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/Cashier.jsx")).Cashier }));
     const CaisseJournalierePage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/CaisseJournaliere.jsx")).CaisseJournalierePage }));
     const DecaissementsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Achats/DecaissementsPage.jsx")).DecaissementsPage }));
-    const CashierPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/PatientsPage.jsx")).CashierPatientsPage }));
     const CashierQuittancesValideesPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/QuittancesValidees.jsx")).QuittancesValideesPage }));
 
 
@@ -300,13 +297,13 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.accountantFournisseurs} element={<FournisseursPage />} />
                 <Route path={AppRoutesPaths.accountantCheques} element={<ChequesPage />} />
                 <Route path={AppRoutesPaths.accountantFacturesPatients} element={<AccountantFacturesPatientsPage />} />
-                <Route path={AppRoutesPaths.cashierFacturesPatients} element={<CashierFacturesPatientsPage />} />
+                <Route path={AppRoutesPaths.cashierFacturesPatients} element={<Navigate to={AppRoutesPaths.cashierPage} replace />} />
                 <Route path={AppRoutesPaths.accountantPrestations} element={<PrestationsPage />} />
 
                 {/* Cashier Module Routes */}
                 <Route path={AppRoutesPaths.cashierCaisseQuotidienne} element={<CaisseJournalierePage />} />
                 <Route path={AppRoutesPaths.accountantDecaissements} element={<DecaissementsPage />} />
-                <Route path={AppRoutesPaths.cashierPatients} element={<CashierPatientsPage />} />
+                <Route path={AppRoutesPaths.cashierPatients} element={<Navigate to={AppRoutesPaths.cashierPage} replace />} />
                 <Route path={AppRoutesPaths.cashierQuittancesValidees} element={<CashierQuittancesValideesPage />} />
 
             </Routes>

@@ -49,8 +49,8 @@ export function HelpCenterContent({ showBack = true }) {
             <p className="text-gray-600 text-sm">Ouverture, fermeture, écart de caisse.</p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
-            <h3 className="text-lg font-medium mb-2">Factures patients</h3>
-            <p className="text-gray-600 text-sm">Créer une facture, l&apos;encaisser, imprimer le reçu.</p>
+            <h3 className="text-lg font-medium mb-2">Encaissements</h3>
+            <p className="text-gray-600 text-sm">Choisir un patient, encaisser, imprimer la quittance.</p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
             <h3 className="text-lg font-medium mb-2">FAQ</h3>

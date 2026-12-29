@@ -23,7 +23,8 @@ export default function PatientInvoiceModal({
     onClose,
     patient,
     mode = 'facturer',
-    factureInitiale = null,
+    detail = null,
+    quittanceSeule = false,
     onSuccess,
 }) {
     PatientInvoiceModal.propTypes = {
@@ -31,7 +32,8 @@ export default function PatientInvoiceModal({
         onClose: PropTypes.func.isRequired,
         patient: PropTypes.object,
         mode: PropTypes.oneOf(['facturer', 'historique']),
-        factureInitiale: PropTypes.number, // facture à encaisser, choisie d'office
+        detail: PropTypes.object, // actes et renseignements déjà saisis (NouvelEncaissementModal)
+        quittanceSeule: PropTypes.bool, // guichet du caissier : on encaisse toujours, sans facture à part
         onSuccess: PropTypes.func,
     };
 
@@ -54,10 +56,10 @@ export default function PatientInvoiceModal({
     // le patient peut payer la consultation, l'examen ou les médicaments séparément.
     const [selection, setSelection] = useState([]);
 
-    const prestations = fiche?.prestations_a_payer || patient?.prestations_a_payer || [];
+    const prestations = detail ? [] : (fiche?.prestations_a_payer || patient?.prestations_a_payer || []);
     const choisies = prestations.filter((p) => selection.includes(p.id));
     const montantSuggere = choisies.reduce((s, p) => s + (Number(p.montant) || 0), 0);
-    const facturesEnCours = fiche?.factures_en_cours || [];
+    const facturesEnCours = detail ? [] : (fiche?.factures_en_cours || []);
     const factureChoisie = facturesEnCours.find((f) => f.id === factureId) || null;
     const basculer = (id) => setSelection((prev) => (
         prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
@@ -127,18 +129,20 @@ export default function PatientInvoiceModal({
             const prest = patient.prestations_a_payer || [];
             setSelection(prest.map((p) => p.id));
             const montant =
+                detail?.total ??
                 patient.montant_restant_total ??
                 patient.montant_restant ??
                 patient.montant_total_suggere ??
                 prest.reduce((s, p) => s + (Number(p.montant) || 0), 0);
             const motif =
+                detail?.motif ||
                 patient.motif_caisse ||
                 prest.map((p) => p.libelle).join(' ; ') ||
                 'Paiement prestations médicales';
             setFormData((prev) => ({
                 ...prev,
                 montant: montant ? String(montant) : '',
-                payeur: `${patient.prenom || ''} ${patient.nom || ''}`.trim(),
+                payeur: detail?.payeur || `${patient.prenom || ''} ${patient.nom || ''}`.trim(),
                 motif,
                 mode_paiement: 'especes',
             }));
@@ -146,7 +150,7 @@ export default function PatientInvoiceModal({
             setFactureId(null);
             setResultat(null);
         }
-    }, [isOpen, patient?.id]);
+    }, [isOpen, patient?.id, detail]);
 
     useEffect(() => {
         if (fiche && isFacturerMode) {
@@ -154,8 +158,7 @@ export default function PatientInvoiceModal({
             setSelection(aPayer.map((p) => p.id));
             // Plus rien à facturer mais un solde dû : on propose directement de l'encaisser.
             const enCours = fiche.factures_en_cours || [];
-            const demandee = enCours.find((f) => f.id === factureInitiale) || (aPayer.length === 0 && enCours[0]);
-            setFactureId(demandee ? demandee.id : null);
+            setFactureId(aPayer.length === 0 && enCours[0] ? enCours[0].id : null);
         }
     }, [fiche, mode, isFacturerMode]);
 
@@ -232,7 +235,7 @@ export default function PatientInvoiceModal({
             return;
         }
         if (!factureChoisie && prestations.length > 0 && choisies.length === 0) {
-            showWarning('Cochez au moins un acte à facturer.', 'Aucun acte choisi');
+            showWarning(quittanceSeule ? 'Cochez au moins un acte à payer.' : 'Cochez au moins un acte à facturer.', 'Aucun acte choisi');
             return;
         }
         if (encaisse) {
@@ -274,17 +277,18 @@ export default function PatientInvoiceModal({
             const reponse = factureChoisie
                 ? await encaisserFacture(factureChoisie.id, encaissement)
                 : await facturerPatient({
+                    ...(detail || {}),
                     patient_id: String(patient.id),
                     patient_nom: `${patient.prenom || ''} ${patient.nom || ''}`.trim(),
-                    visite_id: visites[0] || '',
+                    visite_id: detail?.visite_id || visites[0] || '',
                     motif: formData.motif,
                     // Actes facturés : quand la facture est soldée, le serveur les marque payés au
                     // suivi médical (laboratoire, pharmacie, infirmier).
-                    lignes: choisies.length > 0
+                    lignes: detail?.lignes || (choisies.length > 0
                         ? choisies.map((p) => ({
                             prestation: p.id, libelle: p.libelle, montant: p.montant, type_recette: p.type_recette || 'autre',
                         }))
-                        : [{ libelle: formData.motif, montant: du, type_recette: 'autre' }],
+                        : [{ libelle: formData.motif, montant: du, type_recette: 'autre' }]),
                     ...(encaisse ? { encaissement } : {}),
                 });
 
@@ -330,10 +334,12 @@ export default function PatientInvoiceModal({
     const fermerConfirmation = () => {
         setShowPrintConfirm(false);
         setResultat(null);
+        if (quittanceSeule) onClose(); // la quittance est émise : retour à la liste
     };
 
     const handleClose = () => {
-        fermerConfirmation();
+        setShowPrintConfirm(false);
+        setResultat(null);
         onClose();
     };
 
@@ -358,7 +364,7 @@ export default function PatientInvoiceModal({
                             <p className="text-sm mt-2">
                                 {Number(resultat.facture.reste_du) > 0
                                     ? `Reste dû sur ${resultat.facture.numero} : ${formatFcfa(resultat.facture.reste_du)} FCFA`
-                                    : `Facture ${resultat.facture.numero} soldée`}
+                                    : (quittanceSeule ? 'Payé en totalité' : `Facture ${resultat.facture.numero} soldée`)}
                             </p>
                         </div>
                     )}
@@ -420,7 +426,7 @@ export default function PatientInvoiceModal({
                             <label className="block text-sm font-semibold mb-1" htmlFor="facture_a_regler">Que paie le patient ?</label>
                             <select id="facture_a_regler" value={factureId ?? ''} className="w-full px-3 py-2 border rounded-lg"
                                 onChange={(e) => setFactureId(e.target.value ? Number(e.target.value) : null)}>
-                                <option value="">Une nouvelle facture</option>
+                                <option value="">{quittanceSeule ? 'Une nouvelle quittance' : 'Une nouvelle facture'}</option>
                                 {facturesEnCours.map((f) => (
                                     <option key={f.id} value={f.id}>
                                         Le solde de {f.numero} — {formatFcfa(f.reste_du)} FCFA ({f.motif.slice(0, 60)})
@@ -434,7 +440,7 @@ export default function PatientInvoiceModal({
                     {prestations.length > 0 && !factureChoisie && (
                         <div className="mb-5 bg-blue-50 border border-blue-200 rounded-lg p-4">
                             <h3 className="font-bold text-gray-800 mb-3">
-                                Prestations à facturer
+                                {quittanceSeule ? 'Actes à payer' : 'Prestations à facturer'}
                             </h3>
                             <ul className="space-y-2">
                                 {prestations.map((p) => (
@@ -475,7 +481,7 @@ export default function PatientInvoiceModal({
                         >
                             <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
                                 <DollarSign className="w-5 h-5 text-green-600" />
-                                {factureChoisie ? `Règlement de la facture ${factureChoisie.numero}` : 'Nouvelle facture'}
+                                {factureChoisie ? `Reste dû sur ${factureChoisie.numero}` : (quittanceSeule ? 'Quittance' : 'Nouvelle facture')}
                             </h3>
                             {caisseLoading ? (
                                 <p className="text-sm text-gray-500 mb-4">Vérification de la caisse…</p>
@@ -503,14 +509,14 @@ export default function PatientInvoiceModal({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                 <div>
                                     <label className="block text-sm font-semibold mb-1">
-                                        {factureChoisie ? 'Solde dû (FCFA)' : 'Montant de la facture (FCFA) *'}
+                                        {factureChoisie ? 'Solde dû (FCFA)' : (quittanceSeule ? 'Montant (FCFA) *' : 'Montant de la facture (FCFA) *')}
                                     </label>
                                     <input
                                         type="number"
                                         name="montant"
                                         value={formData.montant}
                                         onChange={handleInputChange}
-                                        readOnly={prestations.length > 0 || !!factureChoisie}
+                                        readOnly={prestations.length > 0 || !!factureChoisie || !!detail}
                                         title={prestations.length > 0 && !factureChoisie ? 'Somme des actes cochés' : undefined}
                                         min="0"
                                         step="1"
@@ -623,7 +629,7 @@ export default function PatientInvoiceModal({
                             )}
 
 
-                            {!factureChoisie && (
+                            {!factureChoisie && !quittanceSeule && (
                                 <label className="flex items-center gap-2 mb-4 cursor-pointer">
                                     <input
                                         type="checkbox"
