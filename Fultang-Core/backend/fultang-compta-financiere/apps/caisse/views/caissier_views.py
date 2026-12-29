@@ -180,7 +180,7 @@ class CaissierViewSet(viewsets.ViewSet):
                 date_debut = caisse_ouverte.periode_debut.date().isoformat()
             else:
                 date_debut = caisse_ouverte.date.isoformat()
-            date_fin = timezone.now().date().isoformat()
+            date_fin = timezone.localdate().isoformat()
 
         quittances_qs = Quittance.objects.filter(est_validee=True, est_annulee=False).select_related(
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
@@ -321,9 +321,9 @@ class CaissierViewSet(viewsets.ViewSet):
                 date_debut = caisse_ouverte.periode_debut.date().isoformat()
             else:
                 date_debut = caisse_ouverte.date.isoformat()
-            date_fin = timezone.now().date().isoformat()
+            date_fin = timezone.localdate().isoformat()
         if not date_debut or not date_fin:
-            today = timezone.now().date()
+            today = timezone.localdate()
             date_debut = date_debut or today.replace(day=1).isoformat()
             date_fin = date_fin or today.isoformat()
 

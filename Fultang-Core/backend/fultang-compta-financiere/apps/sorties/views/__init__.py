@@ -259,7 +259,7 @@ class FactureViewSet(viewsets.ModelViewSet):
             with atomic_etablissement():
                 ecriture = moteur.enregistrer_ecriture(
                     journal=parametrage.journal('achats'),
-                    date_ecriture=timezone.now().date(),
+                    date_ecriture=timezone.localdate(),
                     libelle=f"Facture fournisseur {facture.numero_facture} — {nom_fourn}",
                     piece_justificative=facture.numero_facture,
                     created_by_nom=get_creator_display_name(request),
@@ -308,7 +308,7 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
     try:
         ecriture = moteur.enregistrer_ecriture(
             journal=parametrage.journal('achats'),
-            date_ecriture=timezone.now().date(),
+            date_ecriture=timezone.localdate(),
             libelle=f"Décaissement OP {op.numero} — {op.beneficiaire}",
             piece_justificative=op.numero,
             ordre_paiement_id=op.id,

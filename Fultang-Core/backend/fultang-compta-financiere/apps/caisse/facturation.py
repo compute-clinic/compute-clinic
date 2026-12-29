@@ -78,6 +78,13 @@ def exercice_du_jour():
     return moteur.exercice_pour(timezone.localdate())
 
 
+def _date_comptable(jour):
+    """`jour`, ou aujourd'hui si son exercice n'est plus ouvert : une vieille caisse se clôture toujours."""
+    from apps.comptabilite.models import ExerciceComptable
+    ouvert = ExerciceComptable.objects.filter(statut='ouvert', date_debut__lte=jour, date_fin__gte=jour).exists()
+    return jour if ouvert else timezone.localdate()
+
+
 def caisse_pour_operation(verrouiller=True):
     """Caisse ouverte du jour. Sans elle, aucune opération : c'est le verrou de la clôture (2.4)."""
     from apps.caisse.models import CaisseJournaliere
@@ -228,7 +235,9 @@ def facturer(*, patient_id, lignes, patient_nom='', visite_id='', motif='', par_
 def poser_recu(quittance, caisse, par_nom=''):
     """Validation d'un reçu : numéro de la série REC, caisse et auteur (2.1)."""
     if not quittance.numero_recu:
-        exercice = quittance.exercice or exercice_du_jour()
+        # L'exercice du jour où l'argent entre : une quittance préparée en décembre et validée
+        # en janvier appartient au nouvel exercice.
+        exercice = exercice_du_jour()
         quittance.exercice = exercice
         quittance.numero_recu = attribuer_numero('REC', exercice)
     quittance.caisse = caisse
@@ -503,7 +512,7 @@ def cloturer_caisse(caisse, *, solde_physique, motif_ecart='', par_nom=''):
                 lignes = [moteur.debit(tresorerie, ecart, caisse.motif_ecart),
                           moteur.credit(parametrage.compte('ecart_caisse_excedent'), ecart, caisse.motif_ecart)]
             moteur.enregistrer_ecriture(
-                journal=parametrage.journal('caisse'), date_ecriture=caisse.date,
+                journal=parametrage.journal('caisse'), date_ecriture=_date_comptable(caisse.date),
                 libelle=f"Écart de caisse du {caisse.date:%d/%m/%Y} — {caisse.motif_ecart}",
                 piece_justificative=f"CLOTURE-{caisse.id}", caisse_id=caisse.id, created_by_nom=par_nom,
                 lignes=lignes,

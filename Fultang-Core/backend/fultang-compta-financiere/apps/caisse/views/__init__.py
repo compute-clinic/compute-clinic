@@ -72,6 +72,8 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         ex_param = self.request.query_params.get('exercice')
         if ex_param:
             return qs.filter(exercice_id=ex_param)
+        if self.detail:  # un reçu désigné : en janvier, ceux de l'exercice écoulé restent accessibles
+            return qs
         ex = get_exercice_ouvert()
         if ex:
             return qs.filter(exercice=ex)
@@ -159,12 +161,12 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                 id_terminal=data.get('carte_terminal', ''),
             )
         elif mode == 'virement':
-            date_v = data.get('virement_date') or timezone.now().date().isoformat()
+            date_v = data.get('virement_date') or timezone.localdate().isoformat()
             try:
                 from datetime import date as date_cls
                 date_virement = date_cls.fromisoformat(str(date_v)[:10])
             except ValueError:
-                date_virement = timezone.now().date()
+                date_virement = timezone.localdate()
             VirementBancaire.objects.create(
                 quittance=quittance,
                 banque_emettrice=data.get('virement_banque', ''),
@@ -306,10 +308,18 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         if instance.est_validee:
             self._appliquer_validation_quittance(instance, self.request)
 
+    def _de_tous_les_exercices(self):
+        """Travail en attente : en janvier, celui de l'exercice écoulé doit rester visible, sinon il
+        serait oublié et bloquerait la clôture. ?exercice= restreint à un exercice."""
+        qs = super().get_queryset()
+        exercice = self.request.query_params.get('exercice')
+        return qs.filter(exercice_id=exercice) if exercice else qs
+
     @action(detail=False, methods=['get'], url_path='a_comptabiliser')
     def a_comptabiliser(self, request):
         """Quittances validées non encore comptabilisées — pour le comptable."""
-        qs = self.get_queryset().filter(est_validee=True, est_annulee=False, est_comptabilisee=False)
+        qs = self._de_tous_les_exercices().filter(
+            est_validee=True, est_annulee=False, est_comptabilisee=False, exercice__statut='ouvert')
         serializer = QuittanceListSerializer(qs, many=True)
         return Response({'nombre': qs.count(), 'quittances': serializer.data})
 
@@ -364,7 +374,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
                     return Response({'error': 'Cette quittance est déjà comptabilisée ou annulée.'}, status=400)
                 ecriture = moteur.enregistrer_ecriture(
                     journal=journal,
-                    date_ecriture=quittance.date_creation.date(),
+                    date_ecriture=timezone.localdate(quittance.date_validation or quittance.date_creation),
                     exercice=quittance.exercice,
                     libelle=f"Encaissement quittance {quittance.numero} — {quittance.motif}",
                     piece_justificative=quittance.numero,
@@ -399,7 +409,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='a_valider')
     def a_valider(self, request):
         """Quittances en attente de validation par le caissier."""
-        qs = self.get_queryset().filter(est_validee=False)
+        qs = self._de_tous_les_exercices().filter(est_validee=False)
         serializer = QuittanceListSerializer(qs, many=True)
         return Response(serializer.data)
 
@@ -455,9 +465,11 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='validees')
     def validees(self, request):
         """Quittances validées avec filtres optionnels (date_debut, date_fin, mode_paiement)."""
-        qs = self.get_queryset().filter(est_validee=True).order_by('-date_creation')
         date_debut = request.query_params.get('date_debut')
         date_fin = request.query_params.get('date_fin')
+        # Une période demandée peut remonter à l'exercice précédent.
+        qs = self._de_tous_les_exercices() if date_debut or date_fin else self.get_queryset()
+        qs = qs.filter(est_validee=True).order_by('-date_creation')
         mode_paiement = request.query_params.get('mode_paiement')
         if date_debut:
             qs = qs.filter(date_creation__date__gte=date_debut)
@@ -479,7 +491,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='du_jour')
     def du_jour(self, request):
-        today = timezone.now().date()
+        today = timezone.localdate()
         qs = self.get_queryset().filter(est_annulee=False, date_creation__date=today)
         total = qs.aggregate(t=Sum('montant'))['t'] or 0
         return Response({
@@ -492,7 +504,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='de_la_semaine')
     def de_la_semaine(self, request):
         from datetime import timedelta
-        debut = timezone.now().date() - timedelta(days=7)
+        debut = timezone.localdate() - timedelta(days=7)
         qs = self.get_queryset().filter(est_annulee=False, date_creation__date__gte=debut)
         total = qs.aggregate(t=Sum('montant'))['t'] or 0
         return Response({'nombre': qs.count(), 'total': float(total),
@@ -512,7 +524,7 @@ class QuittanceViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='statistiques')
     def statistiques(self, request):
         qs = self.get_queryset().filter(est_annulee=False)
-        today = timezone.now().date()
+        today = timezone.localdate()
         par_mode = {}
         for code, label in Quittance.MODE_PAIEMENT_CHOICES:
             sub = qs.filter(mode_paiement=code)
@@ -659,7 +671,7 @@ class ChequeViewSet(viewsets.ModelViewSet):
         if cheque.est_encaisse:
             return Response({'error': 'Ce chèque est déjà encaissé.'}, status=400)
         cheque.est_encaisse = True
-        cheque.date_encaissement = timezone.now().date()
+        cheque.date_encaissement = timezone.localdate()
         cheque.save()
         return Response({'message': 'Chèque encaissé.', 'cheque': ChequeDetailSerializer(cheque).data})
 
@@ -736,6 +748,13 @@ class CaisseJournaliereViewSet(viewsets.ReadOnlyModelViewSet):
 
         now = timezone.now()
         today = timezone.localdate(now)
+        try:  # une caisse ouverte sans exercice refuserait tous les encaissements, un par un
+            facturation.exercice_du_jour()
+        except DjangoValidationError as exc:
+            return Response({
+                'error': f"{exc.messages[0]} Demandez au comptable financier d'ouvrir l'exercice {today.year}.",
+                'code': 'EXERCICE_ABSENT',
+            }, status=400)
         # Anti-fraude : report automatique depuis la dernière clôture physique.
         last_fermee = _derniere_caisse_fermee()
         if last_fermee is not None:
@@ -900,7 +919,7 @@ def _generer_ecriture_depense_menue(depense):
             compte_charge = parametrage.compte('charges_diverses')
         moteur.enregistrer_ecriture(
             journal=parametrage.journal('caisse'),
-            date_ecriture=timezone.now().date(),
+            date_ecriture=timezone.localdate(),
             libelle=f"Dépense menue — {depense.motif}",
             piece_justificative=f"DM-{depense.id}",
             depense_menue_id=depense.id,
