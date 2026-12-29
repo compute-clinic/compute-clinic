@@ -778,3 +778,22 @@ Les anciennes adresses `/cashier/patients` et `/cashier/factures` mènent à la 
 - **Ajoutés** : `Frontend/src/Pages/Cashier/Encaissements.jsx` ; `NouvelleFactureModal.jsx` devient `NouvelEncaissementModal.jsx`
 - **Retirés** : `Cashier.jsx`, `PatientsPage.jsx` et `FacturesPatientsPage.jsx` du dossier `Pages/Cashier`
 - **API** : `GET /api/caissier/patients-en-attente/?avec_restes_dus=1`
+
+## 39. Quittances comptabilisées visibles, grand livre séparé, nouveaux décaissements
+
+**Quittances.** Une quittance émise par « Encaissements » est comptabilisée automatiquement ; la page « Comptabilisation » ne montrait que celles en attente, elle semblait donc perdue. Un deuxième onglet, « Déjà comptabilisées », les affiche avec le numéro de leur écriture.
+
+**Listes tronquées.** Le serveur envoie ses listes par pages de 20 et l'interface du comptable ne lisait que la première : le journal de 2025 montrait 20 écritures sur 162, et ses totaux étaient faux. Les listes sont maintenant lues en entier.
+
+**Grand livre.** Il a sa propre page et sa propre entrée de menu ; « Journaux comptables » garde le journal et le contrôle de continuité. Le grand livre de tous les comptes additionnait tous les exercices, soldes d'ouverture compris : il porte maintenant sur l'exercice choisi.
+
+**Décaissements.** Le comptable prépare une sortie d'argent sans facture fournisseur (nature, motif, bénéficiaire, montant, numéro de pièce, caisse ou banque) et peut ajouter une nature de dépense. Le directeur approuve ou refuse avec un motif, dans sa nouvelle page « Décaissements ». Le comptable paie ensuite avec son mot de passe : l'écriture et le budget suivent la nature choisie. Un ordre validé ne se modifie plus et ne se supprime plus.
+
+**Factures fournisseurs.** Payer une facture débite toujours le fournisseur. Avant, un paiement classé en « charge » comptait la dépense une deuxième fois et laissait la dette ouverte.
+
+À savoir : les ordres liés à une facture fournisseur gardent l'ancien circuit, où le comptable peut encore cliquer sur « Approuver ». Le fichier de la pièce justificative n'est pas enregistré, seulement son numéro.
+
+- **Ajoutés** : migration sorties `0007_decaissements_sans_facture.py`, `apps/sorties/tests_decaissements.py`, `config/pagination.py`, `Ecritures/GrandLivre.jsx`, `Achats/NouveauDecaissementModal.jsx`, `Director/DirectorDecaissements.jsx`
+- **API** : `GET /api/quittances/comptabilisees/`, `PATCH /api/ordres-paiement/{id}/refuser/`, `POST /api/ordres-paiement/` sans facture, `?page_size=` (500 au plus) sur les listes
+
+Tests : 8 nouveaux tests, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
