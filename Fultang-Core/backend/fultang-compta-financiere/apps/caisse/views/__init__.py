@@ -323,6 +323,23 @@ class QuittanceViewSet(viewsets.ModelViewSet):
         serializer = QuittanceListSerializer(qs, many=True)
         return Response({'nombre': qs.count(), 'quittances': serializer.data})
 
+    @action(detail=False, methods=['get'], url_path='comptabilisees')
+    def comptabilisees(self, request):
+        """Quittances déjà en comptabilité, avec leur pièce : une quittance de caisse l'est dès l'encaissement."""
+        from apps.comptabilite.models import EcritureComptable
+        qs = self._de_tous_les_exercices().filter(
+            est_validee=True, est_annulee=False, est_comptabilisee=True).order_by('-date_creation')
+        pieces = {}
+        for quittance_id, piece in EcritureComptable.objects.filter(
+                quittance_id__in=qs.values('id'), contre_passation_de__isnull=True,
+        ).order_by('id').values_list('quittance_id', 'numero_piece'):
+            pieces[quittance_id] = piece
+        lignes = QuittanceListSerializer(qs, many=True).data
+        for ligne in lignes:
+            ligne['numero_piece'] = pieces.get(ligne['id'])
+            ligne['automatique'] = ligne['facture'] is not None
+        return Response({'nombre': len(lignes), 'quittances': lignes})
+
     @action(detail=True, methods=['post'], url_path='generer_ecriture')
     def generer_ecriture(self, request, pk=None):
         """

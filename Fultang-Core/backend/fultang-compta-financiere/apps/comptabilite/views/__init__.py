@@ -431,6 +431,10 @@ class EcritureComptableViewSet(viewsets.ModelViewSet):
         ).select_related('ecriture', 'ecriture__journal', 'compte').order_by(
             'compte__numero_compte', 'ecriture__date_ecriture', 'id'
         )
+        # Un seul exercice, comme pour un compte isolé : sinon l'à-nouveau s'ajoute aux soldes de l'année d'avant.
+        ex_id = resolve_exercice_id(request, allow_historique=True)
+        if ex_id:
+            lignes_qs = lignes_qs.filter(ecriture__exercice_id=ex_id)
         if date_debut:
             lignes_qs = lignes_qs.filter(ecriture__date_ecriture__gte=date_debut)
         if date_fin:
