@@ -17,6 +17,7 @@ import {
     POSTE_CATEGORIES,
     POSTE_TO_FUNCTIONAL_SERVICE,
 } from '../../../constants/personnelPostes.js';
+import { POSTES_DIRECTION, categorieDuPoste, categorieImposee, serviceImpose } from '../../../constants/regleFormulairePersonnel.js';
 
 /**
  * Modal pour ajouter un nouveau personnel.
@@ -29,8 +30,6 @@ import {
  * ensuite (seule sa version hashée est stockée).
  * Si le poste est 'medecin', utilise l'endpoint /api/medecins/ avec le champ specialite.
  */
-// Comptes de direction et RH : rattachés à l'établissement, pas à un service.
-const POSTES_SANS_SERVICE = ['rh', 'admin', 'directeur'];
 
 export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = [], includeOnlyPostes = null, enablePapiers = false }) {
     const { t } = useTranslation();
@@ -61,6 +60,10 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
     }
 
     const posteUnique = filteredPostes.length === 1 && includeOnlyPostes?.length === 1 ? filteredPostes[0].value : '';
+    // Catégorie figée quand les postes proposés sont tous d'une même catégorie (P2).
+    const postesProposes = POSTES.filter((p) => (includeOnlyPostes?.length ? includeOnlyPostes.includes(p.value)
+        : !excludePostes.includes(p.value)));
+    const categorieFigee = categorieImposee(postesProposes);
     const [formData, setFormData] = useState({
         nom: '',
         prenom: '',
@@ -73,6 +76,9 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
         adresse: '',
         date_embauche: null,
     });
+    // Fenêtre « compte de direction » : le service Administration est figé avant même le choix du poste.
+    const posteDuService = formData.poste
+        || (postesProposes.length && postesProposes.every((p) => POSTES_DIRECTION.includes(p.value)) ? 'admin' : '');
 
     useEffect(() => {
         if (isOpen) {
@@ -119,6 +125,8 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
+        // Le poste fixe la catégorie affichée (une seule règle pour toutes les pages, P2).
+        if (name === 'poste' && value) setCategorie(categorieDuPoste(value));
         if (errors[name]) {
             setErrors(prev => ({ ...prev, [name]: null }));
         }
@@ -163,8 +171,10 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                 poste: formData.poste,
             };
 
-            if (formData.service && !POSTES_SANS_SERVICE.includes(formData.poste)) {
-                dataToSend.service = parseInt(formData.service, 10);
+            const serviceFige = serviceImpose(posteDuService, services);
+            const serviceEnvoye = serviceFige ? serviceFige.id : formData.service;
+            if (serviceEnvoye) {
+                dataToSend.service = parseInt(serviceEnvoye, 10);
             }
             if (formData.adresse?.trim()) {
                 dataToSend.adresse = formData.adresse.trim();
@@ -347,17 +357,21 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                         <p className="text-xs text-gray-500 mt-1">{t('services.phoneFormat')}</p>
                         {errors.contact && <p className="text-red-500 text-xs mt-1">{errors.contact}</p>}
                     </div>
-                    {!posteUnique && (
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Catégorie</label>
-                        <select value={categorie} onChange={(e) => { setCategorie(e.target.value); setFormData(prev => ({ ...prev, poste: '' })); }}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end">
-                            <option value="">Toutes</option>
-                            <option value="medical">{POSTE_CATEGORIES.medical.label}</option>
-                            <option value="admin">{POSTE_CATEGORIES.admin.label}</option>
-                        </select>
+                        {categorieFigee ? (
+                            <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
+                                {POSTE_CATEGORIES[categorieFigee]?.label}
+                            </div>
+                        ) : (
+                            <select value={categorie} onChange={(e) => { setCategorie(e.target.value); setFormData(prev => ({ ...prev, poste: '' })); }}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end">
+                                <option value="">Toutes</option>
+                                <option value="medical">{POSTE_CATEGORIES.medical.label}</option>
+                                <option value="admin">{POSTE_CATEGORIES.admin.label}</option>
+                            </select>
+                        )}
                     </div>
-                    )}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                             {t('personnel.position')} <span className="text-red-500">*</span>
@@ -382,19 +396,24 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                             {errors.specialite && <p className="text-red-500 text-xs mt-1">{errors.specialite}</p>}
                         </div>
                     )}
-                    {!POSTES_SANS_SERVICE.includes(formData.poste) && (
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.service')}</label>
-                        <select name="service" value={formData.service} onChange={handleChange}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end">
-                            <option value="">{services.length === 0 ? '— Aucun service —' : t('personnel.selectService')}</option>
-                            {services.map(s => {
-                                const sid = getServiceId(s);
-                                return <option key={sid} value={sid}>{s.nom_service}</option>;
-                            })}
-                        </select>
+                        {serviceImpose(posteDuService, services) ? (
+                            <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700"
+                                title="Les comptes de direction appartiennent au service Administration">
+                                {serviceImpose(posteDuService, services).nom}
+                            </div>
+                        ) : (
+                            <select name="service" value={formData.service} onChange={handleChange}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end">
+                                <option value="">{services.length === 0 ? '— Aucun service —' : t('personnel.selectService')}</option>
+                                {services.map(s => {
+                                    const sid = getServiceId(s);
+                                    return <option key={sid} value={sid}>{s.nom_service}</option>;
+                                })}
+                            </select>
+                        )}
                     </div>
-                    )}
                     <div className="col-span-2">
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.address')}</label>
                         <input type="text" name="adresse" value={formData.adresse} onChange={handleChange}

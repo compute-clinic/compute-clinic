@@ -54,10 +54,11 @@ export function AppHeader({ subtitle = APP_NAME, title, titleResolver, rightSlot
     ];
     const currentLang = languages.find((l) => l.code === i18n.language) || languages[0];
 
-    const dateLabel = now.toLocaleDateString('fr-FR', {
+    const localeDate = currentLang.code === 'en' ? 'en-GB' : 'fr-FR';
+    const dateLabel = now.toLocaleDateString(localeDate, {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
     });
-    const timeLabel = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeLabel = now.toLocaleTimeString(localeDate, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     return (
         <>

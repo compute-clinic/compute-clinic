@@ -159,11 +159,11 @@ export function AdminHomePage() {
                 </motion.div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    {/* Même animation que les accès rapides : la ligne glisse au survol, le cadre ne bouge pas. */}
                     <motion.div
                         initial={{ opacity: 0, x: -30 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ duration: 0.6, delay: 0.3 }}
-                        whileHover={{ y: -4, boxShadow: '0 12px 24px rgba(0,0,0,0.08)' }}
                         className="bg-white rounded-xl shadow-md p-6 border border-gray-100"
                     >
                         <div className="flex items-center gap-2 mb-4">
@@ -174,15 +174,22 @@ export function AdminHomePage() {
                             Le recrutement et l&apos;affectation du personnel sont faits par le responsable RH, depuis son propre espace.
                             Créez ici son compte s&apos;il n&apos;existe pas encore.
                         </p>
-                        <motion.button
-                            type="button"
-                            whileHover={{ scale: 1.04 }}
-                            whileTap={{ scale: 0.97 }}
+                        <motion.div
+                            whileHover={{ x: 6 }}
                             onClick={() => setRhModalOpen(true)}
-                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
+                            className="flex items-center gap-4 p-4 rounded-xl border border-gray-100 hover:border-primary-end/30 hover:shadow-md cursor-pointer transition-all group"
                         >
-                            Créer un compte RH
-                        </motion.button>
+                            <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-md">
+                                <UserCog className="w-6 h-6 text-white" />
+                            </div>
+                            <div className="flex-1">
+                                <h3 className="font-semibold text-gray-800 group-hover:text-primary-end transition-colors">
+                                    Créer un compte RH
+                                </h3>
+                                <p className="text-sm text-gray-500">Poste « Responsable RH », identifiants à transmettre</p>
+                            </div>
+                            <ArrowRight className="w-5 h-5 text-gray-300 group-hover:text-primary-end transition-colors" />
+                        </motion.div>
                     </motion.div>
 
                     {/* Quick Actions */}

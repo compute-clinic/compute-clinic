@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Modal, message } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { BACKEND_STATUTS } from '../../../constants/personnelPostes.js';
+import { BACKEND_STATUTS, POSTE_CATEGORIES } from '../../../constants/personnelPostes.js';
+import { categorieDuPoste, serviceImpose } from '../../../constants/regleFormulairePersonnel.js';
 import { User } from 'lucide-react';
 import { updatePersonnel } from '../../../services/personnelApi';
 import { getAllServices } from '../../../services/servicesApi';
@@ -99,9 +100,11 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                 statut: formData.statut
             };
 
-            // Envoyer service comme entier si selectionne
-            if (formData.service && formData.service !== '') {
-                dataToSend.service = parseInt(formData.service, 10);
+            // Compte de direction : service Administration imposé (même règle que l'ajout, P2).
+            const serviceFige = serviceImpose(formData.poste, services);
+            const serviceEnvoye = serviceFige ? serviceFige.id : formData.service;
+            if (serviceEnvoye && serviceEnvoye !== '') {
+                dataToSend.service = parseInt(serviceEnvoye, 10);
             } else {
                 dataToSend.service = null;  // Explicitement null si pas de service
             }
@@ -168,10 +171,13 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.position')}</label>
-                        <select name="poste" value={formData.poste} onChange={handleChange}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                            {POSTES.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                        </select>
+                        {/* Le poste ne change pas par cette fenêtre (il fixe le type de compte) ; la catégorie en découle. */}
+                        <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
+                            {POSTES.find((p) => p.value === formData.poste)?.label || formData.poste || '—'}
+                            <span className="block text-xs text-gray-500">
+                                {POSTE_CATEGORIES[categorieDuPoste(formData.poste)]?.label || ''}
+                            </span>
+                        </div>
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.status')}</label>
@@ -182,11 +188,17 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.service')}</label>
-                        <select name="service" value={formData.service} onChange={handleChange}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                            <option value="">{t('personnel.selectService')}</option>
-                            {services.map(s => <option key={s.id} value={s.id}>{s.nom_service}</option>)}
-                        </select>
+                        {serviceImpose(formData.poste, services) ? (
+                            <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
+                                {serviceImpose(formData.poste, services).nom}
+                            </div>
+                        ) : (
+                            <select name="service" value={formData.service} onChange={handleChange}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <option value="">{t('personnel.selectService')}</option>
+                                {services.map(s => <option key={s.id} value={s.id}>{s.nom_service}</option>)}
+                            </select>
+                        )}
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.address')}</label>

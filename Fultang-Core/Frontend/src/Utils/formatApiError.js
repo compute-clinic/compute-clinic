@@ -17,6 +17,22 @@ const FIELD_LABELS = {
     poste: 'Poste',
     service: 'Service',
     nb_places_total: 'Capacité',
+    nb_lits: 'Lits',
+    nb_etages: 'Niveaux',
+    etage: 'Étage',
+    batiment: 'Bâtiment',
+    numero: 'Numéro',
+    code: 'Code',
+    personnel_id: 'Agent',
+    type_contrat: 'Type de contrat',
+    salaire_base: 'Salaire de base',
+    date_debut: 'Date de début',
+    date_fin: 'Date de fin',
+    creneau: 'Créneau',
+    date: 'Date',
+    periode: 'Période',
+    commentaire: 'Commentaire',
+    type_conge: 'Type de congé',
     patient: 'Patient',
     motif: 'Motif',
     detail: 'Détail',
@@ -40,7 +56,9 @@ const formatFieldErrors = (data) => {
     if (!data || typeof data !== 'object') return null;
     const parts = [];
     Object.entries(data).forEach(([key, val]) => {
-        if (CLES_TECHNIQUES.has(key) || key.endsWith('_id')) return;
+        // Un identifiant technique (« visite_id ») ne se montre pas ; un refus portant sur un
+        // champ « …_id » (liste de messages, ex. personnel_id) se montre, avec son libellé.
+        if (CLES_TECHNIQUES.has(key) || (key.endsWith('_id') && !Array.isArray(val))) return;
         const label = FIELD_LABELS[key] || key.replace(/_/g, ' ');
         const msg = Array.isArray(val) ? val.join(' ') : String(val);
         if (MESSAGES_GENERAUX.has(key)) parts.unshift(msg);

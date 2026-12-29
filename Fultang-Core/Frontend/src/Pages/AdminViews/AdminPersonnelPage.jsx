@@ -119,6 +119,11 @@ export function AdminPersonnelPage() {
             const filtered = currentId
                 ? list.filter(p => String(p.id) !== currentId)
                 : list;
+            // Comptes de direction d'abord (ceux que cette page gère), puis par nom : un compte RH
+            // créé par la commande n'est plus perdu en dernière page (recette du 29/12, E7).
+            const rang = (p) => (POSTES_DIRECTION.includes(p.poste) ? 0 : 1);
+            filtered.sort((a, b) => rang(a) - rang(b)
+                || `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`, 'fr'));
             setPersonnel(filtered);
         } catch (error) {
             console.error('Error fetching personnel:', error);

@@ -833,3 +833,70 @@ Vérifié dans Chrome, front reconstruit : l'infirmière `marie.ateba` voit sa f
 
 - **Ajouté** : `Fultang-Core/Frontend/src/GlobalComponents/MonProfilModal.jsx`
 - **Modifié** : `Fultang-Core/Frontend/src/GlobalComponents/AppHeader.jsx`
+
+## 44. Personnel et infrastructures : drapeaux allumés par défaut (clôture du Sprint 2)
+
+J'ai allumé par défaut les trois drapeaux du sous-groupe, comme décidé à la clôture du Sprint 2 : `RH_PERMISSIONS_ENFORCED`, `INFRA_PERMISSIONS_ENFORCED` et `VALIDATE_SERVICE_ID` valent 1 si la variable n'est pas donnée (réglages et fichiers compose). Les tests restent indépendants de l'environnement : ils éteignent les drapeaux et chaque test de droits les allume lui-même. On éteint un drapeau avec la valeur 0. La position B (« seul le RH gère les agents ordinaires, la direction gère les comptes de direction ») s'applique donc partout.
+
+- **Modifié** : `Fultang-Core/backend/docker-compose.yml`, `Fultang-Core/backend/Gestion-Infrastructures/docker-compose.yml`, `Fultang-Core/backend/Gestion-Infrastructures/config/settings.py`, `config/permissions.py`, `Fultang-Core/backend/service-personnel/service_personnel/service_personnel/settings.py`, `api/permissions.py`
+
+## 45. Personnel : chef de service nommé par le directeur
+
+J'ai réservé la nomination du chef de service au directeur, comme demandé à la recette du 29/12 : le RH affecte les agents, le directeur nomme le chef parmi eux. Avant, le chef se changeait par la modification du service (champ `chef_email`), ouverte à toute la direction, sans contrôle.
+- Nouvelle action `POST /personnel/services/<id>/nommer-chef/` (`{"personnel_id": …}`, `null` retire le chef), réservée au directeur quand le drapeau RH est allumé. L'agent doit être actif et déjà affecté au service ; sinon 400 avec la raison.
+- Modifier `chef_service_id` ou `chef_email` par `PATCH /services/<id>/` est refusé (403) à qui n'est pas directeur.
+- Le service garde qui a nommé et quand (`chef_nomme_par_id`, `date_nomination_chef`, migration 0014).
+- La fiche détaillée d'un service (administrateur, directeur) restait à 0 : elle relisait `.data` sur une réponse qui est déjà une liste. Elle montre maintenant l'effectif, l'effectif par poste, les agents et, chez le directeur, le choix du chef.
+
+Le « décret » d'un service reste à préciser avec l'équipe.
+
+- **Modifié** : `api/views.py`, `api/models.py`, `api/serializers.py`, `Frontend/src/Pages/AdminViews/Services/ServiceStatsModal.jsx`, `AdminServicesPage.jsx`, `Pages/Infrastructure/RhServicesPage.jsx`
+- **Ajouté** : `api/migrations/0014_rh_contrats_conges_planning_paie.py` (partie service), `api/tests_rh.py` (`NominationChefTests`)
+
+## 46. Personnel : contrats, congés, planning et paie (RG-PI-02, BF-32, RH-3)
+
+J'ai construit la gestion RH qui manquait (la feuille de route la classait en priorité 2) :
+- **Contrats** (`/personnel/contrats/`) : CDI, CDD, stage, vacation, prestation ; un seul contrat en cours par agent ; date de fin obligatoire hors CDI ; « terminer » ou « résilier » plutôt que supprimer.
+- **Congés** (`/personnel/conges/`) : l'agent demande pour lui-même (depuis « Mon profil »), le RH approuve ou refuse (motif obligatoire) ; chevauchements refusés ; droit annuel (`CONGE_JOURS_ANNUELS`, 18 jours par défaut) contrôlé à l'approbation ; solde par agent.
+- **Planning** (`/personnel/planning/`) : créneaux matin, soir, nuit, garde 24 h par agent, jour et service ; refus d'un agent en congé ou non actif, d'un doublon, d'un autre créneau un jour de garde.
+- **Paie** (`/personnel/paie/`) : calcul d'un mois (`calculer`) depuis le contrat (au prorata des jours sous contrat), les primes et les congés sans solde, cotisation sociale salariale (`PAIE_TAUX_COTISATION_SALARIE` 4,2 %, plafond `PAIE_PLAFOND_COTISATION` 750 000 FCFA) ; une fiche validée ne se recalcule plus. Pas encore d'impôt sur le revenu ni d'envoi `paie.calculee` à la comptabilité financière.
+- **Tableau de bord RH** (`/personnel/tableau-rh/`) : chiffres de l'accueil RH en un appel.
+
+Droits : le RH et la direction lisent tout et écrivent ; un autre agent ne voit que ses propres contrats, congés, créneaux et fiches validées. Les transactions sont ouvertes sur la base de l'établissement (`router.db_for_write`), pas sur `default` ; même correction dans `ensure_rh_account`.
+
+Écrans : accueil RH refait (chiffres, congés à décider, échéances de contrat, absents du jour, accès rapides) ; pages « Contrats », « Congés », « Planning » (grille de la semaine par service), « Paie » ; dossier RH d'un agent (contrat, congés, paie) depuis la liste du personnel, où les boutons « Papiers » et « Modifier » deviennent des icônes ; onglets « Mes congés », « Mon planning », « Mes fiches de paie » dans « Mon profil ». Les données de démonstration ajoutent des contrats, deux congés et le planning de la semaine aux comptes de démonstration, sans toucher à l'existant.
+
+Vérifié : 29 nouveaux tests ; personnel 150 tests OK ; essai par la passerelle (paie de décembre : 19 fiches, Jean Dupont 650 000 + 60 000 de prime − 29 820 = 680 180 FCFA) ; écrans vus dans Chrome.
+
+- **Ajouté** : `api/rh_views.py`, `api/rh_paie.py`, `api/tests_rh.py`, `Frontend/src/services/rhApi.js`, `Pages/Infrastructure/DossierRhModal.jsx`, `RhPageCadre.jsx`, `RhContratsPage.jsx`, `RhCongesPage.jsx`, `RhPlanningPage.jsx`, `RhPaiePage.jsx`
+- **Modifié** : `api/models.py`, `api/urls.py`, `service_personnel/settings.py`, `seed_data.py`, `api/management/commands/ensure_rh_account.py`, `Pages/Infrastructure/RhHomePage.jsx`, `RhPersonnelPage.jsx`, `infrastructureNavLink.js`, `GlobalComponents/MonProfilModal.jsx`, `Router/AppRouter.jsx`, `Router/appRouterPaths.js`, `constants/apiRoutes.js`
+
+## 47. Infrastructures : bâtiment validé par le directeur, étages uniques, numéro de salle déduit, lits réels (HOS-3, SAL-1, SAL-2)
+
+J'ai refait le modèle des infrastructures, que la recette du 29/12 jugeait seulement visuel (D8, P3) :
+- **Bâtiment** : statut « demandé », « validé », « rejeté », « hors service » ; l'administrateur demande, le directeur valide (les étages du rez-de-chaussée au dernier niveau sont créés) ou rejette avec motif ; une demande corrigée repart chez le directeur ; un bâtiment validé ne se supprime pas, il se met hors service (refusé si un lit est occupé). Code court (A, B…) attribué s'il n'est pas donné.
+- **Étage** : un seul étage par numéro dans un bâtiment (contrainte en base), nom déduit (« Rez-de-chaussée », « 2e étage ») ; seulement dans un bâtiment validé ; supprimable s'il n'a pas de salle.
+- **Salle** : numéro calculé depuis l'étage (3e étage → 301, 302…), unique dans l'étage, affiché avec le code du bâtiment (`A-301`) ; étage obligatoire (fini le bâtiment « Hôpital Central » créé en secret) ; supprimable si aucun lit n'est occupé ; liste triée par bâtiment, étage, numéro.
+- **Lit** (nouvelle entité) : libre, occupé, en nettoyage, hors service ; créés et retirés avec le nombre de lits de la salle (jamais un lit occupé) ; `POST /lits/occuper/` (409 si le lit n'est pas libre) et `POST /lits/liberer/` (le lit passe en nettoyage) ; « prêt » le remet libre ; places disponibles et statut « occupée » de la salle tenus à jour par les lits.
+- **Lien avec le suivi médical** : l'affectation d'un lit à l'hospitalisation (`assigner-chambre`, `confirmer`) occupe d'abord le lit dans les infrastructures ; un lit pris ou des infrastructures muettes refusent l'affectation, rien n'est enregistré. La sortie (validation financière, ou « pas d'hospitalisation ») libère le lit ; un échec n'empêche pas la sortie et est signalé (`avertissement_lit`). Réglage `LITS_INFRASTRUCTURES` (1 par défaut). Le client interne rend maintenant le corps des refus.
+- **Reprise des données** (migration 0007, non atomique) : bâtiments existants validés et codés, étage en double du « BATIMENT DE TEST » fusionné, numéros en double renumérotés, un lit libre par lit déclaré (12 lits).
+
+Écrans : page « Infrastructures » refaite (salles et lits avec leurs icônes d'état et actions, bâtiments avec validation du directeur, étages par bâtiment, vue d'ensemble avec les lits) ; formulaires avec messages sous chaque champ, dont la capacité (I2), et l'erreur du serveur dans la fenêtre ; fenêtre de l'infirmière : salles du service ayant un lit libre, vrais lits libres, code de salle affiché (« Chambre 5 » à la place de 301, D8) ; l'ancienne adresse `/admin/room-list` renvoie à la page « Infrastructures » (P4).
+
+Vérifié : infrastructures 92 tests OK (23 nouveaux), suivi médical 6 nouveaux tests OK (les 13 échecs du suivi médical existaient avant, à l'identique) ; essai réel par la passerelle : affectation → lit 2 de A-301 occupé, second séjour sur ce lit refusé (409), sortie → lit en nettoyage, « prêt » → libre ; séjour d'essai supprimé.
+
+- **Ajouté** : `Gestion-Infrastructures/infrastructures/lits.py`, `migrations/0007_lits_batiments_valides_numerotation.py`, `tests_refonte.py`, `Medical-Monitoring/backend/medical_workflow/lits_infrastructures.py`, `medical_workflow/tests/test_lits_infrastructures.py`
+- **Modifié** : `infrastructures/models.py`, `serializers.py`, `views.py`, `urls.py`, `tests.py`, `seed_infrastructure.py`, `management/commands/seed_tenant_demo.py`, `Medical-Monitoring/backend/medical_workflow/views.py`, `core/interne/client.py`, `core/interne/routes.py`, `core/settings.py`, `Frontend/src/Pages/AdminViews/AdminChambresPage.jsx`, `Infrastructures/ArborescenceInfrastructures.jsx`, `Pages/Nurse/NurseAssignRoomModal.jsx`, `services/nurseApi.js`, `services/infrastructureApi.js`, `Router/AppRouter.jsx`
+- **Supprimé** : `Frontend/src/Pages/AdminViews/AdminHospitalRooms.jsx`
+
+## 48. Interface : corrections de la recette du 29/12
+
+- Fenêtres d'ajout et de modification d'un agent : une seule règle (`constants/regleFormulairePersonnel.js`) ; la catégorie découle du poste et se fige quand les postes proposés sont d'une seule catégorie ; un compte de direction a le service « Administration », figé (P2). Le poste ne change plus par la fenêtre de modification (il fixe le type de compte).
+- Page « Personnel » de la direction : comptes de direction en tête, puis par nom ; le RH créé par la commande n'est plus perdu en dernière page (E7).
+- Affectation d'un agent à un service : confirmation avant, message après (P6).
+- Carte « Compte responsable RH » de l'accueil de l'administrateur : même animation que les accès rapides (R4).
+- Messages d'erreur : un refus portant sur un champ « …_id » (ex. `personnel_id`) s'affiche au lieu d'être masqué ; libellés des nouveaux champs.
+- Langue (interface commune) : les composants antd et les dates suivent la langue choisie (avant : « December 2026 » à l'écran français) ; la date de l'en-tête aussi. Le sélecteur marche, mais seuls les textes passés par la traduction changent : décision d'équipe à prendre (traduire ou retirer le sélecteur).
+
+- **Ajouté** : `Frontend/src/constants/regleFormulairePersonnel.js`
+- **Modifié** : `Pages/AdminViews/Personnel/AddPersonnelModal.jsx`, `EditPersonnelModal.jsx`, `AdminPersonnelPage.jsx`, `AdminHomePage.jsx`, `Pages/Infrastructure/RhServicesPage.jsx`, `Utils/formatApiError.js`, `App.jsx`, `GlobalComponents/AppHeader.jsx`
