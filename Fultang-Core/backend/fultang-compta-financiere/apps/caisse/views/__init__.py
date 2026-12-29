@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from config.permissions import HasFunctionalServiceEnabled, PeutCorrigerEncaissement, PeutEncaisser
+from config.permissions import HasFunctionalServiceEnabled, PeutCorrigerEncaissement, PeutEncaisser, PeutEnregistrerDepense
 
 from apps.caisse.models import (
     Quittance, Cheque, PaiementMobile, PaiementCarte, VirementBancaire,
@@ -917,7 +917,7 @@ def _generer_ecriture_depense_menue(depense):
 
 class DepenseMenueViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
     """Une dépense enregistrée a son écriture : elle ne se modifie ni ne se supprime."""
-    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser]
+    permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('CAISSE'), PeutEncaisser, PeutEnregistrerDepense]
     queryset = DepenseMenue.objects.select_related('caisse', 'categorie_sortie')
     serializer_class = DepenseMenueSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]

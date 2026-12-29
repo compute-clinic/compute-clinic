@@ -10,6 +10,7 @@ import {
 import AccountantLayout from '../AccountantLayout';
 import AccountantPageHeader from '../AccountantPageHeader';
 import { Send } from 'lucide-react';
+import DepensesMenues from './DepensesMenues.jsx';
 import { getOrdresPaiement, executerOrdrePaiement } from '../../../services/accountantApi';
 
 const { TabPane } = Tabs;
@@ -274,6 +275,10 @@ export const DecaissementsPage = () => {
                                 scroll={{ x: 900 }}
                             />
                         </Card>
+                    </TabPane>
+
+                    <TabPane tab={<span><WalletOutlined /> Dépenses menues</span>} key="depenses">
+                        <DepensesMenues />
                     </TabPane>
                 </Tabs>
 

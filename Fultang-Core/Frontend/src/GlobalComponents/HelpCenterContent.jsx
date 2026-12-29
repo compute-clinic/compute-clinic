@@ -46,7 +46,7 @@ export function HelpCenterContent({ showBack = true }) {
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
             <h3 className="text-lg font-medium mb-2">Caisse journalière</h3>
-            <p className="text-gray-600 text-sm">Ouverture, fermeture, dépenses menues, écart de caisse.</p>
+            <p className="text-gray-600 text-sm">Ouverture, fermeture, écart de caisse.</p>
           </div>
           <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
             <h3 className="text-lg font-medium mb-2">Factures patients</h3>

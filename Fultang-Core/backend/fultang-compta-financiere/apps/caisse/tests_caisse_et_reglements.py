@@ -372,7 +372,7 @@ class ClotureTests(BaseCaisse, TestCase):
     def journee(self):
         """Ouverture 50 000, encaissements 200 000, décaissements 30 000."""
         self.encaisser(self.facture(200000), 200000)
-        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 30000, 'motif': 'Carburant'})
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 30000, 'motif': 'Carburant'}, 'ComptableFinancier')
         self.assertEqual(r.status_code, 201, r.content)
 
     def test_solde_theorique_et_ecart_comptabilise(self):
@@ -405,7 +405,7 @@ class ClotureTests(BaseCaisse, TestCase):
         self.assertEqual(self.fermer(solde_physique=50000).status_code, 200)
         self.assertEqual(self.encaisser(facture, 10000).json()['code'], 'CAISSE_FERMEE')
         self.assertEqual(self.appel('post', f"quittances/{attente['id']}/valider/").json()['code'], 'CAISSE_FERMEE')
-        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 100, 'motif': 'Taxi'})
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 100, 'motif': 'Taxi'}, 'ComptableFinancier')
         self.assertEqual((r.status_code, r.json()['code'], DepenseMenue.objects.count()), (400, 'CAISSE_FERMEE', 0))
         self.assertEqual(self.appel('patch', f'caisse-journaliere/{self.caisse.id}/', {'statut': 'ouverte'}).status_code, 405)
         self.assertEqual(self.appel('delete', f'caisse-journaliere/{self.caisse.id}/').status_code, 405)
@@ -450,8 +450,13 @@ class ClotureTests(BaseCaisse, TestCase):
         self.assertEqual(CaisseJournaliere.get_ouverte().recalculer_solde_theorique(), 50000)
         self.assertEqual(self.caisse.recalculer_solde_theorique(), 60000)  # la caisse clôturée ne bouge plus
 
+    def test_le_caissier_n_enregistre_aucune_depense(self):
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 100, 'motif': 'Taxi'}, 'Caissier')
+        self.assertEqual((r.status_code, DepenseMenue.objects.count()), (403, 0))
+        self.assertEqual(self.appel('get', 'depenses-menues/').status_code, 200)
+
     def test_sortie_superieure_au_contenu_refusee(self):
-        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 50001, 'motif': 'Achat'})
+        r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 50001, 'motif': 'Achat'}, 'ComptableFinancier')
         self.assertEqual(r.json()['code'], 'CAISSE_INSUFFISANTE')
 
     def executer(self, op, mot_de_passe='bon', role='ComptableFinancier', verification=None):

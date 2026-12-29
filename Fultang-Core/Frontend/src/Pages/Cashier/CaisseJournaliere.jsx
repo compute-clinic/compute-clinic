@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
     Card, Table, Button, Form, InputNumber, Row, Col, Statistic,
-    Space, Tag, message, Alert, Input, Modal, Tabs, Tooltip, Badge, Divider, Select, DatePicker, AutoComplete
+    Space, Tag, message, Alert, Input, Modal, Tabs, Tooltip, Badge, Divider, Select, DatePicker
 } from 'antd';
 import {
-    WalletOutlined, LockOutlined, UnlockOutlined, PlusOutlined,
+    WalletOutlined, LockOutlined, UnlockOutlined,
     AlertOutlined, HistoryOutlined, InfoCircleOutlined, CheckCircleOutlined,
-    ExclamationCircleOutlined, MinusCircleOutlined, SyncOutlined
+    ExclamationCircleOutlined, SyncOutlined
 } from '@ant-design/icons';
 import { CashierLayout } from './components/CashierLayout.jsx';
 import { CashierPageHeader } from './components/CashierPageHeader.jsx';
@@ -14,10 +14,8 @@ import { Wallet } from 'lucide-react';
 import { useAuthentication } from '../../Utils/Provider.jsx';
 import {
     getCaissesJournalieres, ouvrirCaisse, fermerCaisse,
-    getDepensesMenues, createDepenseMenue,
     getInventairesCaisse, cloreInventaire, getDernierSoldeCaisse
 } from '../../services/accountantApi';
-import { MOTIFS_DEPENSE_MENUE } from '../../constants/motifsCaisse.js';
 
 const { TabPane } = Tabs;
 const { Option } = Select;
@@ -45,7 +43,6 @@ export const CaisseJournalierePage = () => {
     const { userData } = useAuthentication();
     const [loading, setLoading] = useState(false);
     const [caisses, setCaisses] = useState([]);
-    const [depenses, setDepenses] = useState([]);
     const [inventaires, setInventaires] = useState([]);
     const [activeCaisse, setActiveCaisse] = useState(null);
     // Solde de report autoritaire renvoyé par le backend (source unique de vérité)
@@ -53,11 +50,9 @@ export const CaisseJournalierePage = () => {
 
     const [openModalVisible, setOpenModalVisible] = useState(false);
     const [closeModalVisible, setCloseModalVisible] = useState(false);
-    const [depenseModalVisible, setDepenseModalVisible] = useState(false);
 
     const [openForm] = Form.useForm();
     const [closeForm] = Form.useForm();
-    const [depenseForm] = Form.useForm();
 
     const fetchData = async () => {
         setLoading(true);
@@ -74,8 +69,6 @@ export const CaisseJournalierePage = () => {
                 console.warn('Solde de report non chargé:', e);
                 setReportSolde({ has_report: false, solde_ouverture: null });
             }
-            const dRes = await getDepensesMenues();
-            setDepenses(dRes || []);
             const iRes = await getInventairesCaisse();
             setInventaires(iRes || []);
         } catch (error) {
@@ -194,25 +187,6 @@ const hasAutoReport = reportSolde.has_report === true &&
         }
     };
 
-    const handleCreateDepense = async (values) => {
-        if (!activeCaisse) {
-            message.warning("Veuillez d'abord ouvrir la caisse du jour.");
-            return;
-        }
-        try {
-            setLoading(true);
-            await createDepenseMenue({ caisse: activeCaisse.id, montant: values.montant, motif: values.motif });
-            message.success("Dépense enregistrée — visible dans Historique financier et Rapport (onglet Journal des flux).");
-            setDepenseModalVisible(false);
-            depenseForm.resetFields();
-            fetchData();
-        } catch (error) {
-            message.error(error.response?.data?.error || "Erreur lors de l'enregistrement de la dépense.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const handleCloreInventaire = async (id) => {
         try {
             setLoading(true);
@@ -322,15 +296,6 @@ const hasAutoReport = reportSolde.has_report === true &&
         }
     ];
 
-    const depenseColumns = [
-        { title: 'Date & Heure', dataIndex: 'date_creation', key: 'date', render: d => new Date(d).toLocaleString('fr-FR') },
-        { title: 'Motif / Description', dataIndex: 'motif', key: 'motif' },
-        {
-            title: 'Montant Sorti', dataIndex: 'montant', key: 'montant',
-            render: m => <span style={{ color: '#f5222d', fontWeight: 600 }}>{formatFCFA(m)}</span>
-        }
-    ];
-
     const invColumns = [
         { title: 'Période', key: 'periode', render: (_, r) => `${r.mois}/${r.annee}` },
         { title: 'Solde Comptable (Système)', dataIndex: 'solde_comptable', key: 'sc', render: m => formatFCFA(m) },
@@ -352,7 +317,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                 <CashierPageHeader
                     icon={Wallet}
                     title="Caisse journalière & inventaires"
-                    subtitle="Supervision de la journée de caisse, dépenses menues et inventaires périodiques."
+                    subtitle="Ouverture, clôture de la caisse et inventaires périodiques."
                     actions={(
                         <Button icon={<SyncOutlined />} onClick={fetchData} loading={loading}>
                             Actualiser
@@ -375,7 +340,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                                     <Tag color="purple" style={{ marginTop: 2 }}>THÉORIQUE</Tag>
                                     <span style={{ fontSize: 12, color: '#555' }}>
-                                        Calculé <strong>automatiquement</strong> par le système = Ouverture + Encaissements − Dépenses.
+                                        Calculé <strong>automatiquement</strong> par le système = Ouverture + Encaissements − Sorties faites par le comptable.
                                         <br />Le caissier <strong>ne peut pas modifier</strong> ce chiffre.
                                     </span>
                                 </div>
@@ -472,13 +437,6 @@ const hasAutoReport = reportSolde.has_report === true &&
                                             Calculé automatiquement • Non modifiable par le caissier
                                         </div>
                                     </div>
-                                    <Button
-                                        type="dashed"
-                                        icon={<PlusOutlined />}
-                                        onClick={() => setDepenseModalVisible(true)}
-                                    >
-                                        Déclarer Dépense Menue
-                                    </Button>
                                 </div>
                             </Card>
                         </Col>
@@ -507,27 +465,6 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 loading={loading}
                                 locale={{ emptyText: "Aucun historique de caisse." }}
                                 rowClassName={(record) => record.ecart !== null && record.ecart !== undefined && record.ecart < 0 ? 'ant-table-row-danger' : ''}
-                            />
-                        </Card>
-                    </TabPane>
-
-                    <TabPane
-                        tab={<span><MinusCircleOutlined /> Petites Dépenses de Caisse</span>}
-                        key="depenses"
-                    >
-                        <Alert
-                            type="warning"
-                            message="Chaque dépense déclarée ici est déduite automatiquement du solde théorique. Le système enregistre l'heure et l'auteur."
-                            showIcon
-                            style={{ marginBottom: 16 }}
-                        />
-                        <Card style={{ borderRadius: 8 }}>
-                            <Table
-                                dataSource={depenses}
-                                columns={depenseColumns}
-                                rowKey="id"
-                                loading={loading}
-                                locale={{ emptyText: "Aucune dépense de petite caisse déclarée." }}
                             />
                         </Card>
                     </TabPane>
@@ -714,59 +651,6 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 <Button onClick={() => setCloseModalVisible(false)}>Annuler</Button>
                                 <Button type="primary" danger htmlType="submit" loading={loading}>
                                     Fermer la Caisse & Calculer l'Écart
-                                </Button>
-                            </Space>
-                        </Form.Item>
-                    </Form>
-                </Modal>
-
-                {/* MODAL: Dépense Menue */}
-                <Modal
-                    title={<><PlusOutlined /> Déclarer une Dépense Menue de Caisse</>}
-                    open={depenseModalVisible}
-                    onCancel={() => setDepenseModalVisible(false)}
-                    footer={null}
-                >
-                    <Alert
-                        type="warning"
-                        showIcon
-                        message="Cette dépense sera automatiquement déduite du solde théorique. Elle est enregistrée avec votre identifiant et l'heure exacte."
-                        style={{ marginBottom: 16 }}
-                    />
-                    <Form form={depenseForm} layout="vertical" onFinish={handleCreateDepense}>
-                        <Form.Item
-                            name="motif"
-                            label="Motif / Description de la dépense"
-                            rules={[{ required: true, message: 'Décrivez la raison de cette dépense' }]}
-                        >
-                            <AutoComplete
-                                options={MOTIFS_DEPENSE_MENUE.map((m) => ({ value: m }))}
-                                filterOption={(input, option) =>
-                                    (option?.value || '')
-                                        .toLowerCase()
-                                        .includes((input || '').toLowerCase())
-                                }
-                                placeholder="Rechercher ou saisir un motif…"
-                            />
-                        </Form.Item>
-                        <Form.Item
-                            name="montant"
-                            label="Montant Sorti"
-                            rules={[{ required: true, message: 'Entrez le montant exact' }]}
-                        >
-                            <InputNumber
-                                style={{ width: '100%' }}
-                                min={1}
-                                step={500}
-                                formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}
-                                addonAfter="FCFA"
-                            />
-                        </Form.Item>
-                        <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
-                            <Space>
-                                <Button onClick={() => setDepenseModalVisible(false)}>Annuler</Button>
-                                <Button type="primary" htmlType="submit" loading={loading}>
-                                    Enregistrer la Dépense
                                 </Button>
                             </Space>
                         </Form.Item>

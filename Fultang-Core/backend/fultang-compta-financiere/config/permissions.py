@@ -121,6 +121,14 @@ class PeutDecaisser(BasePermission):
         return 'Caissier' not in roles or bool(roles & {'ComptableFinancier', 'Admin'})
 
 
+class PeutEnregistrerDepense(PeutDecaisser):
+    """Dépense menue : une sortie d'argent, donc pas pour le caissier ; il peut la consulter."""
+    message = "Le caissier n'enregistre que des entrées d'argent : la dépense est saisie par le comptable financier."
+
+    def has_permission(self, request, view):
+        return request.method in ('GET', 'HEAD', 'OPTIONS') or super().has_permission(request, view)
+
+
 class PeutCorrigerEncaissement(BasePermission):
     """
     Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.
