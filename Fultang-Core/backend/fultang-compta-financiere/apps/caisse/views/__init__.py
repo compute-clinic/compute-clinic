@@ -736,15 +736,6 @@ class CaisseJournaliereViewSet(viewsets.ReadOnlyModelViewSet):
 
         now = timezone.now()
         today = timezone.localdate(now)
-        if ((request.data.get('type_periode') or 'journee').strip() == 'journee' and CaisseJournaliere.objects.filter(
-                date=today, statut='fermee', libelle_periode__startswith='Journée standard').exists()):
-            # 2.4 : la journée clôturée est verrouillée. Une garde ou une période nommée reste possible.
-            return Response({
-                'error': (f"La caisse de la journée du {today:%d/%m/%Y} est déjà clôturée : elle ne se rouvre pas. "
-                          "Pour encaisser encore aujourd'hui (garde, relève), ouvrez une garde ou une période personnalisée."),
-                'code': 'JOURNEE_CLOTUREE',
-            }, status=400)
-
         # Anti-fraude : report automatique depuis la dernière clôture physique.
         last_fermee = _derniere_caisse_fermee()
         if last_fermee is not None:
@@ -796,6 +787,11 @@ class CaisseJournaliereViewSet(viewsets.ReadOnlyModelViewSet):
             periode_debut = timezone.make_aware(datetime.combine(today, time_cls(7, 0)))
             periode_fin_prevue = timezone.make_aware(datetime.combine(today, time_cls(19, 0)))
             libelle = 'Journée standard (07h–19h)'
+            # La caisse clôturée reste verrouillée ; une nouvelle caisse prend la suite le même jour,
+            # avec l'argent compté à la clôture comme solde d'ouverture.
+            deja = CaisseJournaliere.objects.filter(date=today, libelle_periode__startswith=libelle).count()
+            if deja:
+                libelle += f' — ouverture n° {deja + 1}'
 
         caisse = CaisseJournaliere.objects.create(
             date=today,

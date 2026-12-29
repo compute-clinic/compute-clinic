@@ -390,16 +390,21 @@ class ClotureTests(BaseCaisse, TestCase):
         self.assertEqual(self.appel('delete', f'caisse-journaliere/{self.caisse.id}/').status_code, 405)
         self.assertEqual(self.fermer(solde_physique=50000).status_code, 400)
 
-    def test_journee_cloturee_ne_se_rouvre_pas_mais_une_garde_oui(self):
+    def test_nouvelle_caisse_standard_le_meme_jour(self):
+        """La caisse clôturée reste verrouillée ; une nouvelle prend la suite le même jour."""
         CaisseJournaliere.objects.all().delete()
         self.assertEqual(self.ouvrir(solde_ouverture=50000).status_code, 201)
-        caisse = CaisseJournaliere.objects.get()
+        matin = CaisseJournaliere.objects.get()
         self.encaisser(self.facture(200000), 200000)
-        self.assertEqual(self.fermer(caisse, solde_physique=250000).status_code, 200)
-        self.assertEqual(self.ouvrir().json()['code'], 'JOURNEE_CLOTUREE')
-        self.assertEqual(self.ouvrir(type_periode='garde_24h').status_code, 201)
+        self.assertEqual(self.fermer(matin, solde_physique=250000).status_code, 200)
+        r = self.ouvrir()
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIn('ouverture n° 2', r.json()['libelle_periode'])
         # Les reçus du matin ne comptent qu'une fois (avant : 450 000).
-        self.assertEqual(CaisseJournaliere.get_ouverte().recalculer_solde_theorique(), 250000)
+        self.encaisser(self.facture(1000), 1000)
+        self.assertEqual(CaisseJournaliere.get_ouverte().recalculer_solde_theorique(), 251000)
+        matin.refresh_from_db()
+        self.assertEqual((matin.statut, matin.recalculer_solde_theorique()), ('fermee', 250000))
 
     def test_anciens_recus_sans_caisse_non_comptes_deux_fois(self):
         Quittance.objects.create(montant=9000, motif='Ancien', type_recette='autre', mode_paiement='especes',
