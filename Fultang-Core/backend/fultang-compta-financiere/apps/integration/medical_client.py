@@ -1028,6 +1028,47 @@ def search_patients(query: str, auth_header: str | None = None) -> list[dict]:
     return result
 
 
+PATIENTS_PAR_PAGE = 20
+
+
+def lister_patients(recherche: str = '', page: int = 1, auth_header: str | None = None) -> dict:
+    """Tous les patients, page par page, pour la caisse ; `recherche` : nom, matricule ou téléphone.
+
+    Suivi médical injoignable : les patients déjà connus de la comptabilité (`complet` = False).
+    """
+    from django.db.models import Count, Q, Sum
+    from apps.caisse.models import FacturePatient
+    from apps.messaging.patient_cache import PatientCache
+
+    recherche = (recherche or '').strip()
+    donnees = _get(f"{ROUTES_MEDICAL['patients']}?page={page}&page_size={PATIENTS_PAR_PAGE}&search={quote(recherche)}",
+                   token=_extract_bearer_token(auth_header))
+    complet = isinstance(donnees, dict) and 'results' in donnees
+    if complet:
+        total = donnees.get('count', 0)
+        patients = [{
+            'id': str(p['id']), 'nom': p.get('nom') or '', 'prenom': p.get('prenom') or '',
+            'matricule': p.get('matricule') or '', 'date_naissance': p.get('date_naissance'),
+            'age': _patient_age(p.get('date_naissance')),
+        } for p in donnees['results']]
+    else:
+        qs = PatientCache.objects.order_by('nom', 'prenom')
+        if recherche:
+            qs = qs.filter(Q(nom__icontains=recherche) | Q(prenom__icontains=recherche)
+                           | Q(matricule__icontains=recherche))
+        total, debut = qs.count(), (page - 1) * PATIENTS_PAR_PAGE
+        patients = [{'id': p.patient_id, 'nom': p.nom, 'prenom': p.prenom, 'matricule': p.matricule,
+                     'date_naissance': None, 'age': None} for p in qs[debut:debut + PATIENTS_PAR_PAGE]]
+
+    dus = {f['patient_id']: f for f in FacturePatient.objects.filter(
+        patient_id__in=[p['id'] for p in patients], solde__gt=0,
+    ).order_by().values('patient_id').annotate(nb=Count('id'), reste=Sum('solde'))}
+    for p in patients:
+        du = dus.get(p['id'], {})
+        p['nb_factures_dues'], p['reste_du_factures'] = du.get('nb', 0), int(du.get('reste') or 0)
+    return {'count': total, 'page': page, 'page_size': PATIENTS_PAR_PAGE, 'complet': complet, 'data': patients}
+
+
 def _fallback_patients(auth_header: str | None = None) -> list[dict]:
     """Cache local uniquement si Medical est inaccessible — patients avec impayés réels."""
     from apps.messaging.patient_cache import PatientCache

@@ -136,6 +136,7 @@ export const ROUTES = {
         caisseJournaliereOuvrir: '/caisse-journaliere/ouvrir/',
         caissierFicheEncaissement: (patientId) => `/caissier/${patientId}/fiche-encaissement/`,
         caissierHistoriqueFlux: '/caissier/historique-flux/',
+        caissierPatients: '/caissier/patients/',
         caissierPatientsEnAttente: '/caissier/patients-en-attente/',
         caissierQuittances: (patientId) => `/caissier/${patientId}/quittances`,
         caissierRapportCaisse: '/caissier/rapport-caisse/',

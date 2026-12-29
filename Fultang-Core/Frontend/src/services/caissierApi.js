@@ -10,6 +10,12 @@ export const getPatientsEnAttente = async () => {
     return response.data;
 };
 
+/** Tous les patients, page par page ; `q` : nom, matricule ou téléphone. */
+export const getPatients = async (params = {}) => {
+    const response = await axiosInstanceCompta.get(ROUTES.comptaFinanciere.caissierPatients, { params });
+    return response.data;
+};
+
 export const searchPatientsForHistory = async (query) => {
     const response = await axiosInstanceCompta.get(
         ROUTES.comptaFinanciere.caissierRechercherPatients,

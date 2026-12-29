@@ -13,6 +13,7 @@ from apps.caisse.serializers import QuittanceListSerializer
 from apps.integration.medical_client import (
     fetch_fiche_encaissement,
     fetch_patients_en_attente,
+    lister_patients,
     redirect_patient_service,
     search_patients,
     _quittance_payment_label,
@@ -53,6 +54,7 @@ class CaissierViewSet(viewsets.ViewSet):
     """
     BFF pour le module caissier.
     GET  /api/caissier/patients-en-attente/
+    GET  /api/caissier/patients/?q=&page=
     GET  /api/caissier/rechercher-patients/?q=
     GET  /api/caissier/{pk}/quittances/
     POST /api/caissier/{pk}/redirect-service/
@@ -76,6 +78,14 @@ class CaissierViewSet(viewsets.ViewSet):
                 'error': 'Erreur lors de la récupération des patients',
                 'detail': str(e),
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=False, methods=['get'], url_path='patients')
+    def patients(self, request):
+        """Liste de tous les patients, avec recherche, pour enregistrer une facture ou une quittance."""
+        page = request.query_params.get('page') or '1'
+        return Response({'success': True, **lister_patients(
+            request.query_params.get('q') or '', page=max(1, int(page)) if page.isdecimal() else 1,
+            auth_header=request.headers.get('Authorization'))})
 
     @action(detail=False, methods=['get'], url_path='rechercher-patients')
     def rechercher_patients(self, request):

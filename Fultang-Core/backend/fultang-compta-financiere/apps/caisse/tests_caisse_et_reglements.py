@@ -459,6 +459,29 @@ class ClotureTests(BaseCaisse, TestCase):
         self.assertEqual((FacturePatient.objects.count(), CaisseJournaliere.objects.count()), (0, 0))
 
 
+class ListePatientsTests(BaseCaisse, TestCase):
+    CHEMIN = 'caissier/patients/'
+
+    def test_liste_et_recherche_avec_le_reste_du(self):
+        self.encaisser(self.facture(10000), 4000)
+        self.facture(500)
+        reponse = {'count': 41, 'next': 'x', 'results': [
+            {'id': PATIENT, 'nom': 'Bella', 'prenom': 'Amina', 'matricule': 'P1', 'date_naissance': '1990-01-01'}]}
+        with patch('apps.integration.medical_client._get', return_value=reponse) as medical:
+            r = self.appel('get', self.CHEMIN + '?q=bella&page=2').json()
+        self.assertIn('page=2&page_size=20&search=bella', medical.call_args.args[0])
+        self.assertEqual((r['count'], r['page'], r['complet']), (41, 2, True))
+        self.assertEqual((r['data'][0]['nb_factures_dues'], r['data'][0]['reste_du_factures']), (2, 6500))
+
+    def test_suivi_medical_injoignable(self):
+        from apps.messaging.patient_cache import PatientCache
+        PatientCache.objects.create(patient_id=PATIENT, nom='Bella', prenom='Amina')
+        PatientCache.objects.create(patient_id='autre', nom='Talla')
+        with patch('apps.integration.medical_client._get', return_value=None):
+            r = self.appel('get', self.CHEMIN + '?q=bel&page=abc').json()
+        self.assertEqual((r['count'], r['complet'], r['data'][0]['nom']), (1, False, 'Bella'))
+
+
 @skipUnless(connection.vendor == 'postgresql', 'Verrou de ligne réel : à lancer sur PostgreSQL.')
 class OperationsSimultaneesTests(BaseCaisse, TransactionTestCase):
     """Plusieurs postes à la fois : ni règlement en trop, ni numéro en double, ni trou."""
