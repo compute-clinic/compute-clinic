@@ -682,3 +682,37 @@ J'ai corrigé la signature des décaissements : la fenêtre acceptait n'importe 
 - **API** : `GET /api/caissier/patients/?q=&page=` ; `POST /api/factures-patient/` accepte les renseignements ci-dessus
 
 Tests : 42 tests dans `tests_caisse_et_reglements.py`, tous réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 35. Changement d'exercice et clôture de caisse en fin d'année
+
+Le passage d'une année à l'autre ne fonctionnait pas. L'écran refusait d'ouvrir 2027 tant que 2026 était ouvert, et 2026 ne se clôture qu'une fois terminé : le 1er janvier, aucun encaissement n'aurait été possible. L'écran n'envoyait pas non plus l'année, que le serveur exige.
+
+J'ai changé l'ouverture : l'exercice suivant s'ouvre avant la clôture du précédent (deux ouverts au plus, sans année sautée). Les soldes de caisse, banque, créances, dettes et le résultat y sont transférés aussitôt, au journal `JRN`.
+
+J'ai rendu le transfert répétable : tant que l'ancien exercice reste ouvert, « Actualiser le transfert » n'enregistre que ce qui a changé, et la clôture passe le complément définitif. Aucune écriture n'est modifiée ni supprimée. La trésorerie affichée compte déjà l'argent pas encore transféré.
+
+J'ai corrigé la clôture d'exercice :
+- elle est tout ou rien : avant, l'exercice pouvait être clôturé sans que les soldes soient transférés ;
+- elle est refusée, avec la liste des points à régler, s'il reste une caisse ouverte, un brouillon ou un reçu non comptabilisé. Avant, ils devenaient impossibles à comptabiliser ;
+- elle est possible à partir du lendemain du dernier jour, et ouvre l'exercice suivant s'il manque ;
+- une écriture en cours pendant la clôture ne peut plus entrer dans l'exercice clôturé.
+
+J'ai corrigé des pertes possibles : le solde d'un compte désactivé était fondu dans le report à nouveau et absent de la balance ; un exercice pouvait être supprimé (avec ses budgets) ou rouvert par l'API, par n'importe quel utilisateur connecté.
+
+J'ai corrigé le mois de janvier : les reçus à comptabiliser, les brouillons et les reçus à annuler de l'ancien exercice disparaissaient des écrans. Une quittance préparée en décembre et validée en janvier compte pour janvier. Les opérations passées entre minuit et 1 h étaient datées de la veille.
+
+J'ai complété la fermeture de caisse : alerte si la caisse d'un jour précédent n'est pas fermée, détail du solde théorique, solde relu avant le comptage. La caisse se ferme même si son exercice a été clôturé entre-temps, et l'argent compté ouvre la caisse suivante, d'une année sur l'autre. Une caisse ne s'ouvre plus sans exercice pour la date du jour.
+
+J'ai corrigé les rapports d'archives (bilan, balance) d'un exercice clôturé, affichés vides, et le nom de la personne qui a clôturé, qui était inventé.
+
+À savoir :
+- ouvrir, transférer et clôturer sont réservés au comptable financier et à l'administrateur ;
+- les budgets ne sont pas reconduits : ceux du nouvel exercice restent à saisir ;
+- le transfert reprend le solde comptable de la caisse (compte 571) ; le solde du tiroir suit, lui, le comptage de la dernière fermeture. S'ils diffèrent, le transfert ne corrige pas l'écart ;
+- l'ancien script `test_scenarios.sh` rouvrait et supprimait des exercices par l'API (sans connexion) : ce n'est plus possible, les tests automatiques le remplacent ;
+- des soldes d'ouverture déjà saisis à la main au journal `JRN` ne sont pas touchés : s'ils diffèrent du calcul, il faut les contre-passer avant la clôture.
+
+- **Ajoutés** : `apps/comptabilite/changement_exercice.py`, `apps/comptabilite/tests_changement_exercice.py`, migration comptabilite `0013_cloture_par_nom.py`, `Frontend/src/Pages/Accountant/Exercices/ChangementExerciceModals.jsx` et `exerciceActif.js`
+- **API** : `GET /api/exercices/{id}/controle-cloture/` ; `POST /api/exercices/` accepte un corps vide ; `DELETE` et `PUT` sont retirés
+
+Tests : 19 nouveaux tests ; 100 tests du socle, de la caisse et de l'exercice réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
