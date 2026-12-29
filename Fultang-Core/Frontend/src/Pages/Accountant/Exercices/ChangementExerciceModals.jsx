@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Alert, Button, Modal, Spin, message } from 'antd';
+import { Alert, Button, Form, Input, Modal, Select, Spin, message } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
-import { cloturerExercice, createExercice, getControleCloture } from '../../../services/accountantApi';
+import { cloturerExercice, createExercice, getControleCloture, regulariserCaisse } from '../../../services/accountantApi';
 
 const fcfa = (n) => `${new Intl.NumberFormat('fr-FR').format(n || 0)} FCFA`;
 const jour = (d) => new Date(d).toLocaleDateString('fr-FR');
 const erreur = (e, defaut) => message.error(e.response?.data?.error || defaut, 8);
 
 const formeExercice = PropTypes.shape({
-    id: PropTypes.number, annee: PropTypes.number, date_fin: PropTypes.string,
+    id: PropTypes.number, annee: PropTypes.number, statut: PropTypes.string, date_fin: PropTypes.string,
 });
 
 /** Ouvre l'exercice qui suit le dernier : l'année et les dates sont fixées par le serveur. */
@@ -59,10 +59,64 @@ OuvrirExerciceModal.propTypes = {
     dernier: formeExercice, ouvert: PropTypes.bool, onFermer: PropTypes.func, onTermine: PropTypes.func,
 };
 
-const Points = ({ points }) => (
+const PROVENANCES = [
+    { value: 'banque', label: 'Versement ou retrait à la banque non enregistré' },
+    { value: 'report', label: 'Fond de caisse de départ ou erreur d’une année antérieure' },
+    { value: 'ecart', label: 'Écart de caisse inexpliqué (perte ou gain de l’année)' },
+];
+
+const RegularisationCaisse = ({ exercice, caisse, onFait }) => {
+    const [enCours, setEnCours] = useState(false);
+    const enregistrer = async (valeurs) => {
+        setEnCours(true);
+        try {
+            const res = await regulariserCaisse(exercice.id, valeurs);
+            message.success(`Régularisation enregistrée : écriture ${res.numero_piece}.`);
+            onFait();
+        } catch (e) {
+            erreur(e, 'Régularisation impossible.');
+        } finally {
+            setEnCours(false);
+        }
+    };
+    return (
+        <Form layout="vertical" onFinish={enregistrer} className="border rounded-lg p-3">
+            <p className="font-semibold mb-2">
+                Régulariser la caisse : {fcfa(caisse.tiroir - caisse.compte)} à passer
+            </p>
+            <Form.Item name="contrepartie" label="D’où vient la différence ?"
+                rules={[{ required: true, message: 'Choisissez une origine' }]}>
+                <Select options={PROVENANCES} placeholder="Choisir" />
+            </Form.Item>
+            <Form.Item name="motif" label="Motif"
+                rules={[{ required: true, whitespace: true, min: 5, message: '5 caractères au moins' }]}>
+                <Input maxLength={150} placeholder="Ex : bordereau de versement du 28/12" />
+            </Form.Item>
+            <Button htmlType="submit" loading={enCours}>Enregistrer la régularisation</Button>
+        </Form>
+    );
+};
+RegularisationCaisse.propTypes = {
+    exercice: PropTypes.object, caisse: PropTypes.object, onFait: PropTypes.func,
+};
+
+/** Chiffres soumis au directeur et contrôles : même présentation chez lui et chez le comptable. */
+export const ResumeCloture = ({ controle }) => (
+    <div className="grid grid-cols-3 gap-2 text-center">
+        {[['Produits', 'produits'], ['Charges', 'charges'], ['Résultat', 'resultat']].map(([libelle, cle]) => (
+            <div key={cle} className="rounded-lg bg-slate-50 border p-2">
+                <div className="text-xs text-gray-500">{libelle}</div>
+                <div className="font-bold">{fcfa(controle.chiffres?.[cle])}</div>
+            </div>
+        ))}
+    </div>
+);
+ResumeCloture.propTypes = { controle: PropTypes.object };
+
+export const Points = ({ points }) => (
     <ul className="list-disc pl-5 m-0">
         {points.map((p) => (
-            <li key={p.code}>
+            <li key={p.message}>
                 {p.message}{p.nombre ? ` Nombre : ${p.nombre}.` : ''}
                 {p.elements?.length ? <div className="text-xs text-gray-500">{p.elements.join(', ')}</div> : null}
             </li>
@@ -76,6 +130,8 @@ export const CloturerExerciceModal = ({ exercice, onFermer, onTermine }) => {
     const [controle, setControle] = useState(null);
     const [enCours, setEnCours] = useState(false);
 
+    const [version, setVersion] = useState(0);
+
     useEffect(() => {
         setControle(null);
         if (!exercice) return undefined;
@@ -84,7 +140,7 @@ export const CloturerExerciceModal = ({ exercice, onFermer, onTermine }) => {
             .then((res) => actuel && setControle(res))
             .catch((e) => { if (actuel) { erreur(e, 'Contrôle de clôture impossible.'); onFermer(); } });
         return () => { actuel = false; };
-    }, [exercice?.id]);
+    }, [exercice?.id, version]);
 
     const cloturer = async () => {
         setEnCours(true);
@@ -112,9 +168,13 @@ export const CloturerExerciceModal = ({ exercice, onFermer, onTermine }) => {
                 </Button>,
             ]}
         >
-            {!controle ? <div className="text-center py-6"><Spin /></div> : (
+            {!controle || !exercice ? <div className="text-center py-6"><Spin /></div> : (
                 <div className="space-y-3">
-                    {controle.bloquants.length > 0 ? (
+                    <ResumeCloture controle={controle} />
+                    {controle.accord_possible ? (
+                        <Alert type="info" showIcon message="En attente de l’accord du directeur"
+                            description="Tout est réglé de votre côté. Le directeur approuve les chiffres dans son espace, page « Clôture d’exercice », puis vous pourrez clôturer." />
+                    ) : controle.bloquants.length > 0 ? (
                         <Alert type="error" showIcon message="À régler avant la clôture"
                             description={<Points points={controle.bloquants} />} />
                     ) : (
@@ -123,6 +183,10 @@ export const CloturerExerciceModal = ({ exercice, onFermer, onTermine }) => {
                                 + (controle.exercice_suivant_ouvert
                                     ? `Les soldes définitifs seront transférés dans l'exercice ${controle.exercice_suivant}.`
                                     : `L'exercice ${controle.exercice_suivant} sera ouvert et recevra les soldes.`)} />
+                    )}
+                    {controle.bloquants.some((b) => b.code === 'CAISSE_DIFFERENTE') && (
+                        <RegularisationCaisse exercice={exercice} caisse={controle.caisse}
+                            onFait={() => setVersion((v) => v + 1)} />
                     )}
                     {controle.avertissements.length > 0 && (
                         <Alert type="warning" showIcon message="À savoir"

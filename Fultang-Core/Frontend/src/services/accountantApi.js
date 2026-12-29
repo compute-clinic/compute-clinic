@@ -590,6 +590,18 @@ export const getControleCloture = async (id) => {
     return response.data;
 };
 
+/** Accord du directeur sur les chiffres définitifs : le comptable peut ensuite clôturer. */
+export const donnerAccordCloture = async (id) => {
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercicesAccordCloture(id));
+    return response.data;
+};
+
+/** Aligne le compte de caisse sur l'argent du tiroir ; le montant est calculé par le serveur. */
+export const regulariserCaisse = async (id, data) => {
+    const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercicesRegulariserCaisse(id), data);
+    return response.data;
+};
+
 export const cloturerExercice = async (id) => {
     const response = await axiosInstanceCompta.post(ROUTES.comptaFinanciere.exercicesCloturer(id));
     return response.data;

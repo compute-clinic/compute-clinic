@@ -113,6 +113,7 @@ export const AppRoutesPaths = {
     directorServiceRequests: "/director/demandes-service",
     platformAdminServiceDemandes: "/platform-admin/demandes-service",
     directorReports: "/director/reports",
+    directorClotureExercice: "/director/cloture-exercice",
     directorAudit: "/director/audit",
 
     // Pharmacist routes

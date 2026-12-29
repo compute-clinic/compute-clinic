@@ -55,7 +55,7 @@ export function HistoriqueComparatifTab({
 
     const kpis = syntheseHistorique?.kpis || {};
     const recettes = kpis.total_recettes || 0;
-    const sorties = kpis.total_sorties ?? kpis.total_depenses ?? 0;
+    const sorties = kpis.total_depenses ?? kpis.total_sorties ?? 0;
     const charges = kpis.depenses_comptabilisees || 0;
     const resultat =
         kpis.resultat_net ?? selectedExerciceClos?.resultat_net ?? 0;
@@ -80,9 +80,7 @@ export function HistoriqueComparatifTab({
             const prev = arr[idx - 1];
             const rowRecettes = row.total_recettes || 0;
             const rowDepenses =
-                (row.total_sorties ??
-                    row.depenses_operationnelles ??
-                    row.total_depenses) ||
+                (row.total_depenses ?? row.total_sorties) ||
                 0;
             const rowResultat = row.resultat_net || 0;
             const variation =

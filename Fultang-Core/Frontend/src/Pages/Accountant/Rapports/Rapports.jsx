@@ -326,7 +326,7 @@ export function RapportsPage() {
       render: t => <span style={{ fontWeight: 800, color: '#051161' }}>{t}</span> },
     { title: 'Libellé', dataIndex: 'libelle', key: 'lib', width: '55%' },
     { title: 'Solde', dataIndex: 'solde', key: 'sol', align: 'right',
-      render: v => <span style={{ fontWeight: 600 }}>{fmt(Math.abs(v))}</span> },
+      render: v => <span style={{ fontWeight: 600 }}>{fmt(v)}</span> },
   ];
 
   // ─── Analytique columns ────────────────────────────────────────────────────

@@ -310,7 +310,7 @@ export const ExercicesBudgetsPage = () => {
     const comparativeChartData = (comparatif.length ? comparatif : exercicesClos).map((row) => ({
         year: String(row.annee || row.year),
         Recettes: row.total_recettes || 0,
-        Dépenses: (row.total_sorties ?? row.depenses_operationnelles ?? row.total_depenses) || 0,
+        Dépenses: (row.total_depenses ?? row.total_sorties) || 0,
         'Charges compt.': row.depenses_comptabilisees ?? 0,
         Résultat: row.resultat_net || 0,
     }));

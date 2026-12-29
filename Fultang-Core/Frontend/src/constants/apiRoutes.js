@@ -175,6 +175,8 @@ export const ROUTES = {
         exercices: '/exercices/',
         exercicesCloturer: (id) => `/exercices/${id}/cloturer/`,
         exercicesComparatif: '/exercices/comparatif/',
+        exercicesAccordCloture: (id) => `/exercices/${id}/accord-cloture/`,
+        exercicesRegulariserCaisse: (id) => `/exercices/${id}/regulariser-caisse/`,
         exercicesControleCloture: (id) => `/exercices/${id}/controle-cloture/`,
         exercicesCourant: '/exercices/courant/',
         exercicesReportNouveau: (id) => `/exercices/${id}/report-nouveau/`,

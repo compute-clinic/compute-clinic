@@ -112,6 +112,7 @@ export function AppRoute() {
     const AdminServiceRequestsPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminServiceRequestsPage.jsx")).AdminServiceRequestsPage }));
     const PlatformAdminServiceDemandes = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/PlatformAdminServiceDemandes.jsx")).PlatformAdminServiceDemandes }));
     const DirectorReports = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorReports.jsx")).DirectorReports }));
+    const DirectorClotureExercice = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorClotureExercice.jsx")).DirectorClotureExercice }));
     const DirectorAudit = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorAudit.jsx")).DirectorAudit }));
 
     // Pharmacist components
@@ -264,6 +265,7 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.directorApprovals} element={<DirectorApprovals />} />
                 <Route path={AppRoutesPaths.directorServiceRequests} element={<DirectorServiceRequests />} />
                 <Route path={AppRoutesPaths.directorReports} element={<DirectorReports />} />
+                <Route path={AppRoutesPaths.directorClotureExercice} element={<DirectorClotureExercice />} />
                 <Route path={AppRoutesPaths.directorAudit} element={<DirectorAudit />} />
 
                 {/* Pharmacist Routes */}
