@@ -546,6 +546,16 @@ class ListePatientsTests(BaseCaisse, TestCase):
         self.assertEqual((r['data'][0]['nb_factures_dues'], r['data'][0]['reste_du_factures']), (2, 6500))
         self.assertEqual(self.appel('get', 'caissier/rapport-caisse/').json()['kpis']['creances_clients'], 6500)
 
+    def test_a_encaisser_comprend_les_restes_dus(self):
+        self.encaisser(self.facture(10000), 4000, mode_paiement='assurance')
+        chemin = 'caissier/patients-en-attente/'
+        with patch('apps.caisse.views.caissier_views.fetch_patients_en_attente', return_value=[]):
+            r = self.appel('get', chemin + '?avec_restes_dus=1').json()['data']
+            self.assertEqual(self.appel('get', chemin).json()['data'], [])  # la réception garde sa liste
+        self.assertEqual([(p['id'], p['montant_restant_total']) for p in r], [(PATIENT, 6000)])
+        with patch('apps.caisse.views.caissier_views.fetch_patients_en_attente', return_value=[{'id': PATIENT}]):
+            self.assertEqual(self.appel('get', chemin + '?avec_restes_dus=1').json()['count'], 1)  # pas de doublon
+
     def test_suivi_medical_injoignable(self):
         from apps.messaging.patient_cache import PatientCache
         PatientCache.objects.create(patient_id=PATIENT, nom='Bella', prenom='Amina')

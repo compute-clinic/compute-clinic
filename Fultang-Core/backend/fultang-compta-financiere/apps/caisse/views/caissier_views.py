@@ -13,6 +13,7 @@ from apps.caisse.serializers import QuittanceListSerializer
 from apps.integration.medical_client import (
     fetch_fiche_encaissement,
     fetch_patients_en_attente,
+    patients_avec_reste_du,
     lister_patients,
     redirect_patient_service,
     search_patients,
@@ -67,6 +68,8 @@ class CaissierViewSet(viewsets.ViewSet):
             patients_list = fetch_patients_en_attente(
                 auth_header=request.headers.get('Authorization'),
             )
+            if request.query_params.get('avec_restes_dus') in ('1', 'true'):
+                patients_list = patients_list + patients_avec_reste_du({p['id'] for p in patients_list})
             return Response({
                 'success': True,
                 'count': len(patients_list),

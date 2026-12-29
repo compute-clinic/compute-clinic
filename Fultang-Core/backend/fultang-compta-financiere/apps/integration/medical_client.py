@@ -943,6 +943,28 @@ def fetch_patients_en_attente(auth_header: str | None = None) -> list[dict]:
     return result
 
 
+def patients_avec_reste_du(deja_listes: set[str]) -> list[dict]:
+    """Patients absents de la liste d'attente qui doivent encore de l'argent (ex. leur part après l'assurance)."""
+    from django.db.models import Max, Sum
+    from apps.caisse.models import FacturePatient
+    from apps.messaging.patient_cache import PatientCache
+
+    dus = list(FacturePatient.objects.filter(solde__gt=0).exclude(patient_id__in=deja_listes)
+               .order_by().values('patient_id').annotate(reste=Sum('solde'), nom=Max('patient_nom'))
+               .order_by('nom'))
+    connus = {p.patient_id: p for p in PatientCache.objects.filter(patient_id__in=[d['patient_id'] for d in dus])}
+    resultat = []
+    for du in dus:
+        connu = connus.get(du['patient_id'])
+        resultat.append({
+            'id': du['patient_id'], 'nom': connu.nom if connu else du['nom'],
+            'prenom': connu.prenom if connu else '', 'matricule': connu.matricule if connu else '',
+            'age': None, 'ticket_numero': None, 'prestations_a_payer': [],
+            'montant_restant_total': int(du['reste']),
+        })
+    return resultat
+
+
 def _ticket_du_jour(patient_id: str, snapshot: dict) -> int | None:
     """Numéro de ticket de la visite en cours du patient, s'il en a un (réglage « accueil.ticket_file »)."""
     for visite in snapshot.get('visites') or []:
