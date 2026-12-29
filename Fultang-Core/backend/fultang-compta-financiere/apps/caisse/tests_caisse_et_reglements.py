@@ -449,16 +449,43 @@ class ClotureTests(BaseCaisse, TestCase):
         r = self.appel('post', 'depenses-menues/', {'caisse': self.caisse.id, 'montant': 50001, 'motif': 'Achat'})
         self.assertEqual(r.json()['code'], 'CAISSE_INSUFFISANTE')
 
+    def executer(self, op, mot_de_passe='bon', role='ComptableFinancier', verification=None):
+        """`verification` : réponse simulée du service du personnel (vrai, faux ou exception)."""
+        self.client._credentials['HTTP_X_USER_EMAIL'] = 'i.njoya@hopital.test'
+        with patch('apps.integration.identite.mot_de_passe_correct',
+                   side_effect=verification or (lambda u, m: m == 'bon')):
+            return self.appel('patch', f'ordres-paiement/{op.id}/executer/', {'mot_de_passe': mot_de_passe}, role)
+
+    def test_decaissement_signe_par_le_mot_de_passe(self):
+        from apps.integration.identite import VerificationImpossible
+        op = OrdrePaiement.objects.create(type_sortie='charge', montant=20000, mode_paiement='caisse',
+                                          statut='approuve_directeur', beneficiaire='Entretien')
+        self.assertEqual(self.executer(op, '').json()['code'], 'MOT_DE_PASSE_REQUIS')
+        self.appel('patch', f'ordres-paiement/{op.id}/', {'statut': 'execute'}, 'ComptableFinancier')  # sans effet
+        r = self.executer(op, verification=VerificationImpossible)
+        self.assertEqual((r.status_code, r.json()['code']), (503, 'VERIFICATION_IMPOSSIBLE'))
+        for _ in range(5):
+            r = self.executer(op, 'faux')
+            self.assertEqual((r.status_code, r.json()['code']), (400, 'MOT_DE_PASSE_INCORRECT'))
+        r = self.executer(op)  # même bon, après cinq erreurs
+        self.assertEqual((r.status_code, r.json()['code']), (429, 'TROP_D_ESSAIS'))
+        op.refresh_from_db()
+        self.assertEqual((op.statut, self.caisse.recalculer_solde_theorique()), ('approuve_directeur', 50000))
+        essais = AuditLog.objects.filter(action='refus')
+        self.assertEqual(essais.count(), 5)
+        self.assertNotIn('faux', str(list(essais.values())))
+        essais.update(date_action=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self.executer(op).status_code, 200)
+
     def test_ordre_de_paiement_en_especes_sort_de_la_caisse(self):
         op = OrdrePaiement.objects.create(type_sortie='charge', montant=20000, mode_paiement='caisse',
                                           statut='approuve_directeur', beneficiaire='Entretien')
         gros = OrdrePaiement.objects.create(type_sortie='charge', montant=90000, mode_paiement='caisse',
                                             statut='approuve_directeur', beneficiaire='Travaux')
-        r = self.appel('patch', f'ordres-paiement/{op.id}/executer/')  # le caissier ne décaisse pas
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.appel('patch', f'ordres-paiement/{op.id}/executer/', role='ComptableFinancier').status_code, 200)
+        self.assertEqual(self.executer(op, role='Caissier').status_code, 403)  # le caissier ne décaisse pas
+        self.assertEqual(self.executer(op).status_code, 200)
         self.assertEqual(self.caisse.recalculer_solde_theorique(), 30000)
-        self.assertEqual(self.appel('patch', f'ordres-paiement/{gros.id}/executer/', role='ComptableFinancier').json()['code'], 'CAISSE_INSUFFISANTE')
+        self.assertEqual(self.executer(gros).json()['code'], 'CAISSE_INSUFFISANTE')
         gros.refresh_from_db()
         self.assertEqual(gros.statut, 'approuve_directeur')
 
@@ -473,6 +500,25 @@ class ClotureTests(BaseCaisse, TestCase):
         commande.stdout = StringIO()
         commande._flush_all()
         self.assertEqual((FacturePatient.objects.count(), CaisseJournaliere.objects.count()), (0, 0))
+
+
+class MotDePasseTests(SimpleTestCase):
+    def test_reponses_du_service_du_personnel(self):
+        import io
+        from urllib.error import HTTPError, URLError
+        from apps.integration import identite
+        from config.authentication import GatewayUser
+        agent = GatewayUser('a1', ['ComptableFinancier'], 't1', 'a@hopital.test')
+        cible = 'apps.integration.identite.urlopen'
+        for compte, attendu in ((b'{"id": "a1"}', True), (b'{"id": "autre"}', False)):
+            with patch(cible, return_value=io.BytesIO(compte)) as appel:
+                self.assertIs(identite.mot_de_passe_correct(agent, 'x'), attendu)
+            self.assertIn(b'"tenant_id": "t1"', appel.call_args.args[0].data)
+        with patch(cible, side_effect=HTTPError('', 401, '', {}, None)):
+            self.assertFalse(identite.mot_de_passe_correct(agent, 'x'))
+        for panne in (HTTPError('', 503, '', {}, None), URLError('panne')):
+            with patch(cible, side_effect=panne), self.assertRaises(identite.VerificationImpossible):
+                identite.mot_de_passe_correct(agent, 'x')
 
 
 class ListePatientsTests(BaseCaisse, TestCase):

@@ -1,4 +1,6 @@
 """ViewSets de l'app Sorties — 19 endpoints."""
+from datetime import timedelta
+
 from config.tenant_routing.transactions import atomic_etablissement, on_commit_etablissement
 from django.utils import timezone
 from django.db.models import Sum
@@ -331,6 +333,44 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
     return True, None
 
 
+ESSAIS_SIGNATURE = 5
+BLOCAGE_SIGNATURE = timedelta(minutes=15)
+
+
+def _refus_signature(request, op):
+    """Signature d'un décaissement par le mot de passe de l'agent. None si elle est bonne.
+
+    Jamais 401 ni 403 : l'écran les prendrait pour une session expirée et renverrait la demande.
+    """
+    from apps.comptabilite.audit_helper import audit_action
+    from apps.comptabilite.models import AuditLog
+    from apps.integration import identite
+
+    def refus(code, message, statut=400):
+        return Response({'error': message, 'code': code}, status=statut)
+
+    mot_de_passe = request.data.get('mot_de_passe')
+    if not isinstance(mot_de_passe, str) or not mot_de_passe:
+        return refus('MOT_DE_PASSE_REQUIS', 'Saisissez votre mot de passe pour signer le décaissement.')
+    if not request.user.email:
+        return refus('IDENTITE_INCONNUE', "Votre compte n'a pas d'adresse e-mail : le mot de passe ne peut pas être vérifié.")
+    signataire = str(request.user.id)
+    echecs = AuditLog.objects.filter(action='refus', module='ordre_paiement', donnees_apres__signataire=signataire,
+                                     date_action__gte=timezone.now() - BLOCAGE_SIGNATURE).count()
+    if echecs >= ESSAIS_SIGNATURE:
+        return refus('TROP_D_ESSAIS', 'Trop de mots de passe incorrects : réessayez dans 15 minutes.', 429)
+    try:
+        correct = identite.mot_de_passe_correct(request.user, mot_de_passe)
+    except identite.VerificationImpossible:
+        return refus('VERIFICATION_IMPOSSIBLE',
+                     "Le mot de passe n'a pas pu être vérifié : le décaissement n'est pas fait. Réessayez.", 503)
+    if not correct:
+        audit_action(request, 'refus', 'ordre_paiement', f'Mot de passe incorrect pour exécuter {op.numero}',
+                     objet_id=op.id, objet_reference=op.numero, donnees_apres={'signataire': signataire})
+        return refus('MOT_DE_PASSE_INCORRECT', "Mot de passe incorrect : le décaissement n'est pas fait.")
+    return None
+
+
 class OrdrePaiementViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, HasFunctionalServiceEnabled.for_service('COMPTA_FINANCIERE')]
     queryset = OrdrePaiement.objects.all()
@@ -395,6 +435,9 @@ class OrdrePaiementViewSet(viewsets.ModelViewSet):
         op = self.get_object()
         if op.statut != 'approuve_directeur':
             return Response({'error': "L'ordre doit être approuvé par le directeur d'abord."}, status=400)
+        refus = _refus_signature(request, op)
+        if refus is not None:
+            return refus
 
         from django.core.exceptions import ValidationError as DjangoValidationError
         from django.db import transaction as db_transaction

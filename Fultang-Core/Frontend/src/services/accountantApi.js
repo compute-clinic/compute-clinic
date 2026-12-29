@@ -778,8 +778,8 @@ export const approuverOrdrePaiement = async (id) => {
     return response.data;
 };
 
-export const executerOrdrePaiement = async (id) => {
-    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementExecuter(id));
+export const executerOrdrePaiement = async (id, motDePasse) => {
+    const response = await axiosInstanceCompta.patch(ROUTES.comptaFinanciere.ordresPaiementExecuter(id), { mot_de_passe: motDePasse });
     return response.data;
 };
 

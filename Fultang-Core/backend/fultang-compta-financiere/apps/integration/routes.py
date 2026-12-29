@@ -37,6 +37,9 @@ ROUTES_INFRASTRUCTURE = {
     'salles': '/salles/',
 }
 
+# Service du personnel (appel direct) : vérification du mot de passe d'un agent
+PERSONNEL_DIRECT = os.getenv('SERVICE_PERSONNEL_URL', 'http://fultang-personnel:8000')
+
 DELAI = float(os.getenv('APPEL_INTERNE_DELAI_CAISSE', '8'))
 
 
@@ -45,6 +48,10 @@ DELAI_RELAIS = float(os.getenv('RELAIS_DELAI', '3'))
 
 def url_medical_interne(cle, **valeurs):
     return MEDICAL_DIRECT.rstrip('/') + ROUTES_MEDICAL_INTERNE[cle].format(**valeurs)
+
+
+def url_verification_identite():
+    return PERSONNEL_DIRECT.rstrip('/') + '/api/auth/verify/'
 
 
 def bases_medical():

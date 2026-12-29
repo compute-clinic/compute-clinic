@@ -18,6 +18,7 @@ class AuditLog(models.Model):
         ('annulation', 'Annulation'),
         ('cloture', 'Clôture'),
         ('suppression', 'Suppression'),
+        ('refus', 'Refus'),
     ]
 
     MODULE_CHOICES = [

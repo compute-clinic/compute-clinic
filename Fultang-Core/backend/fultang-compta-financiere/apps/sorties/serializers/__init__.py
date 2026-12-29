@@ -124,7 +124,9 @@ class OrdrePaiementSerializer(serializers.ModelSerializer):
             'mode_paiement', 'statut', 'est_comptabilise', 'ecriture_generee',
             'beneficiaire', 'date_creation', 'date_execution',
         ]
-        read_only_fields = ['id', 'numero', 'date_creation', 'date_execution', 'ecriture_generee']
+        # Le statut ne change que par valider, approuver, executer (signé) et comptabiliser.
+        read_only_fields = ['id', 'numero', 'statut', 'est_comptabilise', 'date_creation', 'date_execution',
+                            'ecriture_generee']
 
     def get_ecriture_generee(self, obj):
         from apps.comptabilite.models import EcritureComptable

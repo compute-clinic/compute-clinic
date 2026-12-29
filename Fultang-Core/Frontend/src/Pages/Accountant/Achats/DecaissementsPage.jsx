@@ -68,26 +68,19 @@ export const DecaissementsPage = () => {
         confirmForm.resetFields();
     };
 
-    // Performs execution after password verification
     const handleAuthAndExecuteOP = async (values) => {
         if (!selectedOP) return;
 
         setAuthLoading(true);
         try {
-            // Anti-fraud: password signature verification (simulated secure local validation)
-            if (!values.password || values.password.trim() === "") {
-                message.error("Le mot de passe est obligatoire pour signer la transaction.");
-                setAuthLoading(false);
-                return;
-            }
+            // Le serveur vérifie le mot de passe : incorrect, le décaissement est refusé.
+            await executerOrdrePaiement(selectedOP.id, values.password);
 
-            // Call API to execute
-            await executerOrdrePaiement(selectedOP.id);
-            
-            message.success(`✅ Décaissement validé avec succès par mot de passe et exécuté !`);
+            message.success('Décaissement signé et exécuté.');
             setAuthModalVisible(false);
             fetchData();
         } catch (error) {
+            confirmForm.resetFields();
             message.error(error.response?.data?.error || "Impossible de procéder au décaissement.");
         } finally {
             setAuthLoading(false);

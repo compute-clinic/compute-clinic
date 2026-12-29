@@ -154,6 +154,7 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/quittances/{id}/` | Détail d'une quittance |
 | `GET` | `/api/quittances/{id}/recu/` | Contenu du reçu : montant en chiffres et en lettres, payeur, motif, facture |
 | `POST` | `/api/quittances/{id}/annuler/` | Annuler un reçu validé — corps : `motif` (comptable, administrateur) |
+| `GET` | `/api/caissier/patients/` | Tous les patients, page par page (`?q=` nom, matricule ou téléphone, `?page=`) |
 | `GET/POST` | `/api/factures-patient/` | Factures patient ; créer avec `encaissement` facultatif (`?statut=`, `?patient_id=`, `?en_cours=1`) |
 | `POST` | `/api/factures-patient/{id}/encaisser/` | Règlement total ou partiel → reçu `REC-…` |
 | `POST` | `/api/factures-patient/{id}/avoir/` | Avoir — corps : `motif`, `montant` (absent : total) (comptable, administrateur) |
@@ -214,7 +215,7 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET/POST` | `/api/ordres-paiement/` | Ordres de paiement |
 | `PATCH` | `/api/ordres-paiement/{id}/valider/` | Validation comptable |
 | `PATCH` | `/api/ordres-paiement/{id}/approuver/` | Approbation directeur |
-| `PATCH` | `/api/ordres-paiement/{id}/executer/` | Exécuter le paiement |
+| `PATCH` | `/api/ordres-paiement/{id}/executer/` | Exécuter le paiement — corps : `mot_de_passe` de l'agent (jamais le caissier) |
 | `GET/POST` | `/api/fournisseurs/` | Répertoire fournisseurs |
 | `GET` | `/api/fournisseurs/{id}/historique/` | Historique d'un fournisseur |
 | `GET/POST` | `/api/factures-fournisseur/` | Factures fournisseurs |
@@ -250,7 +251,7 @@ python manage.py test apps.sorties --settings=config.settings_test -v 2
 | Module | Fichier | Tests |
 |--------|---------|-------|
 | Caisse | `apps/caisse/tests.py` | Création quittance, quittance assurée (calcul parts), quittances du jour, ouverture/fermeture caisse, double ouverture refusée |
-| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, règlements partiels, trop-perçu, avoirs, clôture ; opérations simultanées (sur PostgreSQL) |
+| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, règlements partiels, avoirs, clôture, liste des patients ; opérations simultanées (sur PostgreSQL) |
 | Comptabilité | `apps/comptabilite/tests.py` | CRUD comptes/journaux/exercices, écriture équilibrée, écriture déséquilibrée (→ 400), validation, double validation refusée, balance, grand livre |
 | Sorties | `apps/sorties/tests.py` | CRUD catégories/fournisseurs, demande d'achat + évaluation, ordres de paiement + workflow complet |
 
