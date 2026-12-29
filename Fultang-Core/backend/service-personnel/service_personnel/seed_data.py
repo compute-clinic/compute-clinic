@@ -288,6 +288,11 @@ SALAIRE_DEMO = {
     'caissier': 200000, 'comptable_financier': 350000, 'comptable_matiere': 320000, 'laborantin': 260000,
     'pharmacien': 420000, 'directeur': 900000, 'admin': 500000, 'rh': 450000,
 }
+POSTE_DEMO = {
+    'medecin': 'Médecin', 'medecin_generaliste': 'Médecin généraliste', 'infirmiere': 'Infirmier(ère)',
+    'receptionniste': 'Réceptionniste', 'caissier': 'Caissier', 'comptable_financier': 'Comptable financier',
+    'comptable_matiere': 'Comptable matière', 'laborantin': 'Laborantin', 'pharmacien': 'Pharmacien',
+}
 
 
 def seed_rh():
@@ -306,10 +311,13 @@ def seed_rh():
     lundi = aujourd_hui - dt.timedelta(days=aujourd_hui.weekday())
     crees = {'contrats': 0, 'conges': 0, 'creneaux': 0}
     for email, agent in agents.items():
+        role = emails[email]
+        # Libellé lisible du poste (les premiers contrats de démonstration gardaient le nom technique).
+        Contrat.objects.filter(personnel_id=agent.id_personnel, poste_occupe=role.replace('_', ' ')).update(
+            poste_occupe=POSTE_DEMO.get(role, role))
         if not Contrat.objects.filter(personnel_id=agent.id_personnel).exists():
-            role = emails[email]
             Contrat.objects.create(
-                personnel_id=agent.id_personnel, type_contrat='CDI', poste_occupe=role.replace('_', ' '),
+                personnel_id=agent.id_personnel, type_contrat='CDI', poste_occupe=POSTE_DEMO.get(role, role),
                 date_debut=agent.date_embauche or dt.date(2024, 1, 1),
                 salaire_base=SALAIRE_DEMO.get(role, 250000))
             crees['contrats'] += 1

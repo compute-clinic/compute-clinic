@@ -49,7 +49,7 @@ export function RhCongesPage() {
             <Segmented className="mb-4" value={filtre} onChange={setFiltre} options={[
                 { label: 'À décider', value: 'DEMANDE' }, { label: 'Approuvés', value: 'APPROUVE' },
                 { label: 'Refusés', value: 'REFUSE' }, { label: 'Tous', value: 'TOUS' }]} />
-            <Table rowKey="id" loading={chargement} dataSource={conges} pagination={{ pageSize: 12 }}
+            <Table rowKey="id" loading={chargement} dataSource={conges} pagination={{ pageSize: 12 }} scroll={{ x: 'max-content' }}
                 locale={{ emptyText: filtre === 'DEMANDE' ? 'Aucune demande en attente' : 'Aucun congé' }}
                 columns={[
                     { title: 'Agent', render: (_, c) => <span className="font-medium">{c.agent ? `${c.agent.nom} ${c.agent.prenom}` : '—'}</span> },
