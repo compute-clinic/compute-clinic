@@ -627,13 +627,13 @@ J'ai ajouté la facture patient (`FAC-2026-000001`), qui n'existait pas : la cai
 
 J'ai ajouté le reçu numéroté (`REC-2026-000001`), attribué à la validation, sans trou et jamais réutilisé. L'écriture (débit caisse ou banque, crédit 411) est passée automatiquement. Le reçu imprimé porte le montant en chiffres et en lettres, le payeur, le motif et le reste dû. Le numéro `QT-…` ne sert plus que d'identifiant avant la validation.
 
-J'ai ajouté les règlements en plusieurs fois : le solde et le statut (« non réglée », « partiellement réglée », « soldée ») suivent chaque règlement. Recevoir plus que le solde est refusé, sauf si l'établissement l'autorise (réglage « Encaissement supérieur au solde dû ») et que le caissier le confirme ; l'excédent est signalé en trop-perçu.
+J'ai ajouté le règlement des factures : le patient paie tout le reste dû en une fois, sinon l'encaissement est refusé (`PAIEMENT_PARTIEL_REFUSE`), comme un montant supérieur au reste dû. Seule la part d'un assureur se règle à part ; le patient paie alors le reste en une fois. Le solde et le statut de la facture suivent.
 
 J'ai ajouté les avoirs (`AV-2026-000001`), partiels ou totaux, avec motif : écriture inverse au journal des ventes. Un avoir total libère les actes, qui peuvent être facturés à nouveau.
 
 J'ai corrigé les reçus validés, qui pouvaient être modifiés ou supprimés : ils s'annulent maintenant avec un motif. Annulation et avoir sont réservés au comptable financier et à l'administrateur.
 
-J'ai corrigé la clôture de caisse : un écart exige un motif et passe en comptabilité (658 manquant, 758 excédent, comptes paramétrables) ; une caisse clôturée refuse toute opération et ne se rouvre pas. La journée standard ne s'ouvre qu'une fois par jour ; une garde ou une période personnalisée reste possible.
+J'ai corrigé la clôture de caisse : un écart exige un motif et passe en comptabilité (658 manquant, 758 excédent, comptes paramétrables) ; une caisse clôturée refuse toute opération et ne se rouvre pas. Une nouvelle caisse, standard ou de garde, peut s'ouvrir le même jour : elle reprend l'argent compté à la clôture.
 
 J'ai corrigé le solde théorique : les ordres de paiement en espèces n'en étaient pas retirés, et deux caisses ouvertes le même jour comptaient deux fois les reçus du matin. Une sortie supérieure au contenu de la caisse est refusée.
 
@@ -645,7 +645,7 @@ J'ai corrigé deux écritures simultanées, qui pouvaient recevoir le même iden
 - les actes sont annoncés « payés » au suivi médical quand la facture est soldée, pas au premier versement ;
 - par assurance, seule la part de l'assureur est réglée : la part du patient reste due sur la facture ;
 - annuler un reçu ne retire pas au suivi médical un paiement déjà annoncé ;
-- le remboursement d'un trop-perçu n'est pas encore prévu ;
+- un avoir sur une facture déjà payée crée un trop-perçu, affiché sur la facture ; son remboursement n'est pas encore prévu ;
 - le compte de produit vient du catalogue des prestations de l'établissement, ou d'une ligne `ParametreCompte` (`produits_consultation`, `produits_pharmacie`…), sinon du rôle `produits_prestations`.
 
 - **Ajoutés** :
@@ -657,7 +657,28 @@ J'ai corrigé deux écritures simultanées, qui pouvaient recevoir le même iden
   - `backend/fultang-compta-financiere/apps/caisse/` : modèles, serializers, vues, `urls.py`, `tests.py`
   - `backend/fultang-compta-financiere/apps/comptabilite/` : `moteur.py`, `parametrage.py`, `exercice_scope.py`, `flux_operationnels.py`, `views/__init__.py`, `models/audit_log.py`, `models/ecriture_comptable.py`, `tests_socle_ecritures.py`, commandes `seed_*`
   - `backend/fultang-compta-financiere/` : `apps/integration/medical_client.py`, `apps/sorties/models/facture.py`, `apps/sorties/views/__init__.py`, `config/permissions.py`, `README.md`
-  - `backend/tenant-service/tenants/parametres_catalogue.py`
   - `Frontend/src/` : `Pages/Cashier/` (`PatientInvoiceModal.jsx`, `PatientBillingPanel.jsx`, `CaisseJournaliere.jsx`, `QuittancesValidees.jsx`, `cashierNavLink.js`, `components/cashierPageTitles.js`), `Pages/Receptionist/Encaissement.jsx`, `Pages/Accountant/NavLinks.js`, `Router/`, `constants/apiRoutes.js`
 
 Tests : 37 nouveaux tests, dont un d'opérations simultanées sur PostgreSQL. Aucun nouvel échec : les 47 échecs restants existaient déjà.
+
+## 34. Caisse : liste des patients, création de facture complète, décaissements chez le comptable
+
+J'ai ajouté au caissier la page « Patients » (`/cashier/patients`) : tous les patients, avec recherche par nom, matricule ou téléphone et le reste dû de leurs factures. De là, il enregistre une quittance, crée une facture ou consulte l'historique. Si le suivi médical ne répond pas, la page affiche les patients déjà connus de la caisse et le signale.
+
+J'ai ajouté la création d'une facture par le caissier, depuis « Factures patients » ou « Patients » : échéance, service, prescripteur, actes (quantité et prix unitaire, tarif de l'établissement proposé), payeur et téléphone, assureur et numéro de police, motif, observations. Les actes du suivi médical pas encore facturés sont proposés. Le serveur calcule les montants.
+
+J'ai retiré les décaissements au caissier : la page est passée chez le comptable financier (`/accountant/decaissements`) et le serveur refuse au caissier l'exécution d'un ordre de paiement (403).
+
+J'ai retiré au caissier toutes les sorties d'argent : les dépenses menues se saisissent chez le comptable (« Décaissements », onglet « Dépenses menues »), l'historique et le rapport du caissier ne montrent que les encaissements.
+
+J'ai corrigé la signature des décaissements : la fenêtre acceptait n'importe quel mot de passe. Le serveur le vérifie maintenant auprès du service du personnel (`apps/integration/identite.py`, adresse `SERVICE_PERSONNEL_URL`). Cinq erreurs en 15 minutes bloquent la signature, chaque refus est inscrit à la piste d'audit, et le statut d'un ordre ne se modifie plus directement par l'API.
+
+À savoir :
+- la date de facture est celle du jour, non modifiable : la numérotation suit l'ordre des dates ;
+- l'argent sorti par le comptable reste déduit du solde théorique de la caisse, sinon la clôture serait fausse.
+
+- **Ajoutés** : `Frontend/src/Pages/Cashier/PatientsPage.jsx`, `Frontend/src/Pages/Cashier/NouvelleFactureModal.jsx`, `Frontend/src/Pages/Accountant/Achats/DepensesMenues.jsx`, `backend/fultang-compta-financiere/apps/integration/identite.py`, migrations caisse `0008_renseignements_facture.py` et comptabilite `0012_audit_refus.py`
+- **Déplacé** : `Frontend/src/Pages/Cashier/DecaissementsExécution.jsx` → `Frontend/src/Pages/Accountant/Achats/DecaissementsPage.jsx`
+- **API** : `GET /api/caissier/patients/?q=&page=` ; `POST /api/factures-patient/` accepte les renseignements ci-dessus
+
+Tests : 42 tests dans `tests_caisse_et_reglements.py`, tous réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
