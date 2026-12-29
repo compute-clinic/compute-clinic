@@ -78,10 +78,10 @@ def exercice_du_jour():
     return moteur.exercice_pour(timezone.localdate())
 
 
-def _date_comptable(jour):
+def date_comptable(jour):
     """`jour`, ou aujourd'hui si son exercice n'est plus ouvert : une vieille caisse se clôture toujours."""
     from apps.comptabilite.models import ExerciceComptable
-    ouvert = ExerciceComptable.objects.filter(statut='ouvert', date_debut__lte=jour, date_fin__gte=jour).exists()
+    ouvert = jour is not None and ExerciceComptable.objects.filter(statut='ouvert', date_debut__lte=jour, date_fin__gte=jour).exists()
     return jour if ouvert else timezone.localdate()
 
 
@@ -512,7 +512,7 @@ def cloturer_caisse(caisse, *, solde_physique, motif_ecart='', par_nom=''):
                 lignes = [moteur.debit(tresorerie, ecart, caisse.motif_ecart),
                           moteur.credit(parametrage.compte('ecart_caisse_excedent'), ecart, caisse.motif_ecart)]
             moteur.enregistrer_ecriture(
-                journal=parametrage.journal('caisse'), date_ecriture=_date_comptable(caisse.date),
+                journal=parametrage.journal('caisse'), date_ecriture=date_comptable(caisse.date),
                 libelle=f"Écart de caisse du {caisse.date:%d/%m/%Y} — {caisse.motif_ecart}",
                 piece_justificative=f"CLOTURE-{caisse.id}", caisse_id=caisse.id, created_by_nom=par_nom,
                 lignes=lignes,

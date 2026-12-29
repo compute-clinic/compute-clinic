@@ -300,6 +300,7 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
         return True, None
 
     from django.core.exceptions import ValidationError as DjangoValidationError
+    from apps.caisse.facturation import date_comptable
     from apps.comptabilite import moteur, parametrage
 
     # Comptes lus dans le paramétrage de l'établissement (feuille de route 1.5).
@@ -308,7 +309,8 @@ def _generer_ecriture_decaissement_op(op, created_by_nom=None):
     try:
         ecriture = moteur.enregistrer_ecriture(
             journal=parametrage.journal('achats'),
-            date_ecriture=timezone.localdate(),
+            # Un ordre exécuté en décembre et comptabilisé en janvier est une charge de décembre.
+            date_ecriture=date_comptable(timezone.localdate(op.date_execution) if op.date_execution else None),
             libelle=f"Décaissement OP {op.numero} — {op.beneficiaire}",
             piece_justificative=op.numero,
             ordre_paiement_id=op.id,

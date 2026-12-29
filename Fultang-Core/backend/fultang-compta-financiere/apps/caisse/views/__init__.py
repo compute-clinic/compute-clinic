@@ -971,14 +971,10 @@ class DepenseMenueViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet
                 exercice, instance.montant, categorie_sortie=instance.categorie_sortie
             )
 
-        # Générer l'écriture comptable (journal de caisse / grand livre)
+        # Sans écriture, pas de dépense : elle sortirait du tiroir sans sortir de la comptabilité.
         ok, err = _generer_ecriture_depense_menue(instance)
         if not ok:
-            audit_action(
-                self.request, 'creation', 'caisse',
-                f'Dépense menue {instance.montant} FCFA — écriture NON générée : {err}',
-                objet_id=instance.id,
-            )
+            raise facturation.OperationRefusee(err, 'ECRITURE_IMPOSSIBLE')
 
         audit_action(
             self.request, 'creation', 'caisse',
