@@ -760,3 +760,21 @@ J'ai corrigé le calcul du montant dépensé :
 - **Ajoutés** : `apps/comptabilite/tests_budget.py`, `Frontend/src/Pages/Accountant/Exercices/BudgetsTab.jsx`
 
 Tests : 9 nouveaux tests, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 38. Une seule page « Encaissements » pour le caissier
+
+J'ai regroupé les pages « Encaissement patients », « Patients » et « Factures patients » du caissier en une seule, « Encaissements », présentée comme l'ancienne liste des patients :
+- « À encaisser » : les patients qui ont des actes à payer ou un reste dû, avec le montant ;
+- « Tous les patients » : la liste complète avec la recherche ;
+- « Encaisser » ouvre le paiement et émet la quittance ; « Historique » montre les reçus du patient ;
+- « Nouvel encaissement » permet de détailler les actes (quantités, prix) et les renseignements : service, prescripteur, payeur, assureur, observations.
+
+Le caissier ne crée plus de facture à part : la quittance suffit, y compris pour une hospitalisation. La facture reste créée automatiquement avec la quittance, dans la même opération : si le paiement est refusé, rien n'est enregistré. Le comptable garde sa page « Factures patients ».
+
+Un patient qui devait encore de l'argent sans acte en attente, comme sa part après l'assurance, n'apparaissait pas dans la liste d'attente. Il figure maintenant dans « À encaisser ».
+
+Les anciennes adresses `/cashier/patients` et `/cashier/factures` mènent à la nouvelle page. L'écran de la réception n'a pas changé.
+
+- **Ajoutés** : `Frontend/src/Pages/Cashier/Encaissements.jsx` ; `NouvelleFactureModal.jsx` devient `NouvelEncaissementModal.jsx`
+- **Retirés** : `Cashier.jsx`, `PatientsPage.jsx` et `FacturesPatientsPage.jsx` du dossier `Pages/Cashier`
+- **API** : `GET /api/caissier/patients-en-attente/?avec_restes_dus=1`
