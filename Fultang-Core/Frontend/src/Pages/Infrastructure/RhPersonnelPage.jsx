@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Table, Tag, Input, Select, message, Button } from 'antd';
-import { UserPlus, Search, FileText } from 'lucide-react';
+import { Table, Tag, Input, Select, message, Button, Tooltip, Badge } from 'antd';
+import { UserPlus, Search, FileText, Edit3, Briefcase } from 'lucide-react';
+import { DossierRhModal } from './DossierRhModal.jsx';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
 import { RhNavBar } from './RhNavBar.jsx';
@@ -25,6 +26,7 @@ export function RhPersonnelPage() {
     const [addOpen, setAddOpen] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
     const [papiersOpen, setPapiersOpen] = useState(false);
+    const [dossierOpen, setDossierOpen] = useState(false);
     const [selected, setSelected] = useState(null);
 
     const load = async () => {
@@ -97,17 +99,31 @@ export function RhPersonnelPage() {
             title: '',
             key: 'act',
             render: (_, r) => (
-                <div className="flex flex-wrap gap-2">
-                    <Button
-                        size="small"
-                        icon={<FileText className="w-3.5 h-3.5" />}
-                        onClick={() => { setSelected(r); setPapiersOpen(true); }}
-                    >
-                        Papiers{typeof r.nb_papiers === 'number' ? ` (${r.nb_papiers})` : ''}
-                    </Button>
-                    <Button size="small" onClick={() => { setSelected(r); setEditOpen(true); }}>
-                        Modifier / affecter
-                    </Button>
+                // Boutons à icône, comme ailleurs dans l'application (recette du 29/12, C1).
+                <div className="flex items-center gap-1">
+                    <Tooltip title="Dossier RH : contrat, congés, paie">
+                        <button type="button" onClick={() => { setSelected(r); setDossierOpen(true); }}
+                            className="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
+                            aria-label="Dossier RH">
+                            <Briefcase className="w-4 h-4" />
+                        </button>
+                    </Tooltip>
+                    <Tooltip title={`Papiers${typeof r.nb_papiers === 'number' ? ` (${r.nb_papiers})` : ''}`}>
+                        <Badge count={r.nb_papiers || 0} size="small" color="#6366f1" offset={[-4, 4]}>
+                            <button type="button" onClick={() => { setSelected(r); setPapiersOpen(true); }}
+                                className="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors"
+                                aria-label="Papiers">
+                                <FileText className="w-4 h-4" />
+                            </button>
+                        </Badge>
+                    </Tooltip>
+                    <Tooltip title="Modifier la fiche ou l'affectation">
+                        <button type="button" onClick={() => { setSelected(r); setEditOpen(true); }}
+                            className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
+                            aria-label="Modifier">
+                            <Edit3 className="w-4 h-4" />
+                        </button>
+                    </Tooltip>
                 </div>
             ),
         },
@@ -168,6 +184,13 @@ export function RhPersonnelPage() {
                         onClose={() => { setEditOpen(false); setSelected(null); }}
                         personnel={selected}
                         onSuccess={() => { setEditOpen(false); load(); }}
+                    />
+                )}
+                {selected && dossierOpen && (
+                    <DossierRhModal
+                        isOpen={dossierOpen}
+                        agent={selected}
+                        onClose={() => { setDossierOpen(false); setSelected(null); }}
                     />
                 )}
                 {selected && (

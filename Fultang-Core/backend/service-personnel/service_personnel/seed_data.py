@@ -282,6 +282,65 @@ def seed_personnel(services, reinitialiser=False):
         print(f"  ! papiers RH non générés : {exc}")
 
 
+# Salaire mensuel de base de démonstration, par rôle (FCFA) ; à remplacer par la grille réelle.
+SALAIRE_DEMO = {
+    'medecin': 650000, 'medecin_generaliste': 550000, 'infirmiere': 280000, 'receptionniste': 180000,
+    'caissier': 200000, 'comptable_financier': 350000, 'comptable_matiere': 320000, 'laborantin': 260000,
+    'pharmacien': 420000, 'directeur': 900000, 'admin': 500000, 'rh': 450000,
+}
+
+
+def seed_rh():
+    """Contrats, congés et planning de démonstration pour les comptes de démonstration (Sprint 2).
+
+    Non destructif : un agent qui a déjà un contrat, un congé ou un créneau garde les siens."""
+    import datetime as dt
+    from api.models import Conge, Contrat, CreneauPlanning, StatutConge
+    from api.rh_views import MODELES_AGENTS
+    emails = {row[0]: row[4] for row in PERSONNEL}
+    agents = {}
+    for modele in MODELES_AGENTS:
+        for agent in modele.objects.filter(email__in=list(emails)):
+            agents[agent.email] = agent
+    aujourd_hui = dt.date.today()
+    lundi = aujourd_hui - dt.timedelta(days=aujourd_hui.weekday())
+    crees = {'contrats': 0, 'conges': 0, 'creneaux': 0}
+    for email, agent in agents.items():
+        if not Contrat.objects.filter(personnel_id=agent.id_personnel).exists():
+            role = emails[email]
+            Contrat.objects.create(
+                personnel_id=agent.id_personnel, type_contrat='CDI', poste_occupe=role.replace('_', ' '),
+                date_debut=agent.date_embauche or dt.date(2024, 1, 1),
+                salaire_base=SALAIRE_DEMO.get(role, 250000))
+            crees['contrats'] += 1
+    # Deux congés pour montrer le circuit : un approuvé en cours, une demande à décider.
+    exemples = [('grace.owona@fultang.local', 'ANNUEL', 0, 6, StatutConge.APPROUVE),
+                ('fatou.ndongo@fultang.local', 'ANNUEL', 14, 20, StatutConge.DEMANDE)]
+    for email, type_conge, debut, fin, statut in exemples:
+        agent = agents.get(email)
+        if agent and not Conge.objects.filter(personnel_id=agent.id_personnel).exists():
+            Conge.objects.create(personnel_id=agent.id_personnel, type_conge=type_conge, statut=statut,
+                                 date_debut=aujourd_hui + dt.timedelta(days=debut),
+                                 date_fin=aujourd_hui + dt.timedelta(days=fin),
+                                 motif='Congé de démonstration', demande_par_id=agent.id_personnel)
+            crees['conges'] += 1
+    # Planning de la semaine pour les soignants de démonstration (matin, soir, nuit en rotation).
+    rotation = ['MATIN', 'SOIR', 'NUIT']
+    soignants = [a for e, a in agents.items() if emails[e] in ('infirmiere', 'medecin') and a.service_id]
+    for rang, agent in enumerate(soignants):
+        if CreneauPlanning.objects.filter(personnel_id=agent.id_personnel, date__gte=lundi).exists():
+            continue
+        for jour in range(5):
+            date_creneau = lundi + dt.timedelta(days=jour)
+            if Conge.objects.filter(personnel_id=agent.id_personnel, statut=StatutConge.APPROUVE,
+                                    date_debut__lte=date_creneau, date_fin__gte=date_creneau).exists():
+                continue
+            CreneauPlanning.objects.create(personnel_id=agent.id_personnel, service_id=agent.service_id,
+                                           date=date_creneau, creneau=rotation[(rang + jour) % 3])
+            crees['creneaux'] += 1
+    print(f"RH : + {crees['contrats']} contrat(s), + {crees['conges']} congé(s), + {crees['creneaux']} créneau(x)")
+
+
 if __name__ == '__main__':
     # Phase 6 (Dynamic Database Routing) : ce script tourne au démarrage du
     # conteneur, hors de tout cycle de requête HTTP — aucun mécanisme
@@ -300,4 +359,5 @@ if __name__ == '__main__':
     svc_map = get_service_map(reinitialiser)
     print(f"Services : {len(svc_map)}")
     seed_personnel(svc_map, reinitialiser)
+    seed_rh()
     print('\nIdentifiants des comptes créés : Fultang@123 (sauf adminpass / password123 pour Jean Dupont)')

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Collapse, Empty, Input, Select, Skeleton, Table, Tag, message } from 'antd';
+import { Alert, Button, Collapse, Empty, Input, Modal, Select, Skeleton, Table, Tag, message } from 'antd';
 import { Building2, Search, UserCheck, UserX, Users } from 'lucide-react';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
@@ -53,6 +53,18 @@ export function RhServicesPage() {
     );
     const sansService = agentsAffectables.filter((a) => !a.service);
 
+    // Changer d'affectation se confirme d'abord, puis un message dit ce qui a été fait (recette du 29/12, P6).
+    function confirmerAffectation(agent, serviceId) {
+        const nom = services.find((s) => String(idDuService(s)) === String(serviceId))?.nom_service;
+        Modal.confirm({
+            title: serviceId ? `Affecter ${agent.prenom} ${agent.nom} à ${nom} ?` : `Retirer ${agent.prenom} ${agent.nom} de son service ?`,
+            content: agent.service_nom ? `Service actuel : ${agent.service_nom}.` : "L'agent n'a pas encore de service.",
+            okText: serviceId ? 'Affecter' : 'Retirer',
+            cancelText: 'Annuler',
+            onOk: () => affecter(agent, serviceId),
+        });
+    }
+
     async function affecter(agent, serviceId) {
         setEnCours(agent.id);
         try {
@@ -88,7 +100,7 @@ export function RhServicesPage() {
                     allowClear
                     loading={enCours === a.id}
                     disabled={enCours === a.id}
-                    onChange={(valeur) => affecter(a, valeur)}
+                    onChange={(valeur) => confirmerAffectation(a, valeur)}
                 />
             ),
         },
@@ -119,7 +131,7 @@ export function RhServicesPage() {
                     {agents.length > 0 && actifs < agents.length && <Tag color="orange">{agents.length - actifs} non actif(s)</Tag>}
                     {chef
                         ? <span className="text-xs text-gray-500 inline-flex items-center gap-1"><UserCheck className="w-3 h-3" />Chef : {chef.prenom} {chef.nom}</span>
-                        : <span className="text-xs text-amber-600 inline-flex items-center gap-1"><UserX className="w-3 h-3" />Aucun chef désigné</span>}
+                        : <span className="text-xs text-amber-600 inline-flex items-center gap-1"><UserX className="w-3 h-3" />Aucun chef nommé</span>}
                 </div>
             ),
             children: (
@@ -147,8 +159,8 @@ export function RhServicesPage() {
                 </h1>
                 <p className="text-gray-500 mb-6 text-sm">
                     Effectif de chaque service et affectation des agents. L&apos;ouverture d&apos;un nouveau service est
-                    demandée par l&apos;administrateur et signée par le directeur ; le chef de service est désigné par la
-                    direction.
+                    demandée par l&apos;administrateur et signée par le directeur. Vous affectez les agents ; le directeur nomme le chef de service parmi
+                    les agents actifs que vous avez affectés.
                 </p>
 
                 {chargement && <Skeleton active paragraph={{ rows: 6 }} />}

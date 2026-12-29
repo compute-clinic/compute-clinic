@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import { Building2, Search, BarChart3, Users } from 'lucide-react';
+import { Building2, Search, BarChart3, Users, Crown } from 'lucide-react';
 import { Table, message, Tag, Input } from 'antd';
 import { Link } from 'react-router-dom';
 import { AppRoutesPaths } from '../../Router/appRouterPaths.js';
@@ -98,7 +98,7 @@ export function AdminServicesPage() {
                         </div>
                     );
                 }
-                return <Tag color="orange">Non assigné</Tag>;
+                return <Tag color="orange">{isDirector ? 'À nommer' : 'Non nommé'}</Tag>;
             }
         },
         {
@@ -130,6 +130,15 @@ export function AdminServicesPage() {
                     >
                         <BarChart3 className="w-4 h-4" />
                     </button>
+                    {isDirector && (
+                        <button
+                            onClick={() => handleStats(record)}
+                            className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
+                            title="Nommer le chef de service"
+                        >
+                            <Crown className="w-4 h-4" />
+                        </button>
+                    )}
                 </div>
             )
         }
@@ -207,6 +216,8 @@ export function AdminServicesPage() {
                 isOpen={statsModalOpen}
                 onClose={() => { setStatsModalOpen(false); setSelectedService(null); }}
                 service={selectedService}
+                peutNommerChef={isDirector}
+                onChanged={fetchServices}
             />
         </EtablissementLayout>
     );

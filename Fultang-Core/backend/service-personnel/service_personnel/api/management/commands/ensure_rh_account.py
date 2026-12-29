@@ -21,7 +21,7 @@ from datetime import date
 
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand
-from django.db import transaction
+from django.db import router, transaction
 
 from api.models import (
     Admin, Caissier, ComptableFinancier, ComptableMatiere, Directeur, Infirmiere, Laborantin, Medecin,
@@ -115,7 +115,7 @@ class Command(BaseCommand):
         date_naissance = _date(options["date_naissance"], "date de naissance")
         date_embauche = _date(options["date_embauche"], "date d'embauche") if options["date_embauche"] else date.today()
         temporaire = generate_temporary_password()
-        with transaction.atomic():
+        with transaction.atomic(using=router.db_for_write(ResponsableRH)):
             rh = ResponsableRH.objects.create(
                 tenant_id=tenant_id, email=email, nom=options["nom"].strip(), prenom=options["prenom"].strip(),
                 date_naissance=date_naissance, date_embauche=date_embauche, contact=options["contact"],

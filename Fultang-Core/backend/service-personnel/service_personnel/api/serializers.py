@@ -113,7 +113,9 @@ class ServiceSerializer(serializers.ModelSerializer):
             'id', 'id_service', 'nom_service', 'code_analytique', 'desc_service',
             'chef_service_id', 'chef_service_details',
             'date_creation', 'date_decret', 'reference_decret',
+            'chef_nomme_par_id', 'date_nomination_chef',
         ]
+        read_only_fields = ['chef_nomme_par_id', 'date_nomination_chef']
 
     def _assign_chef_to_service(self, service):
         """Affecte le chef désigné au service créé ou modifié (CORR-A5-002)."""

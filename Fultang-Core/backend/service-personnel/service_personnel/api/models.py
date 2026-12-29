@@ -67,6 +67,9 @@ class Service(models.Model):
     date_creation = models.DateField(auto_now_add=True)
     date_decret = models.DateField(null=True, blank=True)
     reference_decret = models.CharField(max_length=100, blank=True, default='')
+    # Nomination du chef par le directeur (Sprint 2) : qui et quand.
+    chef_nomme_par_id = models.UUIDField(null=True, blank=True)
+    date_nomination_chef = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return self.nom_service
@@ -359,3 +362,139 @@ class DemandeService(models.Model):
 
     def __str__(self):
         return f"{self.nom_service_propose} ({self.statut})"
+
+
+# ---------------------------------------------------------------------------
+# Gestion des ressources humaines (RG-PI-02, BF-32, RH-3) : contrats, congés,
+# planning et paie. Chaque établissement a sa propre base (routage par
+# établissement) : pas de tenant_id ici, comme pour les primes.
+# ---------------------------------------------------------------------------
+
+class TypeContrat(models.TextChoices):
+    CDI = 'CDI', 'Contrat à durée indéterminée'
+    CDD = 'CDD', 'Contrat à durée déterminée'
+    STAGE = 'STAGE', 'Stage'
+    VACATION = 'VACATION', 'Vacation'
+    PRESTATION = 'PRESTATION', 'Prestation de service'
+
+
+class StatutContrat(models.TextChoices):
+    EN_COURS = 'EN_COURS', 'En cours'
+    TERMINE = 'TERMINE', 'Terminé'
+    RESILIE = 'RESILIE', 'Résilié'
+
+
+class Contrat(models.Model):
+    """Contrat de travail d'un agent ; un seul contrat en cours à la fois."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    personnel_id = models.UUIDField(db_index=True)
+    type_contrat = models.CharField(max_length=20, choices=TypeContrat.choices)
+    poste_occupe = models.CharField(max_length=100, blank=True, default='')
+    date_debut = models.DateField()
+    date_fin = models.DateField(null=True, blank=True, help_text="Vide pour un CDI")
+    salaire_base = models.DecimalField(max_digits=12, decimal_places=2, help_text="Salaire mensuel de base, FCFA")
+    statut = models.CharField(max_length=20, choices=StatutContrat.choices, default=StatutContrat.EN_COURS)
+    observations = models.TextField(blank=True, default='')
+    cree_par_id = models.UUIDField(null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    date_maj = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date_debut']
+
+    def __str__(self):
+        return f"{self.type_contrat} {self.personnel_id} depuis {self.date_debut}"
+
+
+class TypeConge(models.TextChoices):
+    ANNUEL = 'ANNUEL', 'Congé annuel'
+    MALADIE = 'MALADIE', 'Congé maladie'
+    MATERNITE = 'MATERNITE', 'Congé de maternité'
+    PATERNITE = 'PATERNITE', 'Congé de paternité'
+    EXCEPTIONNEL = 'EXCEPTIONNEL', 'Permission exceptionnelle'
+    SANS_SOLDE = 'SANS_SOLDE', 'Congé sans solde'
+
+
+class StatutConge(models.TextChoices):
+    DEMANDE = 'DEMANDE', 'Demandé'
+    APPROUVE = 'APPROUVE', 'Approuvé'
+    REFUSE = 'REFUSE', 'Refusé'
+    ANNULE = 'ANNULE', 'Annulé'
+
+
+class Conge(models.Model):
+    """Demande de congé : l'agent (ou le RH pour lui) la dépose, le RH la décide."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    personnel_id = models.UUIDField(db_index=True)
+    type_conge = models.CharField(max_length=20, choices=TypeConge.choices, default=TypeConge.ANNUEL)
+    date_debut = models.DateField()
+    date_fin = models.DateField()
+    motif = models.TextField(blank=True, default='')
+    statut = models.CharField(max_length=20, choices=StatutConge.choices, default=StatutConge.DEMANDE)
+    demande_par_id = models.UUIDField(null=True, blank=True)
+    decide_par_id = models.UUIDField(null=True, blank=True)
+    date_decision = models.DateTimeField(null=True, blank=True)
+    commentaire_decision = models.TextField(blank=True, default='')
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date_debut']
+
+    @property
+    def nb_jours(self):
+        return (self.date_fin - self.date_debut).days + 1
+
+
+class Creneau(models.TextChoices):
+    MATIN = 'MATIN', 'Matin (7 h – 15 h)'
+    SOIR = 'SOIR', 'Soir (15 h – 23 h)'
+    NUIT = 'NUIT', 'Nuit (23 h – 7 h)'
+    GARDE_24H = 'GARDE_24H', 'Garde de 24 h'
+
+
+class CreneauPlanning(models.Model):
+    """Une ligne du planning : tel agent, tel jour, tel créneau, dans tel service."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    personnel_id = models.UUIDField(db_index=True)
+    service = models.ForeignKey(Service, on_delete=models.CASCADE, related_name='creneaux')
+    date = models.DateField(db_index=True)
+    creneau = models.CharField(max_length=20, choices=Creneau.choices)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    cree_par_id = models.UUIDField(null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['date', 'creneau']
+        constraints = [
+            models.UniqueConstraint(fields=['personnel_id', 'date', 'creneau'], name='creneau_unique_par_agent'),
+        ]
+
+
+class StatutFichePaie(models.TextChoices):
+    BROUILLON = 'BROUILLON', 'Brouillon'
+    VALIDEE = 'VALIDEE', 'Validée'
+
+
+class FichePaie(models.Model):
+    """Fiche de paie mensuelle calculée depuis le contrat, les primes et les congés sans solde."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    personnel_id = models.UUIDField(db_index=True)
+    contrat = models.ForeignKey(Contrat, on_delete=models.SET_NULL, null=True, blank=True, related_name='fiches')
+    periode = models.CharField(max_length=7, help_text="AAAA-MM")
+    salaire_base = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total_primes = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    retenue_absences = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    salaire_brut = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cotisation_sociale = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_a_payer = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    lignes = models.JSONField(default=list, blank=True)
+    statut = models.CharField(max_length=20, choices=StatutFichePaie.choices, default=StatutFichePaie.BROUILLON)
+    calcule_le = models.DateTimeField(auto_now=True)
+    valide_par_id = models.UUIDField(null=True, blank=True)
+    date_validation = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-periode']
+        constraints = [
+            models.UniqueConstraint(fields=['personnel_id', 'periode'], name='fiche_paie_unique_par_mois'),
+        ]

@@ -198,6 +198,11 @@ RH_PERMISSIONS_ENFORCED = os.environ.get('RH_PERMISSIONS_ENFORCED', '1').strip()
 if 'test' in sys.argv[1:2]:
     RH_PERMISSIONS_ENFORCED = False
 
+# Paie et congés (Sprint 2) : valeurs à confirmer avec la comptabilité financière et le RH.
+PAIE_TAUX_COTISATION_SALARIE = os.environ.get('PAIE_TAUX_COTISATION_SALARIE', '0.042')
+PAIE_PLAFOND_COTISATION = os.environ.get('PAIE_PLAFOND_COTISATION', '750000')
+CONGE_JOURS_ANNUELS = int(os.environ.get('CONGE_JOURS_ANNUELS', '18'))
+
 # Hôpital principal : l'établissement auquel appartiennent les comptes
 # historiques de Fultang (même identifiant fixe dans tenant-service,
 # tenants/hopital_principal.py). Tout agent appartient à un établissement :

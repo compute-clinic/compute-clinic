@@ -10,6 +10,9 @@ from .views import (
     PrimaryTenantAdminView, ResendAdminActivationView,
 )
 from .demande_service_views import DemandeServiceViewSet
+from .rh_views import (
+    CongeViewSet, ContratViewSet, CreneauPlanningViewSet, FichePaieViewSet, TableauDeBordRhViewSet,
+)
 
 router = DefaultRouter()
 router.register(r'services', ServiceViewSet)
@@ -27,6 +30,12 @@ router.register(r'admins', AdminViewSet)
 router.register(r'personnel', PersonnelViewSet, basename='personnel')
 router.register(r'primes', PrimeViewSet)
 router.register(r'demandes-services', DemandeServiceViewSet, basename='demande-service')
+# Gestion RH (Sprint 2) : contrats, congés, planning, paie, chiffres de l'accueil RH.
+router.register(r'contrats', ContratViewSet, basename='contrat')
+router.register(r'conges', CongeViewSet, basename='conge')
+router.register(r'planning', CreneauPlanningViewSet, basename='planning')
+router.register(r'paie', FichePaieViewSet, basename='paie')
+router.register(r'tableau-rh', TableauDeBordRhViewSet, basename='tableau-rh')
 
 urlpatterns = [
     path('auth/verify/', AuthVerifyView.as_view(), name='auth-verify'),

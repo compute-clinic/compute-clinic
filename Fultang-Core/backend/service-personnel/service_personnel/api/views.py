@@ -1,5 +1,7 @@
 import re
 import secrets
+import uuid as _uuid
+from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -36,6 +38,14 @@ from .tenant_routing.router import TENANT_SCOPED_APPS
 from django.db import IntegrityError
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+
+def _est_uuid(valeur):
+    try:
+        _uuid.UUID(str(valeur))
+        return True
+    except (TypeError, ValueError, AttributeError):
+        return False
+
 
 class TemporaryPasswordResponseMixin:
     """
@@ -99,6 +109,56 @@ class ServiceViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         return Response({'detail': 'Suppression de service interdite via cette interface.'}, status=status.HTTP_403_FORBIDDEN)
+
+    # --- Chef de service (Sprint 2) : le RH affecte les agents, le directeur nomme le chef. ---
+    _REFUS_CHEF = "Le chef de service est nommé par le directeur (action « Nommer le chef »)."
+    CHAMPS_CHEF = ('chef_service_id', 'chef_email')
+
+    @staticmethod
+    def _peut_nommer_chef(request):
+        if not droits_rh_actifs():
+            return True
+        return bool(roles_de(request) & {'Directeur', 'PLATFORM_ADMIN'})
+
+    def update(self, request, *args, **kwargs):
+        if any(champ in request.data for champ in self.CHAMPS_CHEF) and not self._peut_nommer_chef(request):
+            return Response({'detail': self._REFUS_CHEF}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Nommer le chef d'un service",
+        description=("Réservé au directeur. Corps : {\"personnel_id\": \"<uuid>\"} ; null retire le chef. "
+                     "L'agent doit être actif et déjà affecté à ce service par le RH."),
+    )
+    @action(detail=True, methods=['post'], url_path='nommer-chef')
+    def nommer_chef(self, request, pk=None):
+        if not self._peut_nommer_chef(request):
+            return Response({'detail': self._REFUS_CHEF}, status=status.HTTP_403_FORBIDDEN)
+        service = self.get_object()
+        personnel_id = request.data.get('personnel_id')
+        if not personnel_id:
+            service.chef_service_id = None
+            service.chef_nomme_par_id = None
+            service.date_nomination_chef = None
+            service.save(update_fields=['chef_service_id', 'chef_nomme_par_id', 'date_nomination_chef'])
+            return Response(ServiceSerializer(service).data)
+        agent, _modele = PersonnelViewSet().get_user_and_model(personnel_id)
+        if agent is None:
+            return Response({'personnel_id': ["Aucun agent avec cet identifiant dans l'établissement."]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if agent.service_id != service.id_service:
+            return Response({'personnel_id': [
+                f"{agent.prenom} {agent.nom} n'est pas affecté à ce service : le RH doit d'abord l'y affecter."
+            ]}, status=status.HTTP_400_BAD_REQUEST)
+        if normaliser_statut(agent.statut) != Statut.ACTIF:
+            return Response({'personnel_id': [
+                f"{agent.prenom} {agent.nom} n'est pas actif (statut : {agent.statut})."
+            ]}, status=status.HTTP_400_BAD_REQUEST)
+        service.chef_service_id = agent.id_personnel
+        service.chef_nomme_par_id = getattr(request.user, 'id', None) if _est_uuid(getattr(request.user, 'id', None)) else None
+        service.date_nomination_chef = timezone.now()
+        service.save(update_fields=['chef_service_id', 'chef_nomme_par_id', 'date_nomination_chef'])
+        return Response(ServiceSerializer(service).data)
 
     @extend_schema(
         summary="Récupérer les médecins d'un service",
