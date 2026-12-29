@@ -151,6 +151,7 @@ export function AppRoute() {
     const CashierHomePage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/Cashier.jsx")).Cashier }));
     const CaisseJournalierePage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/CaisseJournaliere.jsx")).CaisseJournalierePage }));
     const DecaissementsPage = React.lazy(async () => ({ default: (await import("../Pages/Accountant/Achats/DecaissementsPage.jsx")).DecaissementsPage }));
+    const CashierPatientsPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/PatientsPage.jsx")).CashierPatientsPage }));
     const CashierQuittancesValideesPage = React.lazy(async () => ({ default: (await import("../Pages/Cashier/QuittancesValidees.jsx")).QuittancesValideesPage }));
 
 
@@ -303,6 +304,7 @@ export function AppRoute() {
                 {/* Cashier Module Routes */}
                 <Route path={AppRoutesPaths.cashierCaisseQuotidienne} element={<CaisseJournalierePage />} />
                 <Route path={AppRoutesPaths.accountantDecaissements} element={<DecaissementsPage />} />
+                <Route path={AppRoutesPaths.cashierPatients} element={<CashierPatientsPage />} />
                 <Route path={AppRoutesPaths.cashierQuittancesValidees} element={<CashierQuittancesValideesPage />} />
 
             </Routes>

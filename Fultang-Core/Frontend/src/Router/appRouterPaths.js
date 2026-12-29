@@ -147,6 +147,7 @@ export const AppRoutesPaths = {
     accountantAuditLog: "/accountant/audit",
     cashierCaisseQuotidienne: "/cashier/caisse",
     accountantDecaissements: "/accountant/decaissements",
+    cashierPatients: "/cashier/patients",
     cashierQuittancesAValider: "/cashier/quittances/a-valider",
     cashierQuittancesValidees: "/cashier/quittances/validees",
     accountantFournisseurs: "/accountant/fournisseurs",
