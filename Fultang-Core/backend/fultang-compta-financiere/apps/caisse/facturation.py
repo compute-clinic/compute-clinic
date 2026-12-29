@@ -245,7 +245,7 @@ def encaisser(facture, *, montant, mode_paiement='especes', payeur='', taux_couv
               assurance_id=None, compte_tiers=None, caissier_id=None, caissier_uuid=None, par_nom='',
               details=None):
     """
-    Règlement total ou partiel d'une facture. Renvoie la quittance validée (le reçu).
+    Règlement d'une facture, en une fois. Renvoie la quittance validée (le reçu).
 
     Assurance : `montant` est la somme prise en charge à `taux_couverture` % ; seule la part
     de l'assureur est réglée, la part du patient reste due sur la facture.
@@ -273,6 +273,10 @@ def encaisser(facture, *, montant, mode_paiement='especes', payeur='', taux_couv
         if montant > facture.solde:
             raise OperationRefusee(
                 f"Le montant reçu ({fcfa(montant)}) dépasse le solde dû ({fcfa(facture.solde)}).", 'EXCEDENT_REFUSE')
+        if montant < facture.solde and mode_paiement != 'assurance':
+            raise OperationRefusee(
+                f"Aucun versement partiel : le patient doit régler les {fcfa(facture.solde)} dus en une fois.",
+                'PAIEMENT_PARTIEL_REFUSE')
 
         exercice = exercice_du_jour()
         journal = parametrage.journal(parametrage.JOURNAL_PAR_MODE_QUITTANCE[mode_paiement])

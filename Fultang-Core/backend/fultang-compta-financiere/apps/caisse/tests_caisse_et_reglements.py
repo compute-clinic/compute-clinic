@@ -2,7 +2,7 @@
 Tests du package 2 — Caisse et règlements (feuille de route compta financière).
 
   2.1  Encaissements et reçus         2.3  Avoirs et annulation de facture
-  2.2  Règlements partiels et totaux  2.4  Clôture de caisse
+  2.2  Règlement en une fois         2.4  Clôture de caisse
 """
 import threading
 from datetime import timedelta
@@ -198,16 +198,21 @@ class EncaissementTests(BaseCaisse, TestCase):
 class ReglementsTests(BaseCaisse, TestCase):
     """2.2"""
 
-    def test_deux_reglements_partiels(self):
-        """Exemple chiffré : 30 000 ; 12 000 → reste 18 000 ; 18 000 → soldée."""
+    def test_aucun_versement_partiel(self):
         facture = self.facture(30000)
-        r = self.encaisser(facture, 12000).json()['facture']
-        self.assertEqual((Decimal(r['solde']), r['statut']), (18000, 'partiellement_reglee'))
-        r = self.encaisser(facture, 18000).json()['facture']
+        for mode in ('especes', 'mobile_money', 'virement'):
+            r = self.encaisser(facture, 12000, mode_paiement=mode)
+            self.assertEqual((r.status_code, r.json()['code']), (400, 'PAIEMENT_PARTIEL_REFUSE'))
+        # Avec la facture : ni facture, ni reçu si le montant est incomplet.
+        r = self.appel('post', 'factures-patient/', {
+            'patient_id': PATIENT, 'lignes': [{'libelle': 'Soin', 'montant': 5000}],
+            'encaissement': {'montant': 1000, 'mode_paiement': 'especes'}})
+        self.assertEqual(r.json()['code'], 'PAIEMENT_PARTIEL_REFUSE')
+        self.assertEqual((FacturePatient.objects.count(), Quittance.objects.count()), (1, 0))
+        r = self.encaisser(facture, 30000).json()['facture']
         self.assertEqual((Decimal(r['solde']), r['statut']), (0, 'soldee'))
         r = self.encaisser(facture, 1)
         self.assertEqual((r.status_code, r.json()['code']), (400, 'FACTURE_SOLDEE'))
-        self.assertEqual(facture.reglements.count(), 2)  # lettrage : chaque règlement nomme sa facture
         self.assertEqual(self.solde('411'), 0)
 
     def test_le_caissier_cree_une_facture_avec_tous_ses_renseignements(self):
@@ -252,7 +257,7 @@ class ReglementsTests(BaseCaisse, TestCase):
 
     def test_actes_annonces_payes_seulement_quand_la_facture_est_soldee(self):
         facture = self.facture(10000, prestation=VISITE)
-        self.encaisser(facture, 4000)
+        self.encaisser(facture, 4000, mode_paiement='assurance')
         self.assertFalse(MessageSortant.objects.exists())
         self.encaisser(facture, 6000)
         self.assertEqual(MessageSortant.objects.get().charge['prestations'], [VISITE])
@@ -261,7 +266,7 @@ class ReglementsTests(BaseCaisse, TestCase):
         from apps.integration.medical_client import _etat_paiements
         acte = {'id': EXAMEN, 'montant': 10000, 'date_tri': '2026-01-01'}
         facture = self.facture(10000, prestation=EXAMEN)
-        self.encaisser(facture, 4000)
+        self.encaisser(facture, 4000, mode_paiement='assurance')
         actes, a_payer, reste = _etat_paiements(PATIENT, [acte])
         self.assertEqual((actes[0]['statut_encaissement'], a_payer, reste), ('facture', [], 6000))
         self.encaisser(facture, 6000)
@@ -303,9 +308,9 @@ class AvoirTests(BaseCaisse, TestCase):
         return self.appel('post', f'factures-patient/{facture.id}/avoir/', {'motif': 'Examen non réalisé', **corps}, role)
 
     def test_avoir_partiel(self):
-        """Exemple chiffré : 20 000, 5 000 payés, avoir de 8 000 → reste 7 000."""
+        """Exemple chiffré : 20 000, 5 000 payés par l'assurance, avoir de 8 000 → reste 7 000."""
         facture = self.facture(20000)
-        self.encaisser(facture, 5000)
+        self.encaisser(facture, 5000, mode_paiement='assurance')
         r = self.avoir(facture, montant=8000)
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(r.json()['avoir']['numero'], f'AV-{ANNEE}-000001')
@@ -313,7 +318,7 @@ class AvoirTests(BaseCaisse, TestCase):
                          (7000, 'partiellement_reglee'))
         ecriture, lignes = self.lignes(avoir_id=r.json()['avoir']['id'])
         self.assertEqual((ecriture.journal.code, lignes), ('JV', {('706', 'D'): 8000, ('411', 'C'): 8000}))
-        self.assertEqual(self.solde('411'), 7000)
+        self.assertEqual(self.solde('411'), 12000)  # 7 000 dus par le patient, 5 000 par l'assureur
         historique = self.appel('get', f'factures-patient/{facture.id}/historique/').json()['historique']
         self.assertEqual([(h['type'], Decimal(h['solde_apres'])) for h in historique],
                          [('facture', 20000), ('reglement', 15000), ('avoir', 7000)])
@@ -493,7 +498,7 @@ class ClotureTests(BaseCaisse, TestCase):
         from io import StringIO
         from django.core.management import get_commands, load_command_class
         facture = self.facture(20000)
-        self.encaisser(facture, 5000)
+        self.encaisser(facture, 5000, mode_paiement='assurance')
         self.appel('post', f'factures-patient/{facture.id}/avoir/', {'motif': 'Erreur de tarif'}, 'Admin')
         OrdrePaiement.objects.create(type_sortie='charge', montant=1, mode_paiement='caisse', caisse=self.caisse)
         commande = load_command_class(get_commands()['seed_demo'], 'seed_demo')
@@ -525,7 +530,7 @@ class ListePatientsTests(BaseCaisse, TestCase):
     CHEMIN = 'caissier/patients/'
 
     def test_liste_et_recherche_avec_le_reste_du(self):
-        self.encaisser(self.facture(10000), 4000)
+        self.encaisser(self.facture(10000), 4000, mode_paiement='assurance')
         self.facture(500)
         reponse = {'count': 41, 'next': 'x', 'results': [
             {'id': PATIENT, 'nom': 'Bella', 'prenom': 'Amina', 'matricule': 'P1', 'date_naissance': '1990-01-01'}]}
@@ -566,7 +571,7 @@ class OperationsSimultaneesTests(BaseCaisse, TransactionTestCase):
                 connection.close()
 
         def regler():
-            facturation.encaisser(facture, montant=10000)
+            facturation.encaisser(facture, montant=30000)
 
         def facturer_le_meme_acte():
             facturation.facturer(patient_id=PATIENT, lignes=[{'prestation': EXAMEN, 'libelle': 'NFS', 'montant': 4000}])
@@ -579,10 +584,9 @@ class OperationsSimultaneesTests(BaseCaisse, TransactionTestCase):
 
         self.assertEqual(erreurs, [])
         facture.refresh_from_db()
-        self.assertEqual((facture.solde, facture.reglements.count()), (0, 3))
-        self.assertEqual(sorted(refus), ['ACTE_DEJA_FACTURE'] * 5 + ['FACTURE_SOLDEE'] * 3)
-        self.assertEqual(sorted(Quittance.objects.values_list('numero_recu', flat=True)),
-                         [f'REC-{ANNEE}-00000{i}' for i in (1, 2, 3)])
+        self.assertEqual((facture.solde, facture.reglements.count()), (0, 1))
+        self.assertEqual(sorted(refus), ['ACTE_DEJA_FACTURE'] * 5 + ['FACTURE_SOLDEE'] * 5)
+        self.assertEqual(Quittance.objects.get().numero_recu, f'REC-{ANNEE}-000001')
         self.assertEqual(FacturePatient.objects.count(), 2)
         self.assertEqual(SequencePieceCaisse.objects.get(type_piece='FAC').dernier_numero, 2)
         self.assertEquilibre()

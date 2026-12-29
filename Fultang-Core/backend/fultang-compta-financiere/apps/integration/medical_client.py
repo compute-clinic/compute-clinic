@@ -304,7 +304,7 @@ def _paiements_patient(patient_id: str) -> tuple[set, int]:
 
 
 def factures_en_cours(patient_id: str) -> list[dict]:
-    """Factures du patient qui ont encore un reste dû (règlement partiel ou pas encore payé)."""
+    """Factures du patient qui ont encore un reste dû (pas encore payées, ou part du patient après l'assurance)."""
     from apps.caisse.models import FacturePatient
     return [{
         'id': f.id, 'numero': f.numero, 'date': f.date_facture.isoformat(), 'motif': f.motif,

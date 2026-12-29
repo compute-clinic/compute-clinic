@@ -65,7 +65,6 @@ export default function PatientInvoiceModal({
 
     const [formData, setFormData] = useState({
         montant: '', // montant de la facture
-        montant_recu: '', // argent remis par le payeur, au plus le solde dû
         payeur: '',
         motif: '',
         mode_paiement: 'especes',
@@ -139,7 +138,6 @@ export default function PatientInvoiceModal({
             setFormData((prev) => ({
                 ...prev,
                 montant: montant ? String(montant) : '',
-                montant_recu: montant ? String(montant) : '',
                 payeur: `${patient.prenom || ''} ${patient.nom || ''}`.trim(),
                 motif,
                 mode_paiement: 'especes',
@@ -167,12 +165,12 @@ export default function PatientInvoiceModal({
         if (factureChoisie) {
             const reste = String(factureChoisie.reste_du);
             setFormData((prev) => ({
-                ...prev, montant: reste, montant_recu: reste, motif: factureChoisie.motif, payeur: factureChoisie.payeur || prev.payeur,
+                ...prev, montant: reste, motif: factureChoisie.motif, payeur: factureChoisie.payeur || prev.payeur,
             }));
         } else if (prestations.length > 0) {
             const montant = montantSuggere ? String(montantSuggere) : '';
             setFormData((prev) => ({
-                ...prev, montant, montant_recu: montant,
+                ...prev, montant,
                 motif: (choisies.map((p) => p.libelle).join(' ; ') || prev.motif).slice(0, 300),
             }));
         }
@@ -181,7 +179,7 @@ export default function PatientInvoiceModal({
     const du = Number(formData.montant) || 0;
     const estAssurance = formData.mode_paiement === 'assurance';
     const partAssurance = Math.round((du * (Number(formData.taux_couverture) || 0)) / 100);
-    const recuSaisi = estAssurance ? partAssurance : Number(formData.montant_recu) || 0;
+    const recuSaisi = estAssurance ? partAssurance : du; // aucun versement partiel
     const encaisse = encaisserMaintenant || !!factureChoisie;
 
     const loadQuittances = async () => {
@@ -240,10 +238,6 @@ export default function PatientInvoiceModal({
         if (encaisse) {
             if (recuSaisi <= 0) {
                 showWarning('Indiquez le montant reçu.', 'Montant');
-                return;
-            }
-            if (recuSaisi > du) {
-                showWarning(`Le montant reçu dépasse le solde dû (${formatFcfa(du)} FCFA).`, 'Montant');
                 return;
             }
             if (formData.mode_paiement === 'mobile_money' && formData.mobile_numero.length !== 9) {
@@ -515,9 +509,7 @@ export default function PatientInvoiceModal({
                                         type="number"
                                         name="montant"
                                         value={formData.montant}
-                                        onChange={(e) => setFormData((prev) => ({
-                                            ...prev, montant: e.target.value, montant_recu: e.target.value,
-                                        }))}
+                                        onChange={handleInputChange}
                                         readOnly={prestations.length > 0 || !!factureChoisie}
                                         title={prestations.length > 0 && !factureChoisie ? 'Somme des actes cochés' : undefined}
                                         min="0"
@@ -526,18 +518,6 @@ export default function PatientInvoiceModal({
                                         className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500"
                                     />
                                 </div>
-                                {encaisse && !estAssurance && (
-                                    <div>
-                                        <label className="block text-sm font-semibold mb-1" htmlFor="montant_recu">Montant reçu (FCFA) *</label>
-                                        <input id="montant_recu" type="number" name="montant_recu" min="1" step="1" required
-                                            value={formData.montant_recu} onChange={handleInputChange}
-                                            className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500" />
-                                        {recuSaisi > 0 && recuSaisi < du && (
-                                            <p className="text-xs text-orange-700 mt-1">Règlement partiel : il restera {formatFcfa(du - recuSaisi)} FCFA à payer.</p>
-                                        )}
-                                        {recuSaisi > du && <p className="text-xs text-red-700 mt-1">Le montant reçu dépasse le solde dû.</p>}
-                                    </div>
-                                )}
                                 {encaisse && (
                                     <div>
                                         <label className="block text-sm font-semibold mb-1" htmlFor="payeur">Payeur</label>

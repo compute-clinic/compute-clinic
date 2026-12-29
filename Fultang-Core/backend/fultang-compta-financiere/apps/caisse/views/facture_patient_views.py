@@ -25,7 +25,7 @@ class FacturePatientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
     Une facture ne se modifie ni ne se supprime : elle se corrige par un avoir.
 
     POST /api/factures-patient/                  facturer (et encaisser, si « encaissement » est fourni)
-    POST /api/factures-patient/{id}/encaisser/   règlement total ou partiel → reçu
+    POST /api/factures-patient/{id}/encaisser/   règlement de tout le reste dû → reçu
     POST /api/factures-patient/{id}/avoir/       avoir total ou partiel (comptable)
     GET  /api/factures-patient/{id}/historique/  facture, règlements, avoirs et solde après chacun
     """

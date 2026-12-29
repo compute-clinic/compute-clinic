@@ -156,7 +156,7 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `POST` | `/api/quittances/{id}/annuler/` | Annuler un reçu validé — corps : `motif` (comptable, administrateur) |
 | `GET` | `/api/caissier/patients/` | Tous les patients, page par page (`?q=` nom, matricule ou téléphone, `?page=`) |
 | `GET/POST` | `/api/factures-patient/` | Factures patient ; créer avec `encaissement` facultatif (`?statut=`, `?patient_id=`, `?en_cours=1`) |
-| `POST` | `/api/factures-patient/{id}/encaisser/` | Règlement total ou partiel → reçu `REC-…` |
+| `POST` | `/api/factures-patient/{id}/encaisser/` | Règlement de tout le reste dû (part de l'assureur seule en mode `assurance`) → reçu `REC-…` |
 | `POST` | `/api/factures-patient/{id}/avoir/` | Avoir — corps : `motif`, `montant` (absent : total) (comptable, administrateur) |
 | `GET` | `/api/factures-patient/{id}/historique/` | Facture, règlements, annulations, avoirs et solde après chacun |
 | `GET` | `/api/quittances/du_jour/` | Quittances du jour (nombre + total) |
@@ -251,7 +251,7 @@ python manage.py test apps.sorties --settings=config.settings_test -v 2
 | Module | Fichier | Tests |
 |--------|---------|-------|
 | Caisse | `apps/caisse/tests.py` | Création quittance, quittance assurée (calcul parts), quittances du jour, ouverture/fermeture caisse, double ouverture refusée |
-| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, règlements partiels, avoirs, clôture, liste des patients ; opérations simultanées (sur PostgreSQL) |
+| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, versement partiel refusé, avoirs, clôture, liste des patients ; opérations simultanées (sur PostgreSQL) |
 | Comptabilité | `apps/comptabilite/tests.py` | CRUD comptes/journaux/exercices, écriture équilibrée, écriture déséquilibrée (→ 400), validation, double validation refusée, balance, grand livre |
 | Sorties | `apps/sorties/tests.py` | CRUD catégories/fournisseurs, demande d'achat + évaluation, ordres de paiement + workflow complet |
 
