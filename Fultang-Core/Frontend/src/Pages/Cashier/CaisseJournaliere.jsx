@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import {
     Card, Table, Button, Form, InputNumber, Row, Col, Statistic,
     Space, Tag, message, Alert, Input, Modal, Tabs, Tooltip, Badge, Divider, Select, DatePicker
@@ -10,6 +11,8 @@ import {
 } from '@ant-design/icons';
 import { CashierLayout } from './components/CashierLayout.jsx';
 import { CashierPageHeader } from './components/CashierPageHeader.jsx';
+import { CaisseContextBanner } from './components/CaisseContextBanner.jsx';
+import { getCaisseOuverte } from '../../services/caissierApi';
 import { Wallet } from 'lucide-react';
 import { useAuthentication } from '../../Utils/Provider.jsx';
 import {
@@ -20,6 +23,30 @@ import {
 const { TabPane } = Tabs;
 const { Option } = Select;
 const { RangePicker } = DatePicker;
+
+const TERMES_THEORIQUE = [
+    ['ouverture', 'Solde d’ouverture', '+'],
+    ['encaissements', 'Encaissements en espèces', '+'],
+    ['depenses_menues', 'Dépenses menues (comptable)', '−'],
+    ['ordres_paiement', 'Ordres de paiement en espèces (comptable)', '−'],
+    ['recus_annules', 'Reçus annulés et remboursés', '−'],
+];
+
+/** D'où vient le solde théorique : les termes nuls sont omis, sauf l'ouverture et les encaissements. */
+const DetailTheorique = ({ detail }) => {
+    if (!detail) return null;
+    return (
+        <div style={{ fontSize: 13, marginBottom: 8 }}>
+            {TERMES_THEORIQUE.filter(([cle], i) => i < 2 || Number(detail[cle])).map(([cle, libelle, signe]) => (
+                <div key={cle} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{libelle}</span>
+                    <span>{signe} {new Intl.NumberFormat('fr-FR').format(Number(detail[cle]) || 0)} FCFA</span>
+                </div>
+            ))}
+        </div>
+    );
+};
+DetailTheorique.propTypes = { detail: PropTypes.object };
 
 /**
  * Caisse Journalière — Anti-Fraude expliqué :
@@ -59,8 +86,8 @@ export const CaisseJournalierePage = () => {
         try {
             const cRes = await getCaissesJournalieres();
             setCaisses(cRes || []);
-            const active = (cRes || []).find(c => c.statut === 'ouverte');
-            setActiveCaisse(active || null);
+            // Caisse ouverte avec le détail de son solde théorique et l'indication « à clôturer ».
+            setActiveCaisse((await getCaisseOuverte())?.caisse || null);
             // Solde de report autoritaire (backend) — évite tout recalcul divergent côté client
             try {
                 const soldeRes = await getDernierSoldeCaisse();
@@ -79,51 +106,24 @@ export const CaisseJournalierePage = () => {
         }
     };
 
-    // Solde de report : priorité à la valeur autoritaire du backend.
-    const getFiableOpeningBalance = () => {
-        if (reportSolde.has_report && reportSolde.solde_ouverture != null) {
-            const backendVal = Number(reportSolde.solde_ouverture);
-            if (!isNaN(backendVal) && backendVal >= 0) {
-                return backendVal;
-            }
-        }
-        return expectedBalance();
-    };
-
     useEffect(() => { fetchData(); }, []);
 
-    // Source unique de vérité = valeur autoritaire du backend (même logique que `ouvrir`).
-// Mais on n'utilise le mode automatique que si la valeur du backend est cohérente
-// avec la règle anti-fraude (solde d'ouverture = solde physique de la dernière fermeture)
-const expectedBalance = () => {
-    let balance = 0;
-    const closedCaisses = caisses.filter(c => c.statut !== 'ouverte');
-    if (closedCaisses.length > 0) {
-        const sortedClosed = [...closedCaisses].sort((a, b) =>
-            new Date(b.date) - new Date(a.date)
-        );
-        const lastClosed = sortedClosed[0];
-        if (lastClosed.solde_physique !== null && lastClosed.solde_physique !== undefined) {
-            const physicalValue = Number(lastClosed.solde_physique);
-            if (!isNaN(physicalValue) && physicalValue >= 0) {
-                balance = physicalValue;
-            }
-        }
-    }
-    return balance;
-};
-
-const hasAutoReport = reportSolde.has_report === true &&
-                     reportSolde.solde_ouverture !== null &&
-                     !isNaN(Number(reportSolde.solde_ouverture)) &&
-                     Math.abs(Number(reportSolde.solde_ouverture) - expectedBalance()) < 1;
+    // Le serveur seul connaît la dernière clôture : la recalculer ici à partir des dates se
+    // trompait dès que deux caisses avaient été ouvertes le même jour.
+    const hasAutoReport = reportSolde.has_report === true && reportSolde.solde_ouverture !== null;
+    const soldeReporte = hasAutoReport ? Number(reportSolde.solde_ouverture) : null;
 
     useEffect(() => {
         if (openModalVisible) {
-            const lastVal = getFiableOpeningBalance();
-            openForm.setFieldsValue({ solde_ouverture: lastVal });
+            openForm.setFieldsValue({ solde_ouverture: soldeReporte });
         }
-    }, [openModalVisible, reportSolde, caisses]);
+    }, [openModalVisible, soldeReporte]);
+
+    // Un encaissement a pu arriver depuis l'affichage de la page : on relit le solde avant de compter.
+    const preparerFermeture = async () => {
+        await fetchData();
+        setCloseModalVisible(true);
+    };
 
     const handleOuvrirCaisse = async (values) => {
         try {
@@ -325,6 +325,8 @@ const hasAutoReport = reportSolde.has_report === true &&
                     )}
                 />
 
+                {activeCaisse?.perimee && <CaisseContextBanner caisse={activeCaisse} />}
+
                 {/* Anti-Fraude Info Banner */}
                 <Alert
                     type="info"
@@ -400,7 +402,8 @@ const hasAutoReport = reportSolde.has_report === true &&
                                         <Button
                                             type="primary" danger
                                             icon={<LockOutlined />}
-                                            onClick={() => setCloseModalVisible(true)}
+                                            onClick={preparerFermeture}
+                                            loading={loading}
                                             size="large"
                                         >
                                             Fermer la Caisse
@@ -505,7 +508,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                             message="Report automatique de caisse (anti-fraude)"
                             description={
                                 <span>
-                                    Le solde de départ sera <strong>{formatFCFA(getFiableOpeningBalance())}</strong>,
+                                    Le solde de départ sera <strong>{formatFCFA(soldeReporte)}</strong>,
                                     repris du comptage physique de la dernière fermeture.
                                     Le caissier <strong>ne peut pas modifier</strong> ce montant.
                                 </span>
@@ -568,7 +571,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                         {hasAutoReport && (
                             <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 mb-4 text-green-900">
                                 <div className="text-xs uppercase font-semibold text-green-700">Solde d&apos;ouverture</div>
-                                <div className="text-xl font-bold">{formatFCFA(getFiableOpeningBalance())}</div>
+                                <div className="text-xl font-bold">{formatFCFA(soldeReporte)}</div>
                             </div>
                         )}
                         <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
@@ -602,6 +605,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                                         <div style={{ fontSize: 20, fontWeight: 700, color: '#722ed1', margin: '6px 0' }}>
                                             {formatFCFA(activeCaisse.solde_theorique)}
                                         </div>
+                                        <DetailTheorique detail={activeCaisse.detail_theorique} />
                                         <div style={{ fontSize: 12, color: '#666' }}>
                                             Ce chiffre a été calculé automatiquement par le système à partir de toutes les transactions de la journée.
                                             Vous devez compter physiquement votre tiroir-caisse et entrer le résultat ci-dessous.
@@ -618,7 +622,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                             name="solde_physique"
                             label="Montant compté dans votre tiroir-caisse / coffre"
                             rules={[{ required: true, message: 'Ce champ est obligatoire' }]}
-                            extra="Comptez précisément les billets et pièces. Ce montant sera comparé au solde théorique."
+                            extra="Comptez précisément les billets et pièces. Ce montant sera comparé au solde théorique et repris comme solde de départ de la prochaine caisse, même d'une année sur l'autre."
                         >
                             <InputNumber
                                 style={{ width: '100%' }}
