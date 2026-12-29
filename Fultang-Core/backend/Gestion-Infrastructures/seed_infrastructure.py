@@ -8,6 +8,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 django.setup()
 
+from infrastructures.lits import ajuster_nombre_de_lits
 from infrastructures.models import TypeBatiment, TypeSalle, Batiment, Etage, Salle
 
 def seed():
@@ -26,7 +27,10 @@ def seed():
             'type': tb_medical,
             'nb_etages': 5,
             'date_construction': '2020-01-01',
-            'responsable_id': None
+            'responsable_id': None,
+            # Bâtiment de démonstration : déjà validé par le directeur (Sprint 2).
+            'statut': 'VALIDE',
+            'code': 'A',
         }
     )
     
@@ -46,10 +50,14 @@ def seed():
     ]
     
     for s_data in salles_data:
-        Salle.objects.get_or_create(
+        salle, cree = Salle.objects.get_or_create(
             numero=s_data["numero"],
+            etage=s_data["etage"],
             defaults=s_data
         )
+        if cree:
+            # Les lits réels de la salle (Sprint 2) ; une salle existante garde les siens.
+            ajuster_nombre_de_lits(salle, salle.capacite)
     print("Infrastructures database seeded successfully!")
 
 if __name__ == '__main__':

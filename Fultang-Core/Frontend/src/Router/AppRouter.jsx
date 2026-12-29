@@ -1,5 +1,5 @@
 import React from "react"
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Loading } from "../GlobalComponents/Loading.jsx";
 import { AppRoutesPaths } from "./appRouterPaths.js";
 
@@ -58,7 +58,6 @@ export function AppRoute() {
     const AdminExamsListPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminExamsList.jsx")).AdminExamsList }));
     const AddDrugPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AddDrug.jsx")).AddDrug }));
     const AdminDrugsListPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminDrugsList.jsx")).AdminDrugsList }));
-    const AdminHospitalRoomPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminHospitalRooms.jsx")).AdminHospitalRooms }));
     const AdminFinancialReportsPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminFinancialReports.jsx")).AdminFinancialReports }));
     const AdminConsultationDetails = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/ConsultationDetails.jsx")).ConsultationDetails }));
     /*const CurrentExamsLaboratoryPage = React.lazy(async () => ({default: (await import("../Pages/Laboratory/CurrentExams.jsx")).CurrentExams}));
@@ -109,6 +108,10 @@ export function AppRoute() {
     const RhPersonnelPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhPersonnelPage.jsx")).RhPersonnelPage }));
     const RhServicesPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhServicesPage.jsx")).RhServicesPage }));
     const RhRapportsPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhRapportsPage.jsx")).RhRapportsPage }));
+    const RhContratsPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhContratsPage.jsx")).RhContratsPage }));
+    const RhCongesPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhCongesPage.jsx")).RhCongesPage }));
+    const RhPlanningPage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhPlanningPage.jsx")).RhPlanningPage }));
+    const RhPaiePage = React.lazy(async () => ({ default: (await import("../Pages/Infrastructure/RhPaiePage.jsx")).RhPaiePage }));
     const AdminServiceRequestsPage = React.lazy(async () => ({ default: (await import("../Pages/AdminViews/AdminServiceRequestsPage.jsx")).AdminServiceRequestsPage }));
     const PlatformAdminServiceDemandes = React.lazy(async () => ({ default: (await import("../Pages/PlatformAdmin/PlatformAdminServiceDemandes.jsx")).PlatformAdminServiceDemandes }));
     const DirectorReports = React.lazy(async () => ({ default: (await import("../Pages/Director/DirectorReports.jsx")).DirectorReports }));
@@ -195,6 +198,10 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.infrastructureRhPersonnel} element={<RhPersonnelPage />} />
                 <Route path={AppRoutesPaths.infrastructureRhServices} element={<RhServicesPage />} />
                 <Route path={AppRoutesPaths.infrastructureRhRapports} element={<RhRapportsPage />} />
+                <Route path={AppRoutesPaths.infrastructureRhContrats} element={<RhContratsPage />} />
+                <Route path={AppRoutesPaths.infrastructureRhConges} element={<RhCongesPage />} />
+                <Route path={AppRoutesPaths.infrastructureRhPlanning} element={<RhPlanningPage />} />
+                <Route path={AppRoutesPaths.infrastructureRhPaie} element={<RhPaiePage />} />
                 <Route path={AppRoutesPaths.adminChambresPage} element={<AdminChambresPage />} />
                 <Route path={AppRoutesPaths.adminReglagesPage} element={<AdminReglagesPage />} />
                 <Route path={AppRoutesPaths.receptionistMedicalStaffsPage} element={<ReceptionistMedicalStaffsPage />} />
@@ -211,7 +218,8 @@ export function AppRoute() {
                 <Route path={AppRoutesPaths.adminExamsListPage} element={<AdminExamsListPage />} />
                 <Route path={AppRoutesPaths.addDrug} element={<AddDrugPage />} />
                 <Route path={AppRoutesPaths.adminDrugsListPage} element={<AdminDrugsListPage />} />
-                <Route path={AppRoutesPaths.adminHospitalRoomPage} element={<AdminHospitalRoomPage />} />
+                {/* Ancienne adresse de la vue d'ensemble (P4) : une seule page des infrastructures. */}
+                <Route path={AppRoutesPaths.adminHospitalRoomPage} element={<Navigate to={AppRoutesPaths.adminChambresPage} replace />} />
                 <Route path={AppRoutesPaths.adminFinancialReportsPage} element={<AdminFinancialReportsPage />} />
                 <Route path={AppRoutesPaths.adminConsultationDetailsPage} element={<AdminConsultationDetails />} />
                 {/*<Route path={AppRoutesPaths.laboratoryHistory} element={<ExamsHistoryLaboratoryPage />} />*/}

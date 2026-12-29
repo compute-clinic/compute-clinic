@@ -84,11 +84,18 @@ def appeler(service, chemin, *, request=None, tenant_id=None, methode="GET", don
     except urllib.error.HTTPError as exc:
         texte = ""
         try:
-            texte = exc.read().decode("utf-8")[:300]
+            texte = exc.read().decode("utf-8")
         except Exception:
             pass
-        logger.warning("Appel interne %s %s refusé : HTTP %s %s", methode, adresse, exc.code, texte)
-        return ReponseInterne(False, exc.code, erreur=f"Le service {service} a répondu {exc.code}.")
+        logger.warning("Appel interne %s %s refusé : HTTP %s %s", methode, adresse, exc.code, texte[:300])
+        # Le corps de la réponse (souvent {"detail": …, "code": …}) est rendu à l'appelant,
+        # qui peut ainsi montrer le vrai motif du refus.
+        try:
+            corps_erreur = json.loads(texte) if texte else None
+        except (ValueError, json.JSONDecodeError):
+            corps_erreur = None
+        return ReponseInterne(False, exc.code, donnees=corps_erreur,
+                              erreur=f"Le service {service} a répondu {exc.code}.")
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.warning("Appel interne %s %s impossible : %s", methode, adresse, exc)
         return ReponseInterne(False, None, erreur=f"Le service {service} est injoignable.")

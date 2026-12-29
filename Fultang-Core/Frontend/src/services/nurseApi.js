@@ -666,7 +666,9 @@ export const nurseApi = {
                     let room_nom = null;
                     if (hosp.room_id) {
                         const room = await fetchRoom(hosp.room_id);
-                        room_nom = room?.nom || (room?.numero ? `Salle ${room.numero}` : null);
+                        // Code de la salle (A-301) d'abord : le nom seul (« Chambre 5 ») ne dit pas où elle est.
+                        room_nom = room ? [room.code || (room.numero ? `Salle ${room.numero}` : null),
+                            room.nom && room.nom !== `Salle ${room.numero}` ? room.nom : null].filter(Boolean).join(' · ') : null;
                     }
 
                     return {

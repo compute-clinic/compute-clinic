@@ -1,607 +1,487 @@
-import { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { BedDouble, Plus, Search, Edit3, Trash2, Check, X } from 'lucide-react';
-import { Table, message, Modal as AntModal, Tag, Input, Progress, Tabs } from 'antd';
+import dayjs from 'dayjs';
+import {
+    Alert, Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tabs, Tag,
+    Tooltip, message,
+} from 'antd';
+import {
+    BedDouble, Building2, Check, Edit3, Layers, Plus, Power, RotateCcw, Search, Sparkles, Trash2, X,
+} from 'lucide-react';
 import { EtablissementLayout } from './EtablissementLayout.jsx';
-import { getAllChambres, createChambre, updateChambre, deleteChambre, getTypesSalle } from '../../services/chambresApi';
+import { createChambre, deleteChambre, getAllChambres, getTypesSalle, updateChambre } from '../../services/chambresApi';
 import { getAllServices } from '../../services/servicesApi';
-import { getAllBatiments, createBatiment, getAllEtages, createEtage, getTypesBatiment } from '../../services/infrastructureApi.js';
+import {
+    ETATS_LIT, STATUTS_BATIMENT, changerEtatLit, createBatiment, createEtage, deciderBatiment, deleteBatiment,
+    deleteEtage, getAllBatiments, getAllEtages, getTypesBatiment, updateBatiment,
+} from '../../services/infrastructureApi.js';
 import { getServiceId } from '../../constants/personnelPostes.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
+import { useAuthentication } from '../../Utils/Provider.jsx';
 import { ArborescenceInfrastructures } from './Infrastructures/ArborescenceInfrastructures.jsx';
 
+const liste = (r) => (Array.isArray(r) ? r : (r?.results || r?.data || []));
+const libelleEtage = (n) => (n === 0 ? 'Rez-de-chaussée' : n === 1 ? '1er étage' : `${n}e étage`);
+
 /**
- * Page de gestion des chambres hospitalières.
- * Affiche les chambres avec jauge de remplissage et permet les opérations CRUD.
+ * Infrastructures de l'établissement (Sprint 2, refonte demandée à la recette du 29/12) :
+ * - un bâtiment est une ressource critique : l'administrateur le demande, le directeur le valide ;
+ * - les étages appartiennent à un bâtiment validé, un seul étage par numéro ;
+ * - le numéro d'une salle se déduit de son étage (3e étage → 301, 302…) et porte le code du bâtiment (A-301) ;
+ * - une salle a de vrais lits (libre, occupé, en nettoyage, hors service) ; elle se supprime si aucun n'est occupé.
  */
 export function AdminChambresPage() {
-    const { t } = useTranslation();
-    const [chambres, setChambres] = useState([]);
-    const [filteredChambres, setFilteredChambres] = useState([]);
-    const [services, setServices] = useState([]);
-    const [typesSalle, setTypesSalle] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [searchText, setSearchText] = useState('');
-    const [activeTab, setActiveTab] = useState('salles');
+    const { hasRole } = useAuthentication();
+    const estDirecteur = hasRole('directeur');
+    const [onglet, setOnglet] = useState('salles');
+    const [salles, setSalles] = useState([]);
     const [batiments, setBatiments] = useState([]);
     const [etages, setEtages] = useState([]);
+    const [services, setServices] = useState([]);
+    const [typesSalle, setTypesSalle] = useState([]);
     const [typesBatiment, setTypesBatiment] = useState([]);
+    const [chargement, setChargement] = useState(true);
+    const [recherche, setRecherche] = useState('');
+    const [filtreBatiment, setFiltreBatiment] = useState(null);
+    const [erreur, setErreur] = useState('');
+    const [versionArbre, setVersionArbre] = useState(0);
 
-    // Modal ajout/edit
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingChambre, setEditingChambre] = useState(null);
-    const [formLoading, setFormLoading] = useState(false);
-    const [formData, setFormData] = useState({
-        numero: '',
-        type: '',
-        nb_places_total: 1,
-        nb_places_disponibles: 1,
-        nb_lits: 1,
-        tarif_journalier: '',
-        service: ''
-    });
-    const [errors, setErrors] = useState({});
+    const [salleOuverte, setSalleOuverte] = useState(null); // null fermé, {} ajout, salle = modification
+    const [batimentOuvert, setBatimentOuvert] = useState(null);
+    const [etageOuvert, setEtageOuvert] = useState(false);
+    const [rejet, setRejet] = useState(null);
+    const [motifRejet, setMotifRejet] = useState('');
+    const [erreurFormulaire, setErreurFormulaire] = useState('');
+    const [envoi, setEnvoi] = useState(false);
+    const [formSalle] = Form.useForm();
+    const [formBatiment] = Form.useForm();
+    const [formEtage] = Form.useForm();
+    const batimentDeLaSalle = Form.useWatch('batiment', formSalle);
 
-    useEffect(() => {
-        fetchChambres();
-        fetchServices();
-        fetchTypesSalle();
-        fetchBatiments();
-        fetchEtages();
-        fetchTypesBatiment();
-    }, []);
-
-    useEffect(() => {
-        if (searchText.trim() === '') {
-            setFilteredChambres(chambres);
-        } else {
-            const lower = searchText.toLowerCase();
-            setFilteredChambres(
-                chambres.filter(c =>
-                    String(c.numero || '').toLowerCase().includes(lower) ||
-                    String(c.service_nom || '').toLowerCase().includes(lower)
-                )
-            );
-        }
-    }, [searchText, chambres]);
-
-    const fetchChambres = async () => {
-        setLoading(true);
+    const charger = async () => {
+        setChargement(true);
         try {
-            const response = await getAllChambres();
-            const data = response.results || response.data || response || [];
-            setChambres(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching chambres:', error);
-            message.error('Erreur lors du chargement des chambres');
+            const [s, b, e, sv, ts, tb] = await Promise.all([
+                getAllChambres(), getAllBatiments(), getAllEtages(), getAllServices().catch(() => []),
+                getTypesSalle().catch(() => []), getTypesBatiment().catch(() => []),
+            ]);
+            setSalles(liste(s));
+            setBatiments(liste(b));
+            setEtages(liste(e));
+            setServices(liste(sv));
+            setTypesSalle(liste(ts));
+            setTypesBatiment(liste(tb));
+            setErreur('');
+            setVersionArbre((v) => v + 1);
+        } catch (err) {
+            setErreur(formatApiError(err, 'Impossible de charger les infrastructures.'));
         } finally {
-            setLoading(false);
+            setChargement(false);
         }
     };
+    useEffect(() => { charger(); }, []);
 
-    const fetchServices = async () => {
-        try {
-            const response = await getAllServices();
-            const data = response.results || response.data || response || [];
-            setServices(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching services:', error);
-        }
-    };
+    const batimentsValides = batiments.filter((b) => b.statut === 'VALIDE');
+    const enAttente = batiments.filter((b) => b.statut === 'DEMANDE');
+    const sallesFiltrees = useMemo(() => {
+        const q = recherche.trim().toLowerCase();
+        return salles.filter((s) => (!filtreBatiment || String(s.batiment) === String(filtreBatiment))
+            && (!q || `${s.code} ${s.nom} ${s.service_nom} ${s.type_nom}`.toLowerCase().includes(q)));
+    }, [salles, recherche, filtreBatiment]);
 
-    const fetchTypesBatiment = async () => {
-        try {
-            const response = await getTypesBatiment();
-            const data = response.results || response.data || response || [];
-            setTypesBatiment(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching types batiment:', error);
-        }
-    };
-
-    const fetchBatiments = async () => {
-        try {
-            const response = await getAllBatiments();
-            const data = response.results || response.data || response || [];
-            setBatiments(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching batiments:', error);
-        }
-    };
-
-    const fetchEtages = async () => {
-        try {
-            const response = await getAllEtages();
-            const data = response.results || response.data || response || [];
-            setEtages(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching etages:', error);
-        }
-    };
-
-    const handleQuickAddBatiment = async () => {
-        const nom = prompt('Nom du bâtiment :');
-        if (!nom?.trim()) return;
-        const typeId = typesBatiment[0]?.id;
-        if (!typeId) {
-            message.error('Aucun type de bâtiment disponible');
-            return;
-        }
-        try {
-            await createBatiment({
-                nom: nom.trim(),
-                type: typeId,
-                nb_etages: 1,
-                date_construction: new Date().toISOString().slice(0, 10),
+    // ------------------------------------------------------------------ salles
+    const ouvrirSalle = (salle) => {
+        setErreurFormulaire('');
+        formSalle.resetFields();
+        if (salle?.id) {
+            formSalle.setFieldsValue({
+                batiment: salle.batiment, etage: salle.etage, type: salle.type, nom: salle.nom,
+                nb_places_total: salle.nb_places_total, nb_lits: salle.nb_lits, service: salle.service ?? undefined,
+                tarif_journalier: salle.tarif_journalier ? Number(salle.tarif_journalier) : undefined, statut: salle.statut,
             });
-            message.success('Bâtiment créé');
-            fetchBatiments();
-        } catch {
-            message.error('Erreur création bâtiment');
+        } else if (batimentsValides.length === 1) {
+            formSalle.setFieldsValue({ batiment: batimentsValides[0].id });
         }
+        setSalleOuverte(salle || {});
     };
 
-    const handleQuickAddEtage = async () => {
-        const batimentId = batiments[0]?.id;
-        if (!batimentId) {
-            message.error('Créez d\'abord un bâtiment');
-            return;
-        }
-        const numero = parseInt(prompt('Numéro d\'étage :', '1'), 10);
-        if (!numero) return;
+    const enregistrerSalle = async (v) => {
+        setEnvoi(true);
+        setErreurFormulaire('');
+        const corps = {
+            etage: v.etage, type: v.type, nom: v.nom || '', nb_places_total: v.nb_places_total,
+            nb_lits: v.nb_lits ?? v.nb_places_total, service: v.service ?? null,
+            tarif_journalier: v.tarif_journalier ?? null, ...(v.statut ? { statut: v.statut } : {}),
+        };
         try {
-            await createEtage({ numero, batiment: batimentId });
-            message.success('Étage créé');
-            fetchEtages();
-        } catch {
-            message.error('Erreur création étage');
-        }
-    };
-
-    const fetchTypesSalle = async () => {
-        try {
-            const response = await getTypesSalle();
-            const data = response.results || response.data || response || [];
-            setTypesSalle(Array.isArray(data) ? data : []);
-        } catch (error) {
-            console.error('Error fetching types salle:', error);
-        }
-    };
-
-    const openAddModal = () => {
-        setEditingChambre(null);
-        setFormData({ numero: '', type: '', nb_places_total: 1, nb_places_disponibles: 1, nb_lits: 1, tarif_journalier: '', service: '' });
-        setErrors({});
-        setModalOpen(true);
-    };
-
-    const openEditModal = (chambre) => {
-        setEditingChambre(chambre);
-        setFormData({
-            numero: chambre.numero || '',
-            type: chambre.type || '',
-            nb_places_total: chambre.nb_places_total || 1,
-            nb_places_disponibles: chambre.nb_places_disponibles ?? chambre.nb_places_total ?? 1,
-            nb_lits: chambre.nb_lits ?? chambre.nb_places_total ?? 1,
-            tarif_journalier: chambre.tarif_journalier || '',
-            service: chambre.service || ''
-        });
-        setErrors({});
-        setModalOpen(true);
-    };
-
-    const handleFormChange = (e) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({ ...prev, [name]: value }));
-        if (errors[name]) setErrors(prev => ({ ...prev, [name]: null }));
-    };
-
-    const validateForm = () => {
-        const newErrors = {};
-        if (!formData.numero) newErrors.numero = t('services.required');
-        if (!formData.type) newErrors.type = t('services.required');
-        if (!formData.nb_places_total || formData.nb_places_total < 1) newErrors.nb_places_total = t('services.required');
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-    };
-
-    const handleSubmit = async () => {
-        if (!validateForm()) return;
-
-        setFormLoading(true);
-        try {
-            const dataToSend = {
-                numero: formData.numero,
-                type: parseInt(formData.type, 10),
-                nb_places_total: parseInt(formData.nb_places_total, 10),
-                nb_places_disponibles: parseInt(formData.nb_places_disponibles, 10),
-                nb_lits: parseInt(formData.nb_lits, 10),
-            };
-            if (formData.tarif_journalier) {
-                dataToSend.tarif_journalier = parseFloat(formData.tarif_journalier);
-            }
-            if (formData.service) {
-                dataToSend.service = parseInt(formData.service, 10);
-            }
-
-            if (editingChambre) {
-                await updateChambre(editingChambre.id, dataToSend);
-                message.success(t('chambres.updateSuccess'));
-            } else {
-                await createChambre(dataToSend);
-                message.success(t('chambres.createSuccess'));
-            }
-
-            setModalOpen(false);
-            fetchChambres();
-        } catch (error) {
-            console.error('Error saving chambre:', error);
-            // Motif du refus en clair (service inexistant, capacité manquante… IP-S1-06).
-            message.error(formatApiError(error, 'Erreur lors de la sauvegarde'));
+            const salle = salleOuverte?.id ? await updateChambre(salleOuverte.id, corps) : await createChambre(corps);
+            message.success(salleOuverte?.id ? `Salle ${salle.code} modifiée.` : `Salle ${salle.code} créée avec ${salle.nb_lits} lit(s).`);
+            setSalleOuverte(null);
+            charger();
+        } catch (err) {
+            setErreurFormulaire(formatApiError(err, "La salle n'a pas été enregistrée."));
         } finally {
-            setFormLoading(false);
+            setEnvoi(false);
         }
     };
 
-    const handleDelete = (chambre) => {
-        AntModal.confirm({
-            title: t('chambres.confirmDelete'),
-            content: `Chambre n° ${chambre.numero}`,
-            okText: t('common.delete'),
-            cancelText: t('common.cancel'),
-            okButtonProps: { danger: true },
-            onOk: async () => {
-                try {
-                    await deleteChambre(chambre.id);
-                    message.success(t('chambres.deleteSuccess'));
-                    fetchChambres();
-                } catch (error) {
-                    console.error('Error deleting chambre:', error);
-                    const msg = error.response?.data?.detail || 'Erreur lors de la suppression';
-                    message.error(msg);
-                }
-            }
-        });
+    const supprimerSalle = async (salle) => {
+        try {
+            await deleteChambre(salle.id);
+            message.success(`Salle ${salle.code} supprimée.`);
+            charger();
+        } catch (err) {
+            message.error(formatApiError(err, "La salle n'a pas été supprimée."));
+        }
     };
 
-    const columns = [
-        {
-            title: '#',
-            key: 'index',
-            width: 50,
-            render: (_, __, index) => <span className="text-gray-400 font-medium">{index + 1}</span>
-        },
-        {
-            title: t('chambres.roomNumber'),
-            dataIndex: 'numero',
-            key: 'numero',
-            render: (text) => (
-                <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-white shadow-sm">
-                        <BedDouble className="w-5 h-5" />
-                    </div>
-                    <span className="font-semibold text-gray-800">N° {text}</span>
-                </div>
-            )
-        },
-        {
-            title: t('chambres.roomType'),
-            dataIndex: 'type_nom',
-            key: 'type_nom',
-            render: (text) => <Tag color="geekblue">{text || '—'}</Tag>
-        },
-        {
-            title: 'Service',
-            dataIndex: 'service_nom',
-            key: 'service_nom',
-            render: (text) => <span className="text-gray-600">{text || '—'}</span>
-        },
-        {
-            title: 'Lits',
-            dataIndex: 'nb_lits',
-            key: 'nb_lits',
-            width: 70,
-            render: (v, r) => <span className="text-gray-600">{v ?? r.nb_places_total ?? '—'}</span>,
-        },
-        {
-            title: t('chambres.availability'),
-            key: 'availability',
-            width: 200,
-            render: (_, record) => {
-                const total = record.nb_places_total || 1;
-                const dispo = record.nb_places_disponibles ?? total;
-                const pct = Math.round((dispo / total) * 100);
-                const statusColor = pct > 50 ? '#10B981' : pct > 0 ? '#F59E0B' : '#EF4444';
-
-                return (
-                    <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
-                            <span className="text-gray-500">{dispo} / {total} places</span>
-                            {dispo > 0
-                                ? <Tag color="green" className="m-0">{t('chambres.available')}</Tag>
-                                : <Tag color="red" className="m-0">{t('chambres.full')}</Tag>
-                            }
-                        </div>
-                        <Progress
-                            percent={pct}
-                            size="small"
-                            strokeColor={statusColor}
-                            showInfo={false}
-                        />
-                    </div>
-                );
-            }
-        },
-        {
-            title: t('chambres.dailyRate'),
-            dataIndex: 'tarif_journalier',
-            key: 'tarif_journalier',
-            render: (val) => (
-                <span className="font-semibold text-gray-700">
-                    {val ? `${Number(val).toLocaleString('fr-FR')} FCFA` : '—'}
-                </span>
-            )
-        },
-        {
-            title: t('services.actions'),
-            key: 'actions',
-            width: 120,
-            render: (_, record) => (
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => openEditModal(record)}
-                        className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
-                        title={t('common.edit')}
-                    >
-                        <Edit3 className="w-4 h-4" />
-                    </button>
-                </div>
-            )
+    const etatLit = async (lit, action) => {
+        try {
+            await changerEtatLit(lit.id, action);
+            message.success(`Lit ${lit.numero} : ${{ pret: 'libre', 'hors-service': 'hors service', 'remettre-en-service': 'remis en service' }[action]}.`);
+            charger();
+        } catch (err) {
+            message.error(formatApiError(err));
         }
+    };
+
+    const colonnesSalles = [
+        { title: 'Salle', key: 'code', width: 110, render: (_, s) => <span className="font-semibold text-gray-800">{s.code}</span> },
+        { title: 'Nom', dataIndex: 'nom' },
+        { title: 'Bâtiment · étage', render: (_, s) => <span className="text-gray-600 text-sm">{s.batiment_nom} · {s.etage_nom || libelleEtage(s.etage_numero)}</span> },
+        { title: 'Type', dataIndex: 'type_nom' },
+        { title: 'Service', dataIndex: 'service_nom', render: (n, s) => (s.service ? <Tag color="blue">{n}</Tag> : <Tag>Non affectée</Tag>) },
+        { title: 'Lits', render: (_, s) => (
+            <Space size={2} wrap>
+                {(s.lits || []).map((l) => (
+                    <Tooltip key={l.id} title={`Lit ${l.numero} : ${ETATS_LIT[l.etat]?.libelle}`}>
+                        <BedDouble className={`w-4 h-4 ${{ LIBRE: 'text-emerald-500', OCCUPE: 'text-rose-500', NETTOYAGE: 'text-amber-500', HORS_SERVICE: 'text-gray-300' }[l.etat]}`} />
+                    </Tooltip>
+                ))}
+                <span className="text-xs text-gray-500 ml-1">{s.nb_lits_libres}/{s.nb_lits || 0} libre(s)</span>
+            </Space>
+        ) },
+        { title: 'Statut', dataIndex: 'statut', render: (st) => <Tag color={{ DISPONIBLE: 'green', OCCUPEE: 'red', EN_MAINTENANCE: 'gold', HORS_SERVICE: 'default', RESERVEE: 'purple' }[st]}>{st?.replace('_', ' ').toLowerCase()}</Tag> },
+        { title: 'Tarif / jour', dataIndex: 'tarif_journalier', render: (t) => (t ? `${Number(t).toLocaleString('fr-FR')} FCFA` : '—') },
+        { title: '', key: 'actions', width: 100, render: (_, s) => (
+            <div className="flex gap-1">
+                <Tooltip title="Modifier">
+                    <button type="button" onClick={() => ouvrirSalle(s)} className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100"><Edit3 className="w-4 h-4" /></button>
+                </Tooltip>
+                <Popconfirm title={`Supprimer la salle ${s.code} et ses ${s.nb_lits || 0} lit(s) ?`}
+                    description="Refusé si un patient occupe un lit." okText="Supprimer" cancelText="Annuler"
+                    okButtonProps={{ danger: true }} onConfirm={() => supprimerSalle(s)}>
+                    <button type="button" className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100" aria-label="Supprimer"><Trash2 className="w-4 h-4" /></button>
+                </Popconfirm>
+            </div>
+        ) },
     ];
+
+    const litsDeLaSalle = (s) => (
+        <div className="flex flex-wrap gap-2">
+            {(s.lits || []).length === 0 && <span className="text-gray-400 text-sm">Aucun lit dans cette salle.</span>}
+            {(s.lits || []).map((l) => (
+                <div key={l.id} className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-1 bg-white">
+                    <BedDouble className="w-4 h-4 text-gray-500" />
+                    <span className="text-sm">Lit {l.numero}</span>
+                    <Tag color={ETATS_LIT[l.etat]?.couleur} className="m-0">{ETATS_LIT[l.etat]?.libelle}</Tag>
+                    {l.etat === 'NETTOYAGE' && <Button size="small" icon={<Sparkles className="w-3 h-3" />} onClick={() => etatLit(l, 'pret')}>Prêt</Button>}
+                    {(l.etat === 'LIBRE' || l.etat === 'NETTOYAGE') && <Button size="small" icon={<Power className="w-3 h-3" />} onClick={() => etatLit(l, 'hors-service')}>Hors service</Button>}
+                    {l.etat === 'HORS_SERVICE' && <Button size="small" icon={<RotateCcw className="w-3 h-3" />} onClick={() => etatLit(l, 'remettre-en-service')}>Remettre</Button>}
+                </div>
+            ))}
+        </div>
+    );
+
+    // ------------------------------------------------------------------ bâtiments
+    const ouvrirBatiment = (b) => {
+        setErreurFormulaire('');
+        formBatiment.resetFields();
+        if (b?.id) formBatiment.setFieldsValue({ ...b, date_construction: b.date_construction ? dayjs(b.date_construction) : null });
+        setBatimentOuvert(b || {});
+    };
+    const enregistrerBatiment = async (v) => {
+        setEnvoi(true);
+        setErreurFormulaire('');
+        const corps = { nom: v.nom, code: v.code || '', type: v.type, nb_etages: v.nb_etages,
+            date_construction: v.date_construction?.format('YYYY-MM-DD') };
+        try {
+            if (batimentOuvert?.id) {
+                await updateBatiment(batimentOuvert.id, corps);
+                message.success(batimentOuvert.statut === 'REJETE' ? 'Demande corrigée et renvoyée au directeur.' : 'Bâtiment modifié.');
+            } else {
+                await createBatiment(corps);
+                message.success('Demande de bâtiment envoyée au directeur pour validation.');
+            }
+            setBatimentOuvert(null);
+            charger();
+        } catch (err) {
+            setErreurFormulaire(formatApiError(err, "Le bâtiment n'a pas été enregistré."));
+        } finally {
+            setEnvoi(false);
+        }
+    };
+    const decider = async (b, action, corps) => {
+        try {
+            await deciderBatiment(b.id, action, corps);
+            message.success({ valider: `Bâtiment « ${b.nom} » validé : ses étages sont créés.`, rejeter: 'Demande rejetée.', 'hors-service': 'Bâtiment mis hors service.' }[action]);
+            setRejet(null);
+            setMotifRejet('');
+            charger();
+        } catch (err) {
+            message.error(formatApiError(err));
+        }
+    };
+    const supprimerBatiment = async (b) => {
+        try {
+            await deleteBatiment(b.id);
+            message.success('Demande supprimée.');
+            charger();
+        } catch (err) {
+            message.error(formatApiError(err));
+        }
+    };
+
+    const colonnesBatiments = [
+        { title: 'Code', dataIndex: 'code', width: 70, render: (c) => <span className="font-semibold">{c}</span> },
+        { title: 'Nom', dataIndex: 'nom' },
+        { title: 'Type', dataIndex: 'type_nom' },
+        { title: 'Niveaux', render: (_, b) => `${b.nb_etages} (${b.nb_etages_crees} créé(s))` },
+        { title: 'Construction', dataIndex: 'date_construction', render: (d) => (d ? dayjs(d).format('DD/MM/YYYY') : '—') },
+        { title: 'Statut', render: (_, b) => (
+            <Tooltip title={b.statut === 'REJETE' ? `Motif : ${b.motif_rejet}` : ''}>
+                <Tag color={STATUTS_BATIMENT[b.statut]?.couleur}>{STATUTS_BATIMENT[b.statut]?.libelle}</Tag>
+            </Tooltip>
+        ) },
+        { title: '', key: 'actions', render: (_, b) => (
+            <Space>
+                {estDirecteur && b.statut === 'DEMANDE' && <>
+                    <Button size="small" type="primary" icon={<Check className="w-4 h-4" />} onClick={() => decider(b, 'valider')}>Valider</Button>
+                    <Button size="small" danger icon={<X className="w-4 h-4" />} onClick={() => setRejet(b)}>Rejeter</Button>
+                </>}
+                {estDirecteur && b.statut === 'VALIDE' && (
+                    <Popconfirm title={`Mettre « ${b.nom} » hors service ?`} description="Ses salles ferment ; refusé si un lit est occupé."
+                        okText="Mettre hors service" cancelText="Annuler" okButtonProps={{ danger: true }} onConfirm={() => decider(b, 'hors-service')}>
+                        <Button size="small" icon={<Power className="w-4 h-4" />}>Hors service</Button>
+                    </Popconfirm>
+                )}
+                {b.statut !== 'HORS_SERVICE' && (
+                    <Tooltip title={b.statut === 'REJETE' ? 'Corriger et renvoyer' : 'Modifier'}>
+                        <button type="button" onClick={() => ouvrirBatiment(b)} className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100"><Edit3 className="w-4 h-4" /></button>
+                    </Tooltip>
+                )}
+                {(b.statut === 'DEMANDE' || b.statut === 'REJETE') && (
+                    <Popconfirm title="Supprimer cette demande ?" okText="Supprimer" cancelText="Annuler" okButtonProps={{ danger: true }} onConfirm={() => supprimerBatiment(b)}>
+                        <button type="button" className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100" aria-label="Supprimer"><Trash2 className="w-4 h-4" /></button>
+                    </Popconfirm>
+                )}
+            </Space>
+        ) },
+    ];
+
+    // ------------------------------------------------------------------ étages
+    const enregistrerEtage = async (v) => {
+        setEnvoi(true);
+        setErreurFormulaire('');
+        try {
+            const etage = await createEtage({ batiment: v.batiment, numero: v.numero, nom: v.nom || '' });
+            message.success(`${etage.nom} ajouté au bâtiment ${etage.batiment_nom}.`);
+            setEtageOuvert(false);
+            charger();
+        } catch (err) {
+            setErreurFormulaire(formatApiError(err, "L'étage n'a pas été ajouté."));
+        } finally {
+            setEnvoi(false);
+        }
+    };
+    const supprimerEtage = async (e) => {
+        try {
+            await deleteEtage(e.id);
+            message.success(`${e.nom} supprimé.`);
+            charger();
+        } catch (err) {
+            message.error(formatApiError(err));
+        }
+    };
+
+    const boutonPrincipal = {
+        salles: { libelle: 'Ajouter une salle', action: () => ouvrirSalle(null), desactive: batimentsValides.length === 0 },
+        batiments: { libelle: estDirecteur ? 'Enregistrer un bâtiment' : 'Demander un bâtiment', action: () => ouvrirBatiment(null) },
+        etages: { libelle: 'Ajouter un étage', action: () => { formEtage.resetFields(); setErreurFormulaire(''); setEtageOuvert(true); }, desactive: batimentsValides.length === 0 },
+    }[onglet];
 
     return (
         <EtablissementLayout requiredFunctionalService="GESTION_INFRASTRUCTURES">
             <div className="p-6 bg-gray-50 min-h-screen">
-                {/* Header */}
-                <motion.div
-                    initial={{ opacity: 0, y: -20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5 }}
-                    className="mb-6"
-                >
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-                                <BedDouble className="w-7 h-7 text-primary-end" />
-                                Infrastructures — Salles
-                            </h1>
-                            <p className="text-gray-500 mt-1">Gestion des salles, bâtiments et étages</p>
-                        </div>
-                        <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={openAddModal}
-                            className="flex items-center gap-2 bg-gradient-to-r from-primary-start to-primary-end text-white px-5 py-3 rounded-xl shadow-lg hover:shadow-xl transition-shadow font-medium"
-                        >
-                            <Plus className="w-5 h-5" />
-                            {t('chambres.addChambre')}
-                        </motion.button>
+                <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
+                    className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                            <BedDouble className="w-7 h-7 text-primary-end" /> Infrastructures
+                        </h1>
+                        <p className="text-gray-500 mt-1">
+                            Bâtiments validés par le directeur, étages, salles numérotées par étage et leurs lits.
+                        </p>
                     </div>
+                    {boutonPrincipal && (
+                        <Tooltip title={boutonPrincipal.desactive ? "Aucun bâtiment validé : demandez-en un, le directeur le valide." : ''}>
+                            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={boutonPrincipal.action}
+                                disabled={boutonPrincipal.desactive}
+                                className="flex items-center gap-2 bg-gradient-to-r from-primary-start to-primary-end text-white px-5 py-3 rounded-xl shadow-lg font-medium disabled:opacity-50">
+                                <Plus className="w-5 h-5" /> {boutonPrincipal.libelle}
+                            </motion.button>
+                        </Tooltip>
+                    )}
                 </motion.div>
 
-                <Tabs
-                    activeKey={activeTab}
-                    onChange={setActiveTab}
-                    className="mb-4"
-                    items={[
-                        { key: 'ensemble', label: "Vue d'ensemble" },
-                        { key: 'salles', label: 'Salles / Chambres' },
-                        { key: 'batiments', label: 'Bâtiments' },
-                        { key: 'etages', label: 'Étages' },
-                    ]}
-                />
-
-                {activeTab === 'ensemble' && <ArborescenceInfrastructures />}
-
-                {activeTab === 'salles' && (
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.1 }}
-                    className="bg-white rounded-xl shadow-md border border-gray-100 overflow-hidden"
-                >
-                    <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                        <span className="text-sm text-gray-500 font-medium">
-                            {filteredChambres.length} chambre(s) trouvée(s)
-                        </span>
-                        <Input
-                            prefix={<Search className="w-4 h-4 text-gray-400" />}
-                            placeholder={t('common.search') + '...'}
-                            value={searchText}
-                            onChange={(e) => setSearchText(e.target.value)}
-                            className="max-w-xs"
-                            allowClear
-                        />
-                    </div>
-
-                    <Table
-                        columns={columns}
-                        dataSource={filteredChambres}
-                        rowKey="id"
-                        loading={loading}
-                        pagination={{
-                            pageSize: 10,
-                            showTotal: (total) => `Total: ${total} chambre(s)`,
-                            showSizeChanger: { showSearch: false },
-                            pageSizeOptions: ['5', '10', '20']
-                        }}
-                        locale={{ emptyText: t('chambres.noChambre') }}
-                        rowClassName="hover:bg-gray-50 transition-colors"
-                    />
-                </motion.div>
+                {erreur && <Alert type="error" showIcon message={erreur} className="mb-4" action={<Button size="small" onClick={charger}>Réessayer</Button>} />}
+                {estDirecteur && enAttente.length > 0 && (
+                    <Alert type="warning" showIcon className="mb-4"
+                        message={`${enAttente.length} demande(s) de bâtiment attendent votre validation.`}
+                        action={<Button size="small" onClick={() => setOnglet('batiments')}>Voir</Button>} />
                 )}
 
-                {activeTab === 'batiments' && (
-                    <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100">
-                        <div className="flex justify-between mb-4">
-                            <h2 className="font-semibold text-gray-800">Bâtiments</h2>
-                            <button type="button" onClick={handleQuickAddBatiment}
-                                className="px-4 py-2 bg-primary-end text-white rounded-lg text-sm">+ Bâtiment</button>
+                <Tabs activeKey={onglet} onChange={setOnglet} items={[
+                    { key: 'ensemble', label: <span className="flex items-center gap-1"><Layers className="w-4 h-4" />Vue d&apos;ensemble</span>,
+                      children: <ArborescenceInfrastructures key={versionArbre} /> },
+                    { key: 'salles', label: <span className="flex items-center gap-1"><BedDouble className="w-4 h-4" />Salles et lits ({salles.length})</span>, children: (
+                        <div className="bg-white rounded-xl shadow-md border border-gray-100 overflow-hidden">
+                            <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3">
+                                <Input prefix={<Search className="w-4 h-4 text-gray-400" />} placeholder="Salle, service, type…" allowClear
+                                    value={recherche} onChange={(e) => setRecherche(e.target.value)} className="max-w-xs" />
+                                <Select allowClear placeholder="Tous les bâtiments" style={{ minWidth: 220 }} value={filtreBatiment}
+                                    onChange={setFiltreBatiment} options={batiments.map((b) => ({ value: b.id, label: `${b.code} — ${b.nom}` }))} />
+                            </div>
+                            <Table rowKey="id" loading={chargement} dataSource={sallesFiltrees} columns={colonnesSalles}
+                                expandable={{ expandedRowRender: litsDeLaSalle }} pagination={{ pageSize: 10, showTotal: (n) => `${n} salle(s)` }}
+                                locale={{ emptyText: <Empty description={batimentsValides.length ? 'Aucune salle' : 'Aucun bâtiment validé : commencez par l\'onglet « Bâtiments ».'} /> }} />
                         </div>
-                        <Table
-                            dataSource={batiments}
-                            rowKey="id"
-                            pagination={false}
-                            columns={[
-                                { title: 'Nom', dataIndex: 'nom', key: 'nom' },
-                                { title: 'Type', dataIndex: 'type_nom', key: 'type_nom', render: (_, r) => r.type_nom || r.type },
-                                { title: 'Étages', dataIndex: 'nb_etages', key: 'nb_etages' },
-                                { title: 'Construction', dataIndex: 'date_construction', key: 'date_construction' },
-                            ]}
-                        />
-                    </div>
-                )}
-
-                {activeTab === 'etages' && (
-                    <div className="bg-white rounded-xl shadow-md p-6 border border-gray-100">
-                        <div className="flex justify-between mb-4">
-                            <h2 className="font-semibold text-gray-800">Étages</h2>
-                            <button type="button" onClick={handleQuickAddEtage}
-                                className="px-4 py-2 bg-primary-end text-white rounded-lg text-sm">+ Étage</button>
+                    ) },
+                    { key: 'batiments', label: <span className="flex items-center gap-1"><Building2 className="w-4 h-4" />Bâtiments{enAttente.length ? ` (${enAttente.length} en attente)` : ''}</span>, children: (
+                        <div className="bg-white rounded-xl shadow-md border border-gray-100 overflow-hidden">
+                            <p className="p-4 text-sm text-gray-500 border-b border-gray-100">
+                                Un bâtiment est demandé par l&apos;administrateur et validé par le directeur ; à la validation, ses étages
+                                (du rez-de-chaussée au dernier niveau) sont créés. Un bâtiment validé ne se supprime pas : le directeur le met hors service.
+                            </p>
+                            <Table rowKey="id" loading={chargement} dataSource={batiments} columns={colonnesBatiments} pagination={false} />
                         </div>
-                        <Table
-                            dataSource={etages}
-                            rowKey="id"
-                            pagination={false}
-                            columns={[
-                                { title: 'Numéro', dataIndex: 'numero', key: 'numero' },
-                                { title: 'Bâtiment', dataIndex: 'batiment_nom', key: 'batiment_nom', render: (_, r) => r.batiment_nom || r.batiment },
-                            ]}
-                        />
-                    </div>
-                )}
+                    ) },
+                    { key: 'etages', label: <span className="flex items-center gap-1"><Layers className="w-4 h-4" />Étages</span>, children: (
+                        <div className="space-y-4">
+                            {batimentsValides.length === 0 && <Empty description="Aucun bâtiment validé" />}
+                            {batimentsValides.map((b) => (
+                                <div key={b.id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                                    <h3 className="font-semibold text-gray-800 mb-3">{b.code} — {b.nom}</h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        {etages.filter((e) => e.batiment === b.id).sort((x, y) => x.numero - y.numero).map((e) => (
+                                            <div key={e.id} className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2">
+                                                <span className="font-medium">{e.nom}</span>
+                                                <Tag>{e.nb_salles} salle(s)</Tag>
+                                                {e.nb_salles === 0 && (
+                                                    <Popconfirm title={`Supprimer ${e.nom} ?`} okText="Supprimer" cancelText="Annuler" onConfirm={() => supprimerEtage(e)}>
+                                                        <Trash2 className="w-4 h-4 text-red-400 cursor-pointer" />
+                                                    </Popconfirm>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) },
+                ]} />
             </div>
 
-            {/* Add / Edit Modal */}
-            <AntModal
-                title={
-                    <div className="flex items-center gap-2">
-                        <BedDouble className="w-5 h-5 text-primary-end" />
-                        <span>{editingChambre ? t('chambres.editChambre') : t('chambres.addChambre')}</span>
-                    </div>
-                }
-                open={modalOpen}
-                onCancel={() => setModalOpen(false)}
-                onOk={handleSubmit}
-                confirmLoading={formLoading}
-                okText={t('common.save')}
-                cancelText={t('common.cancel')}
-                width={550}
-            >
-                <div className="space-y-4 py-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                {t('chambres.roomNumber')} <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                name="numero"
-                                value={formData.numero}
-                                onChange={handleFormChange}
-                                placeholder="Ex: 101, A-12..."
-                                className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-end ${errors.numero ? 'border-red-500' : 'border-gray-300'}`}
-                            />
-                            {errors.numero && <p className="text-red-500 text-xs mt-1">{errors.numero}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                {t('chambres.roomType')} <span className="text-red-500">*</span>
-                            </label>
-                            <select
-                                name="type"
-                                value={formData.type}
-                                onChange={handleFormChange}
-                                className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-end ${errors.type ? 'border-red-500' : 'border-gray-300'}`}
-                            >
-                                <option value="">{t('chambres.selectType')}</option>
-                                {typesSalle.map(ty => <option key={ty.id} value={ty.id}>{ty.nom}</option>)}
-                            </select>
-                            {errors.type && <p className="text-red-500 text-xs mt-1">{errors.type}</p>}
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Service</label>
-                            <select
-                                name="service"
-                                value={formData.service}
-                                onChange={handleFormChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end"
-                            >
-                                <option value="">— Aucun —</option>
-                                {services.map(s => <option key={getServiceId(s)} value={getServiceId(s)}>{s.nom_service}</option>)}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t('chambres.dailyRate')}</label>
-                            <input
-                                type="number"
-                                name="tarif_journalier"
-                                value={formData.tarif_journalier}
-                                onChange={handleFormChange}
-                                min="0"
-                                placeholder="FCFA / jour"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end"
-                            />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                {t('chambres.totalPlaces')} <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="number"
-                                name="nb_places_total"
-                                value={formData.nb_places_total}
-                                onChange={handleFormChange}
-                                min="1"
-                                className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-end ${errors.nb_places_total ? 'border-red-500' : 'border-gray-300'}`}
-                            />
-                            {errors.nb_places_total && <p className="text-red-500 text-xs mt-1">{errors.nb_places_total}</p>}
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Nombre de lits</label>
-                            <input
-                                type="number"
-                                name="nb_lits"
-                                value={formData.nb_lits}
-                                onChange={handleFormChange}
-                                min="1"
-                                max={formData.nb_places_total}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                {t('chambres.availablePlaces')}
-                            </label>
-                            <input
-                                type="number"
-                                name="nb_places_disponibles"
-                                value={formData.nb_places_disponibles}
-                                onChange={handleFormChange}
-                                min="0"
-                                max={formData.nb_places_total}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-end"
-                            />
-                        </div>
-                    </div>
-                </div>
-            </AntModal>
+            <Modal open={Boolean(salleOuverte)} title={salleOuverte?.id ? `Modifier la salle ${salleOuverte.code}` : 'Ajouter une salle'}
+                okText="Enregistrer" cancelText="Annuler" confirmLoading={envoi} onOk={() => formSalle.submit()}
+                onCancel={() => setSalleOuverte(null)} width={640} destroyOnClose>
+                {erreurFormulaire && <Alert type="error" showIcon message={erreurFormulaire} className="mb-3" />}
+                <Form form={formSalle} layout="vertical" onFinish={enregistrerSalle} className="grid grid-cols-2 gap-x-4"
+                    onValuesChange={(changes) => { if ('batiment' in changes) formSalle.setFieldValue('etage', undefined); }}>
+                    <Form.Item name="batiment" label="Bâtiment" rules={[{ required: true, message: 'Choisissez le bâtiment' }]}>
+                        <Select options={batimentsValides.map((b) => ({ value: b.id, label: `${b.code} — ${b.nom}` }))} placeholder="Bâtiment validé" />
+                    </Form.Item>
+                    <Form.Item name="etage" label="Étage" rules={[{ required: true, message: "Choisissez l'étage" }]}
+                        extra={salleOuverte?.id ? `Numéro actuel : ${salleOuverte.code}` : 'Le numéro de la salle est attribué selon l\'étage (301, 302…).'}>
+                        <Select disabled={!batimentDeLaSalle} placeholder="Étage du bâtiment"
+                            options={etages.filter((e) => e.batiment === batimentDeLaSalle).sort((a, b) => a.numero - b.numero)
+                                .map((e) => ({ value: e.id, label: e.nom || libelleEtage(e.numero) }))} />
+                    </Form.Item>
+                    <Form.Item name="type" label="Type de salle">
+                        <Select allowClear placeholder="Chambre d'hospitalisation" options={typesSalle.map((t) => ({ value: t.id, label: t.nom }))} />
+                    </Form.Item>
+                    <Form.Item name="nom" label="Nom (facultatif)">
+                        <Input placeholder="Par défaut : Salle 301" />
+                    </Form.Item>
+                    <Form.Item name="nb_places_total" label="Capacité (places)" rules={[
+                        { required: true, message: 'La capacité est obligatoire : combien de patients la salle accueille-t-elle ?' },
+                        { type: 'number', min: 1, message: "La capacité est d'au moins une place." }]}>
+                        <InputNumber className="w-full" min={1} />
+                    </Form.Item>
+                    <Form.Item name="nb_lits" label="Nombre de lits" dependencies={['nb_places_total']}
+                        extra="Par défaut, un lit par place." rules={[({ getFieldValue }) => ({
+                            validator: (_, v) => (v == null || v <= (getFieldValue('nb_places_total') || 0)
+                                ? Promise.resolve() : Promise.reject(new Error('Pas plus de lits que de places.'))) })]}>
+                        <InputNumber className="w-full" min={0} />
+                    </Form.Item>
+                    <Form.Item name="service" label="Service">
+                        <Select allowClear placeholder="Non affectée" showSearch optionFilterProp="label"
+                            options={services.map((s) => ({ value: Number(getServiceId(s)), label: s.nom_service }))} />
+                    </Form.Item>
+                    <Form.Item name="tarif_journalier" label="Tarif journalier (FCFA)">
+                        <InputNumber className="w-full" min={0} step={500} />
+                    </Form.Item>
+                    {salleOuverte?.id && (
+                        <Form.Item name="statut" label="Statut">
+                            <Select options={[{ value: 'DISPONIBLE', label: 'Disponible' }, { value: 'EN_MAINTENANCE', label: 'En maintenance' },
+                                { value: 'HORS_SERVICE', label: 'Hors service' }, { value: 'RESERVEE', label: 'Réservée' }, { value: 'OCCUPEE', label: 'Occupée' }]} />
+                        </Form.Item>
+                    )}
+                </Form>
+            </Modal>
+
+            <Modal open={Boolean(batimentOuvert)} destroyOnClose confirmLoading={envoi} cancelText="Annuler"
+                title={batimentOuvert?.id ? `Modifier « ${batimentOuvert.nom} »` : (estDirecteur ? 'Enregistrer un bâtiment' : 'Demander un bâtiment')}
+                okText={batimentOuvert?.id ? 'Enregistrer' : 'Envoyer la demande'} onOk={() => formBatiment.submit()} onCancel={() => setBatimentOuvert(null)}>
+                {erreurFormulaire && <Alert type="error" showIcon message={erreurFormulaire} className="mb-3" />}
+                {batimentOuvert?.statut === 'REJETE' && <Alert type="warning" showIcon className="mb-3" message={`Rejetée : ${batimentOuvert.motif_rejet}`} description="Corrigez puis enregistrez : la demande repart chez le directeur." />}
+                {!batimentOuvert?.id && <Alert type="info" showIcon className="mb-3" message="Le bâtiment sera utilisable après validation par le directeur." />}
+                <Form form={formBatiment} layout="vertical" onFinish={enregistrerBatiment} className="grid grid-cols-2 gap-x-4">
+                    <Form.Item name="nom" label="Nom" className="col-span-2" rules={[{ required: true, message: 'Nom obligatoire' }]}><Input /></Form.Item>
+                    <Form.Item name="code" label="Code (facultatif)" extra="Préfixe des salles : A-301. Attribué sinon."><Input maxLength={10} placeholder="A, B, C…" /></Form.Item>
+                    <Form.Item name="type" label="Type" rules={[{ required: true, message: 'Type obligatoire' }]}>
+                        <Select options={typesBatiment.map((t) => ({ value: t.id, label: t.nom }))} />
+                    </Form.Item>
+                    <Form.Item name="nb_etages" label="Nombre de niveaux" extra="Rez-de-chaussée compris" rules={[{ required: true, message: 'Obligatoire' }]}>
+                        <InputNumber className="w-full" min={1} max={60} />
+                    </Form.Item>
+                    <Form.Item name="date_construction" label="Date de construction" rules={[{ required: true, message: 'Obligatoire' }]}>
+                        <DatePicker className="w-full" format="DD/MM/YYYY" />
+                    </Form.Item>
+                </Form>
+            </Modal>
+
+            <Modal open={etageOuvert} title="Ajouter un étage" okText="Ajouter" cancelText="Annuler" confirmLoading={envoi}
+                onOk={() => formEtage.submit()} onCancel={() => setEtageOuvert(false)} destroyOnClose>
+                {erreurFormulaire && <Alert type="error" showIcon message={erreurFormulaire} className="mb-3" />}
+                <Form form={formEtage} layout="vertical" onFinish={enregistrerEtage}>
+                    <Form.Item name="batiment" label="Bâtiment validé" rules={[{ required: true, message: 'Choisissez le bâtiment' }]}>
+                        <Select options={batimentsValides.map((b) => ({ value: b.id, label: `${b.code} — ${b.nom}` }))} />
+                    </Form.Item>
+                    <Form.Item name="numero" label="Numéro de niveau" extra="0 = rez-de-chaussée, -1 = sous-sol. Un numéro par bâtiment."
+                        rules={[{ required: true, message: 'Numéro obligatoire' }]}>
+                        <InputNumber className="w-full" min={-5} max={60} />
+                    </Form.Item>
+                    <Form.Item name="nom" label="Nom (facultatif)"><Input placeholder="Par défaut : 2e étage" /></Form.Item>
+                </Form>
+            </Modal>
+
+            <Modal open={Boolean(rejet)} title={`Rejeter « ${rejet?.nom} »`} okText="Rejeter" cancelText="Annuler"
+                okButtonProps={{ danger: true, disabled: !motifRejet.trim() }}
+                onOk={() => decider(rejet, 'rejeter', { motif: motifRejet.trim() })} onCancel={() => { setRejet(null); setMotifRejet(''); }}>
+                <Input.TextArea rows={3} value={motifRejet} onChange={(e) => setMotifRejet(e.target.value)}
+                    placeholder="Motif (obligatoire) : l'administrateur corrigera sa demande." />
+            </Modal>
         </EtablissementLayout>
     );
 }

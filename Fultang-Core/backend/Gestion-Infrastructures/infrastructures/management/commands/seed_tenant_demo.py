@@ -31,6 +31,7 @@ from datetime import date
 
 from django.core.management.base import BaseCommand
 
+from infrastructures.lits import ajuster_nombre_de_lits
 from infrastructures.models import Batiment, Etage, Salle, StatutSalle, TypeBatiment, TypeSalle
 from config.tenant_routing.context import reset_tenant_context, set_tenant_context
 
@@ -63,8 +64,9 @@ class Command(BaseCommand):
             nom=f"Bâtiment Démo {prefixe}",
             defaults={
                 "type": type_batiment,
-                "nb_etages": 1,
+                "nb_etages": 2,
                 "date_construction": date(2024, 1, 1),
+                "statut": "VALIDE",
             },
         )
         self._log(Batiment, batiment, created)
@@ -82,7 +84,8 @@ class Command(BaseCommand):
         self._log(TypeSalle, type_salle, created)
 
         salle, created = Salle.objects.get_or_create(
-            numero=f"DEMO-{prefixe}-101",
+            numero="101",
+            etage=etage,
             defaults={
                 "nom": f"Salle Démo {prefixe}",
                 "type": type_salle,
@@ -92,6 +95,8 @@ class Command(BaseCommand):
             },
         )
         self._log(Salle, salle, created)
+        if created:
+            ajuster_nombre_de_lits(salle, salle.capacite)
 
         self.stdout.write(self.style.SUCCESS(
             f"Tenant {tenant_id} : données de démonstration prêtes (préfixe={prefixe})."

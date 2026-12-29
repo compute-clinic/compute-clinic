@@ -11,12 +11,14 @@ PERSONNEL = "personnel"
 AGENT_CLINIQUE = "agent-clinique"
 ETABLISSEMENTS = "etablissements"
 COMPTA_MATIERE = "compta-matiere"
+INFRASTRUCTURES = "infrastructures"
 
 SERVICES = {
     PERSONNEL: os.getenv("SERVICE_PERSONNEL_URL", "http://fultang-personnel:8000"),
     AGENT_CLINIQUE: os.getenv("CLINICAL_AGENT_URL", "http://fultang-clinical-agent:9000"),
     ETABLISSEMENTS: os.getenv("TENANT_SERVICE_URL", "http://fultang-tenant-web:8000"),
     COMPTA_MATIERE: os.getenv("SERVICE_COMPTA_MATIERE_URL", "http://fultang-compta-matiere-backend:8000"),
+    INFRASTRUCTURES: os.getenv("SERVICE_INFRASTRUCTURE_URL", "http://fultang-infrastructure-web:8000"),
 }
 
 ROUTES_PERSONNEL = {
@@ -30,6 +32,12 @@ ROUTES_AGENT_CLINIQUE = {
 
 ROUTES_ETABLISSEMENTS = {
     "parametres": "/api/tenants/parametres/resolve/",
+}
+
+# Lits réels des infrastructures (Sprint 2, HOS-3) : l'hospitalisation occupe et libère un lit.
+ROUTES_INFRASTRUCTURES = {
+    "occuper_lit": "/api/lits/occuper/",
+    "liberer_lit": "/api/lits/liberer/",
 }
 
 ROUTES_COMPTA_MATIERE = {

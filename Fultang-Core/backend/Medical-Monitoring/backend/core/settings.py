@@ -124,6 +124,14 @@ DATABASE_ROUTERS = ['core.tenant_routing.router.TenantDatabaseRouter']
 # service-personnel et tenant-service, même jeton partagé.
 TENANT_SERVICE_URL = env('TENANT_SERVICE_URL', default='http://fultang-tenant-web:8000')
 TENANT_SERVICE_INTERNAL_TOKEN = env('TENANT_SERVICE_INTERNAL_TOKEN', default='')
+
+# Lits réels (Sprint 2, HOS-3) : l'affectation occupe le lit dans les infrastructures, la sortie le
+# libère. LITS_INFRASTRUCTURES=0 pour revenir au seul contrôle local. Éteint pendant les tests,
+# qui n'appellent aucun autre service (les tests du lien l'allument et simulent la réponse).
+import sys as _sys
+LITS_INFRASTRUCTURES = env('LITS_INFRASTRUCTURES', default='1').strip().lower() in ('1', 'true', 'oui', 'yes')
+if 'test' in _sys.argv[1:2]:
+    LITS_INFRASTRUCTURES = False
 TENANT_SERVICE_TIMEOUT_SECONDS = env.int('TENANT_SERVICE_TIMEOUT_SECONDS', default=5)
 
 # Cache TTL du mapping tenant → base (voir tenant_routing/cache.py).

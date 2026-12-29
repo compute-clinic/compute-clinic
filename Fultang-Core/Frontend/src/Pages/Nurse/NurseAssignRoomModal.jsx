@@ -51,8 +51,10 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
             }));
             const serviceNom = (hospitalization?.service || '').trim().toLowerCase();
             const serviceId = hospitalization?.service_id;
-            const libres = allRooms.filter((r) => r.statut === 'DISPONIBLE'
-                && (r.nb_places_disponibles ?? r.capacite ?? 0) > 0);
+            // Lits réels (Sprint 2) : une salle est proposée si elle a au moins un lit libre et n'est pas fermée.
+            const litsLibres = (r) => (r.lits || []).filter((l) => l.etat === 'LIBRE');
+            const libres = allRooms.filter((r) => !['HORS_SERVICE', 'EN_MAINTENANCE'].includes(r.statut)
+                && (Array.isArray(r.lits) ? litsLibres(r).length > 0 : (r.nb_places_disponibles ?? r.capacite ?? 0) > 0));
             // HOS-3 : la salle porte le numéro du service (service_id), l'hospitalisation
             // son nom ; l'ancienne comparaison nom/numéro ne trouvait jamais rien.
             const duService = libres.filter((r) => {
@@ -73,16 +75,12 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
     };
 
     const selectedRoom = rooms.find((r) => String(r.id) === String(selectedRoomId));
-    const litCount = selectedRoom
-        ? Math.max(
-            1,
-            selectedRoom.nb_places_disponibles
-                ?? selectedRoom.nb_lits
-                ?? selectedRoom.capacite
-                ?? 1,
-        )
-        : 0;
-    const litOptions = Array.from({ length: litCount }, (_, i) => String(i + 1));
+    // Les lits proposés sont les lits libres de la salle, tels que les infrastructures les connaissent.
+    const litOptions = selectedRoom
+        ? (Array.isArray(selectedRoom.lits)
+            ? selectedRoom.lits.filter((l) => l.etat === 'LIBRE').map((l) => String(l.numero))
+            : Array.from({ length: Math.max(1, selectedRoom.nb_places_disponibles ?? selectedRoom.capacite ?? 1) }, (_, i) => String(i + 1)))
+        : [];
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -176,16 +174,17 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
                                     <option value="">— Choisir une salle —</option>
                                     {rooms.map((room) => (
                                         <option key={room.id} value={room.id}>
-                                            {room.nom || `Salle ${room.numero}`}
+                                            {room.code || `Salle ${room.numero}`}
+                                            {room.nom && room.nom !== `Salle ${room.numero}` ? ` · ${room.nom}` : ''}
                                             {room.service_nom ? ` (${room.service_nom})` : ''}
                                             {' — '}
-                                            {room.nb_places_disponibles ?? room.nb_lits ?? room.capacite ?? '?'} place(s)
+                                            {Array.isArray(room.lits) ? room.lits.filter((l) => l.etat === 'LIBRE').length : (room.nb_places_disponibles ?? '?')} lit(s) libre(s)
                                         </option>
                                     ))}
                                 </select>
                             )}
                             {!isLoadingRooms && rooms.length === 0 && (
-                                <p className="text-xs text-amber-700 mt-2">Aucune salle d&apos;hospitalisation libre dans l&apos;établissement.</p>
+                                <p className="text-xs text-amber-700 mt-2">Aucun lit libre dans l&apos;établissement : un lit en nettoyage doit d&apos;abord être déclaré prêt.</p>
                             )}
                             {!isLoadingRooms && horsService && (
                                 <p className="text-xs text-amber-700 mt-2">
@@ -207,7 +206,7 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
                                 >
                                     <option value="">— Choisir un lit —</option>
                                     {litOptions.map((lit) => (
-                                        <option key={lit} value={lit}>Lit {lit}</option>
+                                        <option key={lit} value={lit}>Lit {lit} — libre</option>
                                     ))}
                                 </select>
                             </div>

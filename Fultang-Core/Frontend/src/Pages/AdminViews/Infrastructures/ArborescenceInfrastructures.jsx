@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Empty, Progress, Skeleton, Tag, Tooltip } from 'antd';
 import { Building2, Layers, BedDouble, RefreshCw } from 'lucide-react';
-import { getArborescence } from '../../../services/infrastructureApi.js';
+import { ETATS_LIT, STATUTS_BATIMENT, getArborescence } from '../../../services/infrastructureApi.js';
 import { formatApiError } from '../../../Utils/formatApiError.js';
 
 const STATUTS_SALLE = {
@@ -42,11 +42,20 @@ function CarteSalle({ salle }) {
     return (
         <div className="rounded-lg border border-gray-200 bg-white p-3 w-52 hover:shadow-md transition-shadow">
             <div className="flex items-center justify-between">
-                <span className="font-semibold text-gray-800">N° {salle.numero}</span>
+                <span className="font-semibold text-gray-800">{salle.code || `N° ${salle.numero}`}</span>
                 <Tag color={statut.couleur} className="mr-0">{statut.libelle}</Tag>
             </div>
             <p className="text-xs text-gray-500 truncate" title={salle.type_nom}>{salle.type_nom}</p>
             <p className="text-sm text-gray-700 truncate mt-1" title={salle.service_nom}>{salle.service_nom}</p>
+            {(salle.lits || []).length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2">
+                    {salle.lits.map((lit) => (
+                        <Tooltip key={lit.id} title={`Lit ${lit.numero} : ${ETATS_LIT[lit.etat]?.libelle || lit.etat}`}>
+                            <BedDouble className={`w-4 h-4 ${COULEUR_LIT[lit.etat] || 'text-gray-400'}`} />
+                        </Tooltip>
+                    ))}
+                </div>
+            )}
             <Tooltip title={`${disponibles} place(s) libre(s) sur ${total}`}>
                 <div className="mt-2">
                     <Progress percent={total ? Math.round(((total - disponibles) / total) * 100) : 0} size="small"
@@ -57,6 +66,8 @@ function CarteSalle({ salle }) {
         </div>
     );
 }
+
+const COULEUR_LIT = { LIBRE: 'text-emerald-500', OCCUPE: 'text-rose-500', NETTOYAGE: 'text-amber-500', HORS_SERVICE: 'text-gray-300' };
 
 /**
  * Vue d'ensemble des infrastructures (SAL-2, IP-S1-08) : bâtiments → étages → salles, en une lecture
@@ -90,7 +101,7 @@ export function ArborescenceInfrastructures() {
     }
     const { batiments = [], totaux = {}, noms_des_services_lus: nomsLus = true } = donnees || {};
     if (batiments.length === 0) {
-        return <Empty description="Aucun bâtiment enregistré. Créez-en un dans l'onglet « Bâtiments »." />;
+        return <Empty description="Aucun bâtiment enregistré. Demandez-en un dans l'onglet « Bâtiments » ; le directeur le valide." />;
     }
     const places = totaux.places || 0;
     const libres = totaux.places_disponibles || 0;
@@ -105,15 +116,21 @@ export function ArborescenceInfrastructures() {
                 <Tuile icone={Building2} libelle="Bâtiments" valeur={totaux.batiments ?? 0} />
                 <Tuile icone={Layers} libelle="Étages" valeur={totaux.etages ?? 0} />
                 <Tuile icone={BedDouble} libelle="Salles" valeur={totaux.salles ?? 0} />
-                <Tuile icone={BedDouble} libelle="Places libres" valeur={`${libres} / ${places}`}
-                    detail={places ? `${Math.round((libres / places) * 100)} % libres` : null} />
+                <Tuile icone={BedDouble} libelle={totaux.lits ? 'Lits libres' : 'Places libres'}
+                    valeur={totaux.lits ? `${totaux.lits_libres} / ${totaux.lits}` : `${libres} / ${places}`}
+                    detail={totaux.lits ? `${totaux.lits_occupes} occupé(s)` : (places ? `${Math.round((libres / places) * 100)} % libres` : null)} />
             </div>
             {batiments.map((batiment) => (
                 <section key={batiment.id} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
                     <header className="flex items-center gap-3 mb-4">
                         <Building2 className="w-6 h-6 text-primary-end" />
                         <div>
-                            <h2 className="text-lg font-semibold text-gray-800">{batiment.nom}</h2>
+                            <h2 className="text-lg font-semibold text-gray-800">
+                                {batiment.code ? `${batiment.code} — ` : ''}{batiment.nom}
+                                {batiment.statut && batiment.statut !== 'VALIDE' && (
+                                    <Tag className="ml-2" color={STATUTS_BATIMENT[batiment.statut]?.couleur}>{batiment.statut_libelle}</Tag>
+                                )}
+                            </h2>
                             <p className="text-xs text-gray-500">
                                 {batiment.type_nom} · {batiment.etages.length} étage(s) enregistré(s) sur {batiment.nb_etages}
                             </p>
@@ -124,7 +141,7 @@ export function ArborescenceInfrastructures() {
                         {batiment.etages.map((etage) => (
                             <div key={etage.id} className="border-l-4 border-primary-end/30 pl-4">
                                 <p className="text-sm font-medium text-gray-700 mb-2">
-                                    {etage.numero === 0 ? 'Rez-de-chaussée' : `Étage ${etage.numero}`}
+                                    {etage.nom || (etage.numero === 0 ? 'Rez-de-chaussée' : `Étage ${etage.numero}`)}
                                     <span className="text-gray-400 font-normal"> · {etage.salles.length} salle(s)</span>
                                 </p>
                                 {etage.salles.length === 0

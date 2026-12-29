@@ -57,7 +57,8 @@ class InfrastructuresAPITests(DansUnEtablissementMixin, APITestCase):
             type=self.type_bat,
             nb_etages=2,
             date_construction='1990-01-01',
-            responsable_id=None
+            responsable_id=None,
+            statut='VALIDE',
         )
         
         self.etage = Etage.objects.create(
@@ -110,7 +111,11 @@ class InfrastructuresAPITests(DansUnEtablissementMixin, APITestCase):
         self.assertEqual(self.batiment.nb_etages, 5)
 
     def test_delete_batiment(self):
+        # Un bâtiment validé ne se supprime pas (il se met hors service) ; une demande, si.
         url = f'/api/batiments/{self.batiment.id}/'
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        Batiment.objects.filter(pk=self.batiment.pk).update(statut='DEMANDE')
         response = self.client.delete(url)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(Batiment.objects.count(), 0)
@@ -236,7 +241,7 @@ class ServicesEtArborescenceTests(DansUnEtablissementMixin, APITestCase):
         type_bat = TypeBatiment.objects.create(nom="PRINCIPAL")
         self.type_salle = TypeSalle.objects.create(nom="HOSPITALISATION")
         self.batiment = Batiment.objects.create(nom="Pavillon A", type=type_bat, nb_etages=2,
-                                                date_construction="2020-01-01")
+                                                date_construction="2020-01-01", statut="VALIDE", code="A")
         self.etage = Etage.objects.create(numero=1, batiment=self.batiment)
         self.salle = Salle.objects.create(nom="Chambre 101", type=self.type_salle, capacite=2, numero="101",
                                           etage=self.etage, service_id=6, nb_lits=2, nb_places_disponibles=1)
@@ -319,8 +324,11 @@ class ServicesEtArborescenceTests(DansUnEtablissementMixin, APITestCase):
         [salle] = etage["salles"]
         self.assertEqual((batiment["nom"], etage["numero"], salle["numero"]), ("Pavillon A", 1, "101"))
         self.assertEqual(salle["service_nom"], "Maternité")
+        # Salle créée sans lits (directement en base) : places lues dans la salle elle-même.
         self.assertEqual(reponse.data["totaux"], {"batiments": 1, "etages": 1, "salles": 1, "places": 2,
-                                                  "places_disponibles": 1})
+                                                  "places_disponibles": 1, "lits": 0, "lits_occupes": 0,
+                                                  "lits_libres": 0, "batiments_en_attente": 0})
+        self.assertEqual(salle["code"], "A-101")
         self.assertTrue(reponse.data["noms_des_services_lus"])
 
     def test_arborescence_vide_sans_erreur(self):

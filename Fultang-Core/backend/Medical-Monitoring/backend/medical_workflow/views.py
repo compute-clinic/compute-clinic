@@ -22,6 +22,7 @@ from .serializers import (
     ConciliationMedicamenteuseSerializer, PrelevementSerializer, ValeurCritiqueSerializer,
     InterventionChirurgicaleSerializer, MembreEquipeOperatoireSerializer,
 )
+from . import lits_infrastructures
 from .scope import (
     appliquer_portee_service,
     est_isole_par_service,
@@ -94,6 +95,7 @@ def actes_impayes_visite(visite):
     for s in visite.soins.filter(facture=True, paiement_valide=False):
         restes.append(f"le soin « {s.nom} »")
     return restes
+
 
 
 class VisiteViewSet(viewsets.ModelViewSet):
@@ -833,6 +835,10 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
         if refus:
             return refus
+        if room_id:
+            refus = lits_infrastructures.occuper(request, hosp, room_id, numero_lit)
+            if refus:
+                return refus
         update_fields = ['statut', 'infirmier_validation_id', 'date_validation_infirmier']
         if room_id:
             hosp.room_id = room_id
@@ -876,7 +882,7 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         hosp.infirmier_validation_id = self._nurse_uuid(request)
         hosp.date_validation_infirmier = timezone.now()
         hosp.save(update_fields=['statut', 'motif_refus', 'infirmier_validation_id', 'date_validation_infirmier'])
-        return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
+        return self._reponse_avec_lit_libere(request, hosp)
 
     @action(detail=True, methods=['post'], url_path='pas-d-hospi')
     def pas_d_hospi(self, request, pk=None):
@@ -914,6 +920,10 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         refus = self._refus_lit_occupe(hosp, room_id, numero_lit)
+        if refus:
+            return refus
+        # Le lit réel est réservé dans les infrastructures avant d'enregistrer l'affectation (HOS-3).
+        refus = lits_infrastructures.occuper(request, hosp, room_id, numero_lit)
         if refus:
             return refus
         hosp.room_id = str(room_id)
@@ -962,6 +972,7 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         if hosp.validation_financiere:
             hosp.statut = StatutHospitalisation.TERMINE
             hosp.save(update_fields=['statut'])
+            return self._reponse_avec_lit_libere(request, hosp)
         return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], url_path='valider-sortie-financiere')
@@ -987,7 +998,16 @@ class HospitalisationViewSet(viewsets.ModelViewSet):
         hosp.save(update_fields=[
             'validation_financiere', 'date_validation_financiere', 'statut',
         ])
-        return Response(HospitalisationSerializer(hosp, context={'request': request}).data)
+        return self._reponse_avec_lit_libere(request, hosp)
+
+    @staticmethod
+    def _reponse_avec_lit_libere(request, hosp):
+        """Séjour clos (sortie ou pas d'hospitalisation) : son lit est libéré dans les infrastructures."""
+        donnees = dict(HospitalisationSerializer(hosp, context={'request': request}).data)
+        avertissement = lits_infrastructures.liberer(request, hosp)
+        if avertissement:
+            donnees['avertissement_lit'] = avertissement
+        return Response(donnees)
 
 
 class MedicamentPrescritViewSet(viewsets.ModelViewSet):
