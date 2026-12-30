@@ -924,3 +924,14 @@ Le renouvellement suit les corrections du comptable : un reçu annulé ou une fa
   - `backend/tests/parcours/test_chaine_paiement.py` : la caisse encaisse par la facture, comme la page « Encaissements », et l'écriture automatique est vérifiée
 
 Tests : 1 nouveau test et 2 complétés, réussis. Compta financière : 266 tests, les 45 échecs sont exactement ceux d'avant la réunion. Suivi médical (261 tests) et chaîne complète réussis ; l'interface se construit. Le renouvellement n'a pas été rejoué à l'écran.
+
+## 46. Lancement : modèle `.env.email.example` remis pour le service des établissements
+
+Anomalie AH-12.
+
+J'ai corrigé le premier lancement sur une copie neuve du dépôt : `demarrer.sh` copie le modèle `.env.email.example`, cité à la section 26 mais absent de la branche (Git ignore les fichiers `.env.*`). Sans lui, le service des établissements ne démarrait pas et toute connexion répondait « Tenant Service injoignable ».
+
+Le modèle ne contient aucun secret et ne remplace pas un `.env.email` déjà présent. À savoir pour l'Axe 1 : avec des valeurs vides, un établissement se crée mais le lien d'activation de son administrateur ne part pas ; il faut une vraie adresse d'envoi dans `.env.email`.
+
+- **Ajoutés** :
+  - `backend/tenant-service/.env.email.example`
