@@ -110,3 +110,74 @@ class PeutEncaisser(BasePermission):
             valeurs = en_vigueur()
             return valeurs is None or valeurs.get('accueil.encaissement') == 'accueil'
         return False
+
+
+class PeutDecaisser(BasePermission):
+    """Exécuter un ordre de paiement : jamais le caissier, qui encaisse seulement."""
+    message = "Le caissier ne fait pas de décaissement : l'ordre de paiement est exécuté par le comptable financier."
+
+    def has_permission(self, request, view):
+        roles = set(getattr(request.user, 'roles', None) or [])
+        return 'Caissier' not in roles or bool(roles & {'ComptableFinancier', 'Admin'})
+
+
+class PeutEnregistrerDepense(PeutDecaisser):
+    """Dépense menue : une sortie d'argent, donc pas pour le caissier ; il peut la consulter."""
+    message = "Le caissier n'enregistre que des entrées d'argent : la dépense est saisie par le comptable financier."
+
+    def has_permission(self, request, view):
+        return request.method in ('GET', 'HEAD', 'OPTIONS') or super().has_permission(request, view)
+
+
+class PeutGererExercice(BasePermission):
+    """Ouvrir, clôturer un exercice ou en transférer les soldes : le comptable financier et l'administrateur."""
+    message = "L'ouverture et la clôture d'un exercice sont réservées au comptable financier ou à l'administrateur."
+    ROLES = {'ComptableFinancier', 'Admin'}
+
+    def has_permission(self, request, view):
+        return (request.method in ('GET', 'HEAD', 'OPTIONS')
+                or bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES))
+
+
+class PeutDefinirBudget(PeutGererExercice):
+    message = "Le budget est défini par le comptable financier ou l'administrateur."
+
+
+class PeutCreerDecaissement(PeutGererExercice):
+    message = "Un décaissement est préparé par le comptable financier ou l'administrateur."
+
+
+class PeutApprouverDecaissement(PeutGererExercice):
+    """Une deuxième personne donne son accord : jamais le comptable qui a préparé la dépense."""
+    message = "Ce décaissement doit être approuvé par le directeur."
+    ROLES = {'Directeur', 'Admin'}
+
+
+class PeutCloturerExercice(BasePermission):
+    """Seul le comptable financier clôture, une fois l'accord du directeur donné."""
+    message = "La clôture d'un exercice est faite par le comptable financier, après l'accord du directeur."
+
+    def has_permission(self, request, view):
+        return 'ComptableFinancier' in (getattr(request.user, 'roles', None) or [])
+
+
+class EstDirecteur(BasePermission):
+    message = "L'accord pour la clôture d'un exercice est donné par le directeur."
+
+    def has_permission(self, request, view):
+        return 'Directeur' in (getattr(request.user, 'roles', None) or [])
+
+
+class PeutCorrigerEncaissement(BasePermission):
+    """
+    Annuler un reçu validé ou émettre un avoir : le comptable financier et l'administrateur.
+
+    Séparation des responsabilités (feuille de route, principes de conception) : celui qui
+    tient la caisse n'efface pas seul une recette, sinon l'argent peut sortir sans contrôle.
+    """
+    message = ("L'annulation d'un reçu et l'avoir sont réservés au comptable financier ou à l'administrateur : "
+               "demandez-lui la correction.")
+    ROLES = {'ComptableFinancier', 'Admin'}
+
+    def has_permission(self, request, view):
+        return bool(set(getattr(request.user, 'roles', None) or []) & self.ROLES)

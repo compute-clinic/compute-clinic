@@ -96,6 +96,21 @@ class EcritureComptable(models.Model):
         verbose_name="ID Dépense menue source",
         help_text="# EXT — ID de la dépense menue dans l'app caisse"
     )
+    facture_patient_id = models.IntegerField(
+        null=True, blank=True,
+        verbose_name="ID Facture patient",
+        help_text="# EXT — facture patient (app caisse) : la facture elle-même ou un de ses règlements (lettrage)"
+    )
+    avoir_id = models.IntegerField(
+        null=True, blank=True,
+        verbose_name="ID Avoir source",
+        help_text="# EXT — ID de l'avoir dans l'app caisse"
+    )
+    caisse_id = models.IntegerField(
+        null=True, blank=True,
+        verbose_name="ID Caisse journalière",
+        help_text="# EXT — caisse dont la clôture a constaté cet écart"
+    )
     created_by = models.IntegerField(
         null=True, blank=True,
         verbose_name="Créé par",

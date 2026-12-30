@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Card, Row, Col, Statistic, Table, Tag, Button, Space, Tabs, DatePicker, Empty, Alert, Spin } from 'antd';
 import {
-    TrendingUp, TrendingDown, FileText, RefreshCw, Printer,
-    Activity, Wallet, DollarSign, BarChart2, Info
+    TrendingUp, FileText, RefreshCw, Printer,
+    Wallet, DollarSign, BarChart2, Info
 } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { CashierLayout } from './components/CashierLayout.jsx';
 import { CashierPageHeader } from './components/CashierPageHeader.jsx';
 import { CASHIER_COLORS } from './components/cashierTheme.js';
@@ -71,7 +71,7 @@ export function CashierFinancialReport() {
     const loadReportData = async () => {
         setLoading(true);
         try {
-            const filters = {};
+            const filters = {}; // le caissier ne suit que les entrées d'argent
             if (dateRange) {
                 filters.date_debut = dateRange[0].format('YYYY-MM-DD');
                 filters.date_fin = dateRange[1].format('YYYY-MM-DD');
@@ -79,7 +79,7 @@ export function CashierFinancialReport() {
             const [rapport, evolution, fluxRes] = await Promise.all([
                 getRapportCaisse(filters),
                 getEvolutionMensuelle(new Date().getFullYear()),
-                getHistoriqueFlux(filters)
+                getHistoriqueFlux({ ...filters, type_flux: 'entree' })
             ]);
             setKpiData({
                 kpis: rapport?.kpis || {},
@@ -92,9 +92,7 @@ export function CashierFinancialReport() {
             if (evolution?.mois) {
                 setChartData(evolution.mois.map(item => ({
                     name: MOIS[(item.mois - 1)] || `M${item.mois}`,
-                    Recettes: item.recettes,
-                    Dépenses: item.depenses,
-                    Résultat: item.resultat
+                    Recettes: item.recettes
                 })));
             }
             setQuittancesData(fluxRes?.flux || []);
@@ -110,16 +108,8 @@ export function CashierFinancialReport() {
     const handlePrint = () => {
         const cashierName = localStorage.getItem("user_name") || "Caissier en Chef";
         const totalRecettes = kpiData?.kpis?.total_recettes || 0;
-        const totalDepenses = kpiData?.kpis?.total_depenses || 0;
-        const netResult = kpiData?.kpis?.resultat_net || 0;
         const soldeTresor = kpiData?.kpis?.solde_tresorerie || 0;
         const creances = kpiData?.kpis?.creances_clients || 0;
-        const dettes = kpiData?.kpis?.dettes_fournisseurs || 0;
-
-        // Calculate ratios for the visual breakdown bar
-        const totalVolume = totalRecettes + totalDepenses;
-        const recettesPercent = totalVolume > 0 ? Math.round((totalRecettes / totalVolume) * 100) : 0;
-        const depensesPercent = totalVolume > 0 ? Math.round((totalDepenses / totalVolume) * 100) : 0;
 
         // Proportions of payment modes
         const modesCount = {};
@@ -228,14 +218,6 @@ export function CashierFinancialReport() {
                         <div class="kpi-value">${fmt(totalRecettes)}</div>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-title">Dépenses Totales</div>
-                        <div class="kpi-value red">${fmt(totalDepenses)}</div>
-                    </div>
-                    <div class="kpi-card">
-                        <div class="kpi-title">Résultat Net</div>
-                        <div class="kpi-value green">${fmt(netResult)}</div>
-                    </div>
-                    <div class="kpi-card">
                         <div class="kpi-title">Trésorerie Disponible</div>
                         <div class="kpi-value">${fmt(soldeTresor)}</div>
                     </div>
@@ -246,10 +228,6 @@ export function CashierFinancialReport() {
                     <div class="kpi-card">
                         <div class="kpi-title">Créances Clients</div>
                         <div class="kpi-value" style="color: #64748b;">${fmt(creances)}</div>
-                    </div>
-                    <div class="kpi-card">
-                        <div class="kpi-title">Dettes Fournisseurs</div>
-                        <div class="kpi-value" style="color: #64748b;">${fmt(dettes)}</div>
                     </div>
                     <div class="kpi-card" style="grid-column: span 2;">
                         <div class="kpi-title">Volume d'Écritures Traitées</div>
@@ -262,24 +240,7 @@ export function CashierFinancialReport() {
                 <!-- Charts & breakdown visual section -->
                 <div class="section-title">Visualisation de l'Activité & Répartition</div>
                 <div class="chart-mock-container">
-                    <!-- Chart 1: Recettes vs Depenses -->
-                    <div class="chart-box">
-                        <div class="chart-title">Ratio Recettes vs Dépenses</div>
-                        <div class="ratio-bar-container">
-                            <div style="width: ${recettesPercent}%; background-color: #1e3a8a;">
-                                ${recettesPercent > 15 ? recettesPercent + '%' : ''}
-                            </div>
-                            <div style="width: ${depensesPercent}%; background-color: #b91c1c;">
-                                ${depensesPercent > 15 ? depensesPercent + '%' : ''}
-                            </div>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 10px;">
-                            <span style="color: #1e3a8a; font-weight: bold;">● Recettes : ${fmt(totalRecettes)}</span>
-                            <span style="color: #b91c1c; font-weight: bold;">● Dépenses : ${fmt(totalDepenses)}</span>
-                        </div>
-                    </div>
-
-                    <!-- Chart 2: Camembert mode de paiement proportion list -->
+                    <!-- Camembert mode de paiement proportion list -->
                     <div class="chart-box">
                         <div class="chart-title">Répartition par Mode de Règlement</div>
                         ${paymentBreakdownRows || '<div style="font-size: 12px; color: #64748b; text-align: center; padding-top: 10px;">Aucun encaissement enregistré.</div>'}
@@ -328,15 +289,6 @@ export function CashierFinancialReport() {
     };
 
     const colonnesJournal = [
-        {
-            title: 'Type', dataIndex: 'type_flux', key: 'tf',
-            render: (t, r) => (
-                <Tag color={t === 'entree' ? 'green' : 'red'}>
-                    {t === 'entree' ? 'Entrée' : 'Sortie'}
-                    {r.categorie !== 'quittance' ? ` (${(r.categorie || '').replace('_', ' ')})` : ''}
-                </Tag>
-            ),
-        },
         { title: 'N° / Réf.', dataIndex: 'numero_quittance', key: 'n', render: t => <strong style={{ color: COLORS.brandBlue }}>{t || '—'}</strong> },
         { title: 'Libellé', dataIndex: 'Motif', key: 'lib', render: (t, r) => t || r.libelle || '—' },
         { title: 'Date', dataIndex: 'date_paiement', key: 'd', render: formatFluxDate },
@@ -351,22 +303,17 @@ export function CashierFinancialReport() {
         {
             title: 'Montant', dataIndex: 'Montant_paye', key: 'amt', align: 'right',
             render: (v, r) => (
-                <strong style={{ color: r.type_flux === 'sortie' ? COLORS.accentRed : COLORS.brandBlue }}>
-                    {r.type_flux === 'sortie' ? '− ' : '+ '}{fmt(v || r.montant_flux)}
-                </strong>
+                <strong style={{ color: COLORS.brandBlue }}>+ {fmt(v || r.montant_flux)}</strong>
             )
         }
     ];
-
-    const resultatNet = kpiData?.kpis?.resultat_net || 0;
-    const isPositif = resultatNet >= 0;
 
     return (
         <CashierLayout>
                 <CashierPageHeader
                     icon={BarChart2}
                     title="Rapport financier de la caisse"
-                    subtitle="Analyse globale unifiée et évolution mensuelle des flux."
+                    subtitle="Analyse globale unifiée et évolution mensuelle des recettes."
                     actions={(
                         <Space>
                             <RangePicker onChange={setDateRange} placeholder={['Début', 'Fin']} style={{ borderRadius: 8 }} />
@@ -385,26 +332,6 @@ export function CashierFinancialReport() {
                         {/* Tab 1 : Tableau de Bord (KPIs épurés) */}
                         <Tabs.TabPane tab={<span style={{ fontWeight: 600, color: COLORS.brandGray }}><BarChart2 size={15} style={{ marginRight: 6 }} />Tableau de Bord</span>} key="kpi">
                             <div style={{ paddingTop: '8px' }}>
-                                {/* Elegant alert message with clean corporate style */}
-                                <div style={{
-                                    padding: '12px 16px',
-                                    borderRadius: '8px',
-                                    backgroundColor: isPositif ? '#f0fdf4' : '#fff1f2',
-                                    border: `1px solid ${isPositif ? '#bbf7d0' : '#fecdd3'}`,
-                                    color: isPositif ? '#166534' : '#9f1239',
-                                    fontWeight: 600,
-                                    fontSize: '13px',
-                                    marginBottom: 20,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8
-                                }}>
-                                    <Activity size={16} />
-                                    <span>
-                                        Bilan actuel de la période : {fmt(resultatNet)} {isPositif ? '(Excédentaire)' : '(Déficitaire)'}
-                                    </span>
-                                </div>
-
                                 {/* KPI Card Grid (Clean colors) */}
                                 <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
                                     <Col span={6}>
@@ -418,29 +345,11 @@ export function CashierFinancialReport() {
                                     </Col>
                                     <Col span={6}>
                                         <KpiCard
-                                            title="Dépenses Totales"
-                                            value={fmt(kpiData?.kpis?.total_depenses)}
-                                            icon={TrendingDown}
-                                            color={COLORS.brandGray}
-                                            subtitle={`Menues : ${fmt(kpiData?.kpis?.depenses_menues || 0)} · OP caisse : ${fmt(kpiData?.kpis?.decaissements_op_caisse || 0)} · OP banque : ${fmt(kpiData?.kpis?.decaissements_op_banque || 0)}`}
-                                        />
-                                    </Col>
-                                    <Col span={6}>
-                                        <KpiCard
-                                            title="Résultat Net"
-                                            value={fmt(resultatNet)}
-                                            icon={Activity}
-                                            color={isPositif ? COLORS.accentGreen : COLORS.accentRed}
-                                            subtitle="Différence nette"
-                                        />
-                                    </Col>
-                                    <Col span={6}>
-                                        <KpiCard
                                             title="Solde Trésorerie"
                                             value={fmt(kpiData?.kpis?.solde_tresorerie)}
                                             icon={Wallet}
                                             color={COLORS.brandBlue}
-                                            subtitle="Ouverture + encaissements − sorties caisse"
+                                            subtitle="Argent attendu dans la caisse"
                                         />
                                     </Col>
                                 </Row>
@@ -453,15 +362,6 @@ export function CashierFinancialReport() {
                                             icon={DollarSign}
                                             color={COLORS.brandGray}
                                             subtitle="Montants non recouvrés"
-                                        />
-                                    </Col>
-                                    <Col span={6}>
-                                        <KpiCard
-                                            title="Dettes Fournisseurs"
-                                            value={fmt(kpiData?.kpis?.dettes_fournisseurs)}
-                                            icon={DollarSign}
-                                            color={COLORS.brandGray}
-                                            subtitle="Engagements de décaissement"
                                         />
                                     </Col>
                                     <Col span={6}>
@@ -506,7 +406,6 @@ export function CashierFinancialReport() {
                                                 Ce graphique d'évolution mensuelle vous permet de visualiser l'activité historique cumulée sur l'année. Pour un caissier, l'objectif est de :
                                                 <ul style={{ margin: '6px 0 0 0', paddingLeft: '20px' }}>
                                                     <li><strong>Suivre les pics saisonniers d'activité</strong> : Identifier les périodes de l'année à forte affluence de patients afin d'ajuster l'approvisionnement en reçus et fonds de caisse de départ.</li>
-                                                    <li><strong>Maîtriser les dépenses menues</strong> : Surveiller si les sorties de petite caisse augmentent anormalement sur certains mois.</li>
                                                     <li><strong>Faciliter le contrôle & l'inventaire</strong> : Corréler le volume des écritures validées avec vos rapports de clôture mensuelle pour détecter tout écart récurrent.</li>
                                                 </ul>
                                             </p>
@@ -517,7 +416,7 @@ export function CashierFinancialReport() {
                                 {chartData.length > 0 ? (
                                     <div style={{ marginTop: 24 }}>
                                         <h3 style={{ marginBottom: 16, color: '#334155', fontSize: '14px', fontWeight: 600 }}>
-                                            Comparatif des Recettes vs Dépenses — {new Date().getFullYear()}
+                                            Recettes de l&apos;année — {new Date().getFullYear()}
                                         </h3>
                                         <ResponsiveContainer width="100%" height={260}>
                                             <BarChart data={chartData} margin={{ top: 10, right: 30, left: 10, bottom: 5 }}>
@@ -527,22 +426,9 @@ export function CashierFinancialReport() {
                                                 <Tooltip formatter={(v) => [fmt(v)]} />
                                                 <Legend />
                                                 <Bar dataKey="Recettes" fill={COLORS.brandBlue} radius={[4, 4, 0, 0]} />
-                                                <Bar dataKey="Dépenses" fill={COLORS.brandGray} radius={[4, 4, 0, 0]} />
                                             </BarChart>
                                         </ResponsiveContainer>
 
-                                        <h3 style={{ marginTop: 32, marginBottom: 16, color: '#334155', fontSize: '14px', fontWeight: 600 }}>
-                                            Évolution du Résultat Net
-                                        </h3>
-                                        <ResponsiveContainer width="100%" height={180}>
-                                            <LineChart data={chartData}>
-                                                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                                                <XAxis dataKey="name" />
-                                                <YAxis tickFormatter={v => new Intl.NumberFormat('fr-FR', { notation: 'compact' }).format(v)} />
-                                                <Tooltip formatter={(v) => [fmt(v)]} />
-                                                <Line type="monotone" dataKey="Résultat" stroke={COLORS.accentGreen} strokeWidth={2} dot={{ fill: COLORS.accentGreen }} />
-                                            </LineChart>
-                                        </ResponsiveContainer>
                                     </div>
                                 ) : (
                                     <Empty description="Aucune donnée d'évolution disponible" />
@@ -551,7 +437,7 @@ export function CashierFinancialReport() {
                         </Tabs.TabPane>
 
                         {/* Tab 3 : Journal des Encaissements */}
-                        <Tabs.TabPane tab={<span style={{ fontWeight: 600, color: COLORS.brandGray }}><FileText size={15} style={{ marginRight: 6 }} />Journal des flux</span>} key="journal">
+                        <Tabs.TabPane tab={<span style={{ fontWeight: 600, color: COLORS.brandGray }}><FileText size={15} style={{ marginRight: 6 }} />Journal des encaissements</span>} key="journal">
                             <div style={{ paddingTop: '8px' }}>
                                 {quittancesData.length > 0 ? (
                                     <Table
@@ -563,23 +449,16 @@ export function CashierFinancialReport() {
                                         size="middle"
                                         style={{ border: `1px solid ${COLORS.border}`, borderRadius: 8 }}
                                         summary={() => {
-                                            const entrees = quittancesData.filter((x) => x.type_flux === 'entree');
-                                            const sorties = quittancesData.filter((x) => x.type_flux === 'sortie');
-                                            const totalE = entrees.reduce((s, q) => s + parseFloat(q.Montant_paye || q.montant_flux || 0), 0);
-                                            const totalS = sorties.reduce((s, q) => s + parseFloat(q.Montant_paye || q.montant_flux || 0), 0);
+                                            const total = quittancesData.reduce((s, q) => s + parseFloat(q.Montant_paye || q.montant_flux || 0), 0);
                                             return (
                                             <Table.Summary.Row style={{ background: '#f8fafc' }}>
                                                 <Table.Summary.Cell index={0} colSpan={4}>
                                                     <strong style={{ color: '#0f172a' }}>
-                                                        TOTAUX — {entrees.length} entrée(s), {sorties.length} sortie(s)
+                                                        TOTAL — {quittancesData.length} encaissement(s)
                                                     </strong>
                                                 </Table.Summary.Cell>
                                                 <Table.Summary.Cell index={4} align="right">
-                                                    <div style={{ color: COLORS.accentGreen, fontWeight: 700 }}>+ {fmt(totalE)}</div>
-                                                    <div style={{ color: COLORS.accentRed, fontWeight: 700 }}>− {fmt(totalS)}</div>
-                                                    <div style={{ color: COLORS.brandBlue, fontWeight: 800, marginTop: 4 }}>
-                                                        = {fmt(totalE - totalS)}
-                                                    </div>
+                                                    <strong style={{ color: COLORS.brandBlue }}>{fmt(total)}</strong>
                                                 </Table.Summary.Cell>
                                             </Table.Summary.Row>
                                             );

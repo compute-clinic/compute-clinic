@@ -270,13 +270,14 @@ def _patient_quittance_stats(patient_id: str) -> dict:
     from apps.caisse.models import Quittance
 
     pid = str(patient_id)
-    agg_all = Quittance.objects.filter(patient_id=pid).aggregate(
+    agg_all = Quittance.objects.filter(patient_id=pid, est_annulee=False).aggregate(
         nb=Count('id'),
         total=Sum('montant'),
     )
     agg_validees = Quittance.objects.filter(
         patient_id=pid,
         est_validee=True,
+        est_annulee=False,
     ).aggregate(nb=Count('id'), total=Sum('montant'))
     total_valide = agg_validees['total'] or Decimal('0')
     return {
@@ -293,7 +294,8 @@ def _paiements_patient(patient_id: str) -> tuple[set, int]:
 
     regles: set = set()
     credit_ancien = 0
-    for q in Quittance.objects.filter(patient_id=str(patient_id), est_validee=True):
+    # Les règlements d'une facture sont suivis par la facture elle-même (_actes_factures).
+    for q in Quittance.objects.filter(patient_id=str(patient_id), est_validee=True, est_annulee=False, facture=None):
         if q.prestations:
             regles.update(str(x) for x in q.prestations)
         else:
@@ -301,13 +303,74 @@ def _paiements_patient(patient_id: str) -> tuple[set, int]:
     return regles, credit_ancien
 
 
-def _paye_depuis(patient_id: str, acte: str, quand: str) -> bool:
-    """Une quittance validée, créée après cette date, nomme-t-elle cet acte ?"""
+def paye_depuis(patient_id: str, acte: str, quand: str) -> bool:
+    """Un reçu valable, encaissé après cette date, nomme-t-il cet acte ?
+
+    Ni reçu annulé, ni facture annulée par avoir. Le dernier reçu d'une facture soldée
+    porte la liste de ses actes (facturation._signaler_actes_payes).
+    """
+    from django.db.models import F
+    from django.db.models.functions import Coalesce
     from apps.caisse.models import Quittance
 
-    return Quittance.objects.filter(
-        patient_id=str(patient_id), est_validee=True, prestations__contains=[acte], date_creation__gt=quand,
-    ).exists()
+    return (Quittance.objects
+            .annotate(encaisse_le=Coalesce('date_validation', 'date_creation'))
+            .filter(patient_id=str(patient_id), est_validee=True, est_annulee=False,
+                    prestations__contains=[acte], encaisse_le__gt=quand)
+            .exclude(facture__total_avoirs__gte=F('facture__montant_total'))
+            .exists())
+
+
+def consultations_a_renouveler(patient_id: str, actes, auth_header: str | None) -> dict[str, str]:
+    """Parmi ces actes, les consultations dont le paiement a expiré : {acte: date d'expiration}.
+
+    Le suivi médical le dit, pas l'écran : elles seules peuvent être facturées une nouvelle
+    fois. Il n'est interrogé que si une consultation a déjà une facture ou un reçu.
+    """
+    visites = {str(a) for a in actes if str(a).startswith('visite-')}
+    if not visites:
+        return {}
+    factures, _ = _actes_factures(patient_id)
+    regles, _ = _paiements_patient(patient_id)
+    if not visites & (set(factures) | regles):
+        return {}
+    snapshot = _fetch_medical_snapshot(_extract_bearer_token(auth_header))
+    if not snapshot:
+        return {}
+    return {p['id']: p['expire_le'] for p in _collect_patient_prestations(patient_id, snapshot)
+            if p['id'] in visites and p.get('expire_le')}
+
+
+def factures_en_cours(patient_id: str) -> list[dict]:
+    """Factures du patient qui ont encore un reste dû (pas encore payées, ou part du patient après l'assurance)."""
+    from apps.caisse.models import FacturePatient
+    return [{
+        'id': f.id, 'numero': f.numero, 'date': f.date_facture.isoformat(), 'motif': f.motif,
+        'payeur': f.payeur, 'montant_total': float(f.montant_total), 'total_regle': float(f.total_regle),
+        'total_avoirs': float(f.total_avoirs), 'reste_du': float(f.reste_du),
+        'statut': f.statut, 'statut_libelle': f.get_statut_display(),
+    } for f in FacturePatient.objects.filter(patient_id=str(patient_id), solde__gt=0).order_by('date_creation')]
+
+
+def _actes_factures(patient_id: str) -> tuple[dict, set]:
+    """(acte → sa facture, actes dont le paiement a été annulé).
+
+    Une facture annulée par avoir libère ses actes : ils peuvent être facturés à nouveau.
+    Un acte dont le reçu est annulé redevient dû, même si le suivi médical l'avait noté payé.
+    Une consultation au paiement expiré peut avoir plusieurs factures : la plus récente fait foi.
+    """
+    from apps.caisse.models import FacturePatient, Quittance
+    factures, annules = {}, set()
+    for f in FacturePatient.objects.filter(patient_id=str(patient_id)).order_by('date_creation', 'id'):
+        if f.est_annulee:
+            annules.update(f.prestations)
+            for acte in f.prestations:
+                factures.pop(acte, None)
+        else:
+            factures.update({acte: f for acte in f.prestations})
+    for q in Quittance.objects.filter(patient_id=str(patient_id), est_annulee=True, facture=None):
+        annules.update(str(x) for x in q.prestations or [])
+    return factures, annules
 
 
 def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict], list[dict], int]:
@@ -321,23 +384,30 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
     Reprise de notre correction du 28/11. Retourne (actes classés, actes à payer, reste).
     """
     regles, credit = _paiements_patient(patient_id)
+    factures, annules = _actes_factures(patient_id)
     classes, attente = [], []
     for p in sorted(prestations, key=lambda x: x.get('date_tri') or ''):
         item = {k: v for k, v in p.items() if k not in ('date_tri', 'paye_hors_quittance', 'expire_le')}
         montant = int(p.get('montant', 0) or 0)
+        facture = factures.get(str(p.get('id')))
         if p.get('indisponible'):
             item['statut_encaissement'] = 'indisponible'
         elif montant <= 0:
             item['statut_encaissement'] = 'sans_frais'
+        elif facture and (facture.solde > 0 or not p.get('expire_le')):
+            item['statut_encaissement'] = 'paye' if facture.solde <= 0 else 'facture'
+            item['facture_numero'] = facture.numero
         elif p.get('expire_le'):
-            # Paiement expiré avant la consultation : seule une quittance faite depuis le renouvelle.
-            if _paye_depuis(patient_id, p['id'], p['expire_le']):
+            # Paiement expiré avant la consultation : seul un reçu encaissé depuis le renouvelle.
+            if paye_depuis(patient_id, p['id'], p['expire_le']):
                 item['statut_encaissement'] = 'paye'
             else:
+                if not facture and str(p.get('id')) not in regles:
+                    credit = max(0, credit - montant)  # l'ancienne quittance a payé la fois d'avant
                 attente.append(item)
         elif str(p.get('id')) in regles:
             item['statut_encaissement'] = 'paye'
-        elif p.get('paye_hors_quittance'):
+        elif p.get('paye_hors_quittance') and str(p.get('id')) not in annules:
             item['statut_encaissement'] = 'paye'
             credit = max(0, credit - montant)  # payé par une ancienne quittance
         else:
@@ -353,7 +423,9 @@ def _etat_paiements(patient_id: str, prestations: list[dict]) -> tuple[list[dict
         else:
             item['statut_encaissement'] = 'impaye'
             a_payer.append(item)
+    # Le reste dû par le patient comprend ce qu'il doit encore sur ses factures en cours.
     reste = sum(int(i.get('montant', 0) or 0) for i in a_payer)
+    reste += sum(int(f['reste_du']) for f in factures_en_cours(patient_id))
     return classes, a_payer, reste
 
 
@@ -743,13 +815,14 @@ def _get_encaissements_valides(patient_id: str) -> list[dict]:
     for q in Quittance.objects.filter(
         patient_id=str(patient_id),
         est_validee=True,
+        est_annulee=False,
     ).select_related(
         'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
     ).order_by('-date_creation')[:50]:
         detail = _quittance_payment_label(q)
         result.append({
             'id': q.id,
-            'numero': q.numero,
+            'numero': q.reference,
             'date': q.date_creation.date().isoformat() if q.date_creation else None,
             'montant': float(q.montant),
             'motif': q.motif,
@@ -776,6 +849,8 @@ def _quittance_payment_label(q) -> str:
     if mode == 'virement' and hasattr(q, 'virement') and q.virement:
         v = q.virement
         return f"Virement {v.banque_emettrice} — {v.reference}"
+    if mode == 'assurance' and q.facture_id:
+        return f"Assurance {q.taux_couverture or 100:g}% — part de l'assureur"
     if mode == 'assurance':
         return f"Assurance {q.taux_couverture or 0}% — patient {q.montant_patient or q.montant} FCFA"
     if mode == 'especes':
@@ -852,6 +927,7 @@ def build_patient_billing_profile(
         'actes_impayes_historique': actes_impayes_historique,
         'encaissements_deja_effectues': encaissements,
         'prestations_a_payer': unpaid_clean,
+        'factures_en_cours': factures_en_cours(pid),
         'montant_restant_total': montant_restant,
         'montant_deja_encaisse': montant_paye,
         'nb_impayes_anciens': nb_impayes_anciens,
@@ -923,6 +999,28 @@ def fetch_patients_en_attente(auth_header: str | None = None) -> list[dict]:
     # Avec des tickets, la caisse sert dans l'ordre des numéros ; les autres patients ensuite.
     result.sort(key=lambda e: (e.get('ticket_numero') is None, e.get('ticket_numero') or 0))
     return result
+
+
+def patients_avec_reste_du(deja_listes: set[str]) -> list[dict]:
+    """Patients absents de la liste d'attente qui doivent encore de l'argent (ex. leur part après l'assurance)."""
+    from django.db.models import Max, Sum
+    from apps.caisse.models import FacturePatient
+    from apps.messaging.patient_cache import PatientCache
+
+    dus = list(FacturePatient.objects.filter(solde__gt=0).exclude(patient_id__in=deja_listes)
+               .order_by().values('patient_id').annotate(reste=Sum('solde'), nom=Max('patient_nom'))
+               .order_by('nom'))
+    connus = {p.patient_id: p for p in PatientCache.objects.filter(patient_id__in=[d['patient_id'] for d in dus])}
+    resultat = []
+    for du in dus:
+        connu = connus.get(du['patient_id'])
+        resultat.append({
+            'id': du['patient_id'], 'nom': connu.nom if connu else du['nom'],
+            'prenom': connu.prenom if connu else '', 'matricule': connu.matricule if connu else '',
+            'age': None, 'ticket_numero': None, 'prestations_a_payer': [],
+            'montant_restant_total': int(du['reste']),
+        })
+    return resultat
 
 
 def _ticket_du_jour(patient_id: str, snapshot: dict) -> int | None:
@@ -1008,6 +1106,47 @@ def search_patients(query: str, auth_header: str | None = None) -> list[dict]:
 
     result.sort(key=lambda x: (-(x.get('nb_quittances') or 0), x.get('nom', '')))
     return result
+
+
+PATIENTS_PAR_PAGE = 20
+
+
+def lister_patients(recherche: str = '', page: int = 1, auth_header: str | None = None) -> dict:
+    """Tous les patients, page par page, pour la caisse ; `recherche` : nom, matricule ou téléphone.
+
+    Suivi médical injoignable : les patients déjà connus de la comptabilité (`complet` = False).
+    """
+    from django.db.models import Count, Q, Sum
+    from apps.caisse.models import FacturePatient
+    from apps.messaging.patient_cache import PatientCache
+
+    recherche = (recherche or '').strip()
+    donnees = _get(f"{ROUTES_MEDICAL['patients']}?page={page}&page_size={PATIENTS_PAR_PAGE}&search={quote(recherche)}",
+                   token=_extract_bearer_token(auth_header))
+    complet = isinstance(donnees, dict) and 'results' in donnees
+    if complet:
+        total = donnees.get('count', 0)
+        patients = [{
+            'id': str(p['id']), 'nom': p.get('nom') or '', 'prenom': p.get('prenom') or '',
+            'matricule': p.get('matricule') or '', 'date_naissance': p.get('date_naissance'),
+            'age': _patient_age(p.get('date_naissance')),
+        } for p in donnees['results']]
+    else:
+        qs = PatientCache.objects.order_by('nom', 'prenom')
+        if recherche:
+            qs = qs.filter(Q(nom__icontains=recherche) | Q(prenom__icontains=recherche)
+                           | Q(matricule__icontains=recherche))
+        total, debut = qs.count(), (page - 1) * PATIENTS_PAR_PAGE
+        patients = [{'id': p.patient_id, 'nom': p.nom, 'prenom': p.prenom, 'matricule': p.matricule,
+                     'date_naissance': None, 'age': None} for p in qs[debut:debut + PATIENTS_PAR_PAGE]]
+
+    dus = {f['patient_id']: f for f in FacturePatient.objects.filter(
+        patient_id__in=[p['id'] for p in patients], solde__gt=0,
+    ).order_by().values('patient_id').annotate(nb=Count('id'), reste=Sum('solde'))}
+    for p in patients:
+        du = dus.get(p['id'], {})
+        p['nb_factures_dues'], p['reste_du_factures'] = du.get('nb', 0), int(du.get('reste') or 0)
+    return {'count': total, 'page': page, 'page_size': PATIENTS_PAR_PAGE, 'complet': complet, 'data': patients}
 
 
 def _fallback_patients(auth_header: str | None = None) -> list[dict]:

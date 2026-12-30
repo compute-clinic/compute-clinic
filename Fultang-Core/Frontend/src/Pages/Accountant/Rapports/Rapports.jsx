@@ -4,6 +4,7 @@ import {
   FileText, RefreshCw, Printer, ArrowRightLeft, TrendingUp, TrendingDown,
   Wallet, Activity, BarChart2, Info, AlertTriangle, CheckCircle
 } from 'lucide-react';
+import { trouverExerciceActif } from '../Exercices/exerciceActif';
 import AccountantLayout from '../AccountantLayout';
 import {
   getBilan, getCompteResultat, getFluxTresorerie, getResultatParService,
@@ -105,7 +106,7 @@ export function RapportsPage() {
       try {
         const res = await getExercices();
         setExercices(res || []);
-        const active = (res || []).find(e => e.statut === 'ouvert');
+        const active = trouverExerciceActif(res);
         if (active) setSelectedExercice(active.id);
       } catch (e) { console.error(e); }
     })();
@@ -173,7 +174,7 @@ export function RapportsPage() {
       } else if (activeTab === 'analytique') {
         const [repResponse, budgetsList] = await Promise.all([
           getResultatParService(filters),
-          getBudgets().catch(() => []),
+          getBudgets({ exercice: selectedExercice }).catch(() => []),
         ]);
         const rawServices = repResponse?.services || repResponse || [];
 
@@ -325,7 +326,7 @@ export function RapportsPage() {
       render: t => <span style={{ fontWeight: 800, color: '#051161' }}>{t}</span> },
     { title: 'Libellé', dataIndex: 'libelle', key: 'lib', width: '55%' },
     { title: 'Solde', dataIndex: 'solde', key: 'sol', align: 'right',
-      render: v => <span style={{ fontWeight: 600 }}>{fmt(Math.abs(v))}</span> },
+      render: v => <span style={{ fontWeight: 600 }}>{fmt(v)}</span> },
   ];
 
   // ─── Analytique columns ────────────────────────────────────────────────────
@@ -895,7 +896,7 @@ export function RapportsPage() {
                 >
                   {exercices.map(e => (
                     <Option key={e.id} value={e.id}>
-                      {e.code} — {e.statut === 'ouvert' ? '🟢 Actif' : '🔒 Clôturé'}
+                      {e.code} — {e.statut === 'ouvert' ? '🟢 Ouvert' : '🔒 Clôturé'}
                     </Option>
                   ))}
                 </Select>

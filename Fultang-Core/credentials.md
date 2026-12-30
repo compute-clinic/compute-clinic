@@ -62,7 +62,7 @@ Le compte **Comptable Matière** (`a.matiere@fultang.local`) se connecte avec le
 
 | Page | Route |
 | :--- | :--- |
-| Encaissement patients | `/cashier/consultation-list` |
+| Encaissements | `/cashier/consultation-list` |
 | Caisse journalière | `/cashier/caisse` |
 | Quittances validées | `/cashier/quittances/validees` |
 | Historique financier | `/cashier/financial-history` |

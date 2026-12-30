@@ -16,7 +16,8 @@ import { CashierPageHeader } from './components/CashierPageHeader.jsx';
 import { getQuittancesValidees, getJournalVentilation, downloadQuittancesCsv } from '../../services/accountantApi';
 import { useFeedback } from '../../contexts/FeedbackContext';
 import { saveAs } from 'file-saver';
-import { APP_NAME, brandFooter } from '../../constants/branding.js';
+import { imprimerRecu } from '../../Utils/imprimerRecu.js';
+import { formatApiError } from '../../Utils/formatApiError.js';
 
 const { RangePicker } = DatePicker;
 const { Option } = Select;
@@ -101,94 +102,8 @@ export function QuittancesValideesPage() {
     }
   };
 
-  // On-the-fly PDF creation & print
   const handlePrintQuittance = (quittance) => {
-    const printContent = `
-      <!DOCTYPE html>
-      <html lang="fr">
-      <head>
-          <meta charset="UTF-8">
-          <title>Quittance ${quittance.numero_quittance}</title>
-          <style>
-              body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #333; margin: 0; padding: 40px; line-height: 1.5; }
-              .header { text-align: center; border-bottom: 2px solid #1e40af; padding-bottom: 15px; margin-bottom: 30px; }
-              .header h1 { font-size: 24px; color: #1e40af; margin: 0 0 5px 0; text-transform: uppercase; }
-              .header p { font-size: 11px; color: #666; margin: 2px 0; }
-              .title-box { text-align: center; border: 1.5px solid #1e40af; padding: 10px; margin-bottom: 30px; font-weight: bold; background-color: #eff6ff; }
-              .meta-info { display: flex; justify-content: space-between; margin-bottom: 35px; font-size: 13px; }
-              .meta-block { width: 48%; }
-              .meta-block h3 { margin: 0 0 8px 0; color: #1e40af; border-bottom: 1px solid #ddd; padding-bottom: 4px; font-size: 14px; }
-              .meta-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
-              .label { color: #666; }
-              .value { font-weight: bold; }
-              .amount-section { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 20px; text-align: center; margin: 30px 0; }
-              .amount-title { font-size: 12px; color: #64748b; text-transform: uppercase; font-weight: bold; margin-bottom: 5px; }
-              .amount-value { font-size: 28px; font-weight: 800; color: #10b981; }
-              .footer { margin-top: 60px; font-size: 10px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-              .signatures { display: flex; justify-content: space-between; margin-top: 50px; }
-              .signature-box { text-align: center; width: 45%; }
-              .signature-line { border-top: 1px solid #333; margin-top: 60px; padding-top: 10px; font-size: 12px; font-weight: bold; }
-          </style>
-      </head>
-      <body>
-          <div class="header">
-              <h1>${APP_NAME}</h1>
-              <p>Rue de l'Hôpital, Yaoundé, Cameroun | Tél: +237 6XX XXX XXX</p>
-              <p>Service Comptabilité & Caisse</p>
-          </div>
-          <div class="title-box">
-              QUITTANCE DE CAISSE N° ${quittance.numero || quittance.numero_quittance}
-          </div>
-          <div class="meta-info">
-              <div class="meta-block">
-                  <h3>Informations du Patient</h3>
-                  <div class="meta-row">
-                      <span class="label">Patient:</span>
-                      <span class="value">${quittance.patient_nom || `Patient #${quittance.patient_id || 'N/A'}`}</span>
-                  </div>
-              </div>
-              <div class="meta-block">
-                  <h3>Informations Paiement</h3>
-                  <div class="meta-row">
-                      <span class="label">Date:</span>
-                      <span class="value">${new Date(quittance.date_creation || quittance.date_paiement).toLocaleString('fr-FR')}</span>
-                  </div>
-                  <div class="meta-row">
-                      <span class="label">Mode:</span>
-                      <span class="value" style="text-transform: capitalize;">${(quittance.mode_paiement || 'especes').replace('_', ' ')}</span>
-                  </div>
-                  <div class="meta-row">
-                      <span class="label">Motif:</span>
-                      <span class="value">${quittance.motif || quittance.Motif || '—'}</span>
-                  </div>
-              </div>
-          </div>
-          <div class="amount-section">
-              <div class="amount-title">Montant perçu</div>
-              <div class="amount-value">${new Intl.NumberFormat('fr-FR').format(quittance.montant || quittance.Montant_paye || 0)} FCFA</div>
-          </div>
-          <div class="signatures">
-              <div class="signature-box">
-                  <div class="signature-line">Le Caissier</div>
-              </div>
-              <div class="signature-box">
-                  <div class="signature-line">Le Comptable</div>
-              </div>
-          </div>
-          <div class="footer">
-              Ce reçu sert de preuve officielle de règlement pour les soins décrits.
-              Généré le ${new Date().toLocaleString('fr-FR')} - ${APP_NAME}
-          </div>
-      </body>
-      </html>
-    `;
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-    }, 500);
+    imprimerRecu(quittance.id).catch((e) => showError(formatApiError(e, 'Le reçu n’a pas pu être imprimé.'), 'Impression'));
   };
 
   const formatFCFA = (val) => {
@@ -219,9 +134,14 @@ export function QuittancesValideesPage() {
 
   const columnsJournal = [
     {
-      title: 'N° Quittance',
+      title: 'N° Reçu',
       key: 'numero',
-      render: (_, r) => <span className="font-semibold text-primary-end">{r.numero || r.numero_quittance}</span>
+      render: (_, r) => (
+        <span className="font-semibold text-primary-end">
+          {r.numero || r.numero_quittance}
+          {r.est_annulee && <Tooltip title={r.motif_annulation}><Tag color="red" className="ml-2">Annulé</Tag></Tooltip>}
+        </span>
+      )
     },
     {
       title: 'Patient',

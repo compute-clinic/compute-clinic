@@ -30,6 +30,7 @@ LONGUEUR_MIN_MOTIF = 5
 LIENS_AUTORISES = {
     'quittance_id', 'bon_commande_id', 'ordre_paiement_id', 'depense_menue_id',
     'created_by', 'contre_passation_de', 'motif_contre_passation',
+    'facture_patient_id', 'avoir_id', 'caisse_id',
 }
 
 
@@ -138,6 +139,13 @@ def exercice_pour(date_ecriture, exercice=None):
             f"({exercice.date_debut:%d/%m/%Y} – {exercice.date_fin:%d/%m/%Y})."
         )
     return exercice
+
+
+def _verrouiller_exercice(exercice, date_ecriture):
+    """Relit l'exercice sous verrou : s'il vient d'être clôturé pendant l'opération, l'écriture est
+    refusée. Sinon elle entrerait dans un exercice dont les soldes sont déjà transférés."""
+    from apps.comptabilite.models import ExerciceComptable
+    return exercice_pour(date_ecriture, ExerciceComptable.objects.select_for_update(no_key=True).get(pk=exercice.pk))
 
 
 def _journal(valeur):
@@ -260,6 +268,10 @@ def enregistrer_ecriture(*, journal, date_ecriture, libelle, lignes, exercice=No
     exercice = exercice_pour(date_ecriture, exercice)
 
     with atomic_etablissement():
+        # Deux écritures simultanées calculaient le même identifiant interne (EC-…) et la
+        # seconde échouait : l'exercice verrouillé les fait passer l'une après l'autre.
+        # (no_key : n'empêche pas d'insérer une pièce rattachée à cet exercice.)
+        exercice = _verrouiller_exercice(exercice, date_ecriture)
         ecriture = EcritureComptable.objects.create(
             date_ecriture=date_ecriture,
             libelle=libelle[:300],
@@ -307,6 +319,7 @@ def valider_ecriture(ecriture, *, valide_par_nom=None, date_validation=None):
         ]
         controler_lignes(lignes)
         exercice = exercice_pour(verrouillee.date_ecriture, verrouillee.exercice)
+        exercice = _verrouiller_exercice(exercice, verrouillee.date_ecriture)
 
         verrouillee.exercice = exercice
         verrouillee.numero_piece = attribuer_numero_piece(verrouillee.journal, exercice)
@@ -321,11 +334,17 @@ def valider_ecriture(ecriture, *, valide_par_nom=None, date_validation=None):
 #  1.4 — Contre-passation
 # ─────────────────────────────────────────────────────────────────────
 
-def contre_passer(ecriture, *, motif, par_nom=None):
+def contre_passer(ecriture, *, motif, par_nom=None, date_ecriture=None, depuis_operation=False):
     """
     Annule une écriture validée par l'écriture inverse (débits et crédits
     échangés), datée du même jour, rangée au journal des opérations diverses,
     liée à l'origine et validée aussitôt. Renvoie l'écriture de contre-passation.
+
+    `date_ecriture` : autre date que celle de l'origine (reçu annulé après la clôture
+    de sa caisse : l'annulation est datée du jour où elle a lieu).
+    `depuis_operation` : l'appel vient de l'annulation du reçu lui-même. Sinon, l'écriture
+    d'une facture patient, d'un de ses reçus ou d'un avoir est refusée : la contre-passer
+    seule laisserait la facture « réglée » alors que la comptabilité dit le contraire.
     """
     from apps.comptabilite import parametrage
     from apps.comptabilite.models import EcritureComptable
@@ -353,6 +372,12 @@ def contre_passer(ecriture, *, motif, par_nom=None):
                 f"L'écriture {origine.reference} a déjà été contre-passée par {deja.reference}."
             )
 
+        if not depuis_operation and (origine.facture_patient_id or origine.avoir_id):
+            raise EcritureRefusee(
+                f"L'écriture {origine.reference} vient de la facturation d'un patient : corrigez l'opération "
+                "(annulation du reçu ou avoir sur la facture), l'écriture inverse sera passée automatiquement."
+            )
+
         lignes_inverses = [
             LignePrevue(
                 compte=l.compte,
@@ -364,8 +389,8 @@ def contre_passer(ecriture, *, motif, par_nom=None):
         ]
         inverse = enregistrer_ecriture(
             journal=parametrage.journal('contre_passation'),
-            date_ecriture=origine.date_ecriture,
-            exercice=origine.exercice,
+            date_ecriture=date_ecriture or origine.date_ecriture,
+            exercice=None if date_ecriture else origine.exercice,
             libelle=f"Contre-passation de {origine.reference} — {origine.libelle}",
             lignes=lignes_inverses,
             piece_justificative=origine.reference,

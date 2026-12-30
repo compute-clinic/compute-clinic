@@ -428,7 +428,7 @@ export const AchatsGestionPage = () => {
         try {
             setLoading(true);
             await approuverOrdrePaiement(id);
-            message.success("Ordre approuvé — prêt pour exécution par le caissier.");
+            message.success("Ordre approuvé — prêt à être payé dans « Décaissements ».");
             fetchData('op');
         } catch (error) {
             message.error(error.response?.data?.error || "Impossible d'approuver l'ordre de paiement.");
@@ -526,6 +526,7 @@ export const AchatsGestionPage = () => {
             if (s === 'approuve_directeur') color = 'purple';
             if (s === 'execute') color = r.ecriture_generee ? 'green' : 'cyan';
             if (s === 'comptabilise') color = 'green';
+            if (s === 'refuse') color = 'red';
             const label = s === 'execute' && r.ecriture_generee
                 ? 'EXÉCUTÉ — COMPTABILISÉ'
                 : s.replace(/_/g, ' ').toUpperCase();
@@ -547,7 +548,10 @@ export const AchatsGestionPage = () => {
                             Valider
                         </Button>
                     )}
-                    {record.statut === 'valide_comptable' && (
+                    {record.statut === 'valide_comptable' && !record.facture && (
+                        <Tag color="gold">En attente du directeur</Tag>
+                    )}
+                    {record.statut === 'valide_comptable' && record.facture && (
                         <Button
                             type="primary"
                             icon={<LikeOutlined />}
@@ -565,7 +569,7 @@ export const AchatsGestionPage = () => {
                                 </Tag>
                             )
                             : (
-                                <Tooltip title="Décaissé par le caissier. Générez l'écriture comptable de sortie.">
+                                <Tooltip title="Décaissé. Générez l'écriture comptable de sortie.">
                                     <Button
                                         type="primary"
                                         icon={<ThunderboltOutlined />}
@@ -636,7 +640,7 @@ export const AchatsGestionPage = () => {
                         </Button>
                     </div>
                     <p className="text-white/80 max-w-4xl text-sm leading-relaxed mt-4">
-                        Circuit d'approvisionnement et validation budgétaire : BC du comptable matières → Avis budgétaire → Approbation Directeur → Décaissement Caissier → Écriture Comptable automatisée.
+                        Circuit d'approvisionnement et validation budgétaire : BC du comptable matières → Avis budgétaire → Approbation Directeur → Décaissement par le comptable → Écriture Comptable automatisée.
                     </p>
                 </div>
 

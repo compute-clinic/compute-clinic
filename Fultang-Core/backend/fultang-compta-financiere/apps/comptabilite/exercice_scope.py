@@ -3,8 +3,15 @@ from apps.comptabilite.models import ExerciceComptable
 
 
 def get_exercice_ouvert():
-    """Retourne l'exercice ouvert unique, ou None."""
-    return ExerciceComptable.objects.filter(statut='ouvert').order_by('-annee').first()
+    """Exercice ouvert qui couvre aujourd'hui, sinon le plus récent des exercices ouverts, ou None.
+
+    En janvier, l'exercice écoulé reste ouvert le temps de sa clôture : deux exercices
+    sont ouverts à la fois, c'est la date du jour qui dit lequel est le bon.
+    """
+    from django.utils import timezone
+    ouverts = ExerciceComptable.objects.filter(statut='ouvert').order_by('-annee')
+    jour = timezone.localdate()
+    return ouverts.filter(date_debut__lte=jour, date_fin__gte=jour).first() or ouverts.first()
 
 
 def resolve_exercice_id(request, allow_historique=False):

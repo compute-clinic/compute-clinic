@@ -84,8 +84,11 @@ class PrestationsDuLot2Tests(DansUnEtablissement):
         snapshot['consultation_meta'] = {'c1': {'visite_id': VISITE, 'date_tri': ''}}
         self.assertEqual(reste(), 0)
         snapshot['consultation_meta'] = {}
-        payer()
+        nouvelle = payer()
         self.assertEqual(reste(), 0)
+        # Reçu annulé par la comptabilité : le renouvellement ne compte plus.
+        Quittance.objects.filter(pk=nouvelle.pk).update(est_annulee=True)
+        self.assertEqual(reste(), 10000)
 
     def test_medicament_apporte_par_la_famille_non_facture(self, _t):
         snap = self.snapshot(self.visite())

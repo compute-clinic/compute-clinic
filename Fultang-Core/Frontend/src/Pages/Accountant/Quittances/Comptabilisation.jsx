@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Card, Button, Tag, Row, Col, Statistic, message, Tooltip } from 'antd';
+import { Alert, Input, Table, Tabs, Card, Button, Tag, Row, Col, Statistic, message, Tooltip } from 'antd';
 import { CheckCircleOutlined, SyncOutlined, ArrowRightOutlined, FileTextOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { getQuittancesAComptabiliser, comptabiliserQuittance, getComptesProduits } from '../../../services/accountantApi';
+import { getQuittancesAComptabiliser, getQuittancesComptabilisees, comptabiliserQuittance, getComptesProduits } from '../../../services/accountantApi';
 import AccountantLayout from '../AccountantLayout';
 
 /**
@@ -36,6 +36,8 @@ const MAPPING_MODE_PAIEMENT_TRESORERIE = {
 export const ComptabilisationPage = () => {
     const [loading, setLoading] = useState(false);
     const [quittances, setQuittances] = useState([]);
+    const [comptabilisees, setComptabilisees] = useState([]);
+    const [recherche, setRecherche] = useState('');
     const [comptesProduits, setComptesProduits] = useState([]);
     const [stats, setStats] = useState({ total: 0, count: 0 });
 
@@ -49,7 +51,8 @@ export const ComptabilisationPage = () => {
             const totalSum = list.reduce((acc, q) => acc + parseFloat(q.montant || 0), 0);
             setStats({ total: totalSum, count: list.length });
 
-            const accounts = await getComptesProduits();
+            const [accounts, faites] = await Promise.all([getComptesProduits(), getQuittancesComptabilisees()]);
+            setComptabilisees(faites);
             setComptesProduits(accounts || []);
         } catch (error) {
             console.error("Error fetching comptabilisation data:", error);
@@ -115,6 +118,38 @@ export const ComptabilisationPage = () => {
             setLoading(false);
         }
     };
+
+    const correspond = (q) => [q.numero, q.numero_recu, q.patient_nom, q.numero_piece]
+        .some((v) => (v || '').toLowerCase().includes(recherche.trim().toLowerCase()));
+
+    const colonnesFaites = [
+        {
+            title: 'N° Quittance', key: 'numero',
+            render: (_, q) => (
+                <div>
+                    <strong style={{ color: '#1890ff' }}>{q.numero}</strong>
+                    {q.numero_recu && <div style={{ fontSize: 12, color: '#666' }}>{q.numero_recu}</div>}
+                </div>
+            ),
+        },
+        { title: 'Date', dataIndex: 'date_creation', render: (d) => new Date(d).toLocaleString('fr-FR') },
+        { title: 'Patient', dataIndex: 'patient_nom', render: (n) => n || '—' },
+        { title: 'Motif', dataIndex: 'motif' },
+        { title: 'Paiement', dataIndex: 'mode_paiement', render: (m) => <Tag color="blue">{(m || '').replace('_', ' ')}</Tag> },
+        {
+            title: 'Montant', dataIndex: 'montant', align: 'right',
+            render: (v) => <strong>{new Intl.NumberFormat('fr-FR').format(v)} FCFA</strong>,
+        },
+        {
+            title: 'Écriture', key: 'piece',
+            render: (_, q) => (
+                <div>
+                    <Tag color="green">{q.numero_piece || 'Comptabilisée'}</Tag>
+                    <div style={{ fontSize: 12, color: '#666' }}>{q.automatique ? 'Automatique, à l’encaissement' : 'Par le comptable'}</div>
+                </div>
+            ),
+        },
+    ];
 
     const columns = [
         {
@@ -241,6 +276,9 @@ export const ComptabilisationPage = () => {
                     </Button>
                 </div>
 
+                <Alert type="info" showIcon style={{ marginBottom: 24 }}
+                    message="Une quittance émise par la page Encaissements est comptabilisée toute seule : elle est dans « Déjà comptabilisées », avec le numéro de son écriture. Il ne reste à traiter ici que les anciennes quittances." />
+
                 <Row gutter={16} style={{ marginBottom: '24px' }}>
                     <Col span={8}>
                         <Card style={{ borderRadius: '8px' }}>
@@ -266,15 +304,43 @@ export const ComptabilisationPage = () => {
                 </Row>
 
                 <Card style={{ borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-                    <Table
-                        dataSource={Array.isArray(quittances) ? quittances : []}
-                        columns={columns}
-                        rowKey="id"
-                        loading={loading}
-                        pagination={{ pageSize: 10 }}
-                        locale={{ emptyText: "Aucune quittance en attente de ventilation comptable." }}
-                        scroll={{ x: 1200 }}
-                    />
+                    <Tabs items={[
+                        {
+                            key: 'attente',
+                            label: `À comptabiliser (${stats.count})`,
+                            children: (
+                                <Table
+                                    dataSource={Array.isArray(quittances) ? quittances : []}
+                                    columns={columns}
+                                    rowKey="id"
+                                    loading={loading}
+                                    pagination={{ pageSize: 10 }}
+                                    locale={{ emptyText: 'Aucune quittance en attente : tout est comptabilisé.' }}
+                                    scroll={{ x: 1200 }}
+                                />
+                            ),
+                        },
+                        {
+                            key: 'faites',
+                            label: `Déjà comptabilisées (${comptabilisees.length})`,
+                            children: (
+                                <Table
+                                    dataSource={comptabilisees.filter(correspond)}
+                                    columns={colonnesFaites}
+                                    rowKey="id"
+                                    loading={loading}
+                                    pagination={{ pageSize: 10 }}
+                                    title={() => (
+                                        <Input.Search allowClear style={{ maxWidth: 360 }} value={recherche}
+                                            placeholder="N° de quittance, de reçu ou patient"
+                                            onChange={(e) => setRecherche(e.target.value)} />
+                                    )}
+                                    locale={{ emptyText: 'Aucune quittance comptabilisée.' }}
+                                    scroll={{ x: 1000 }}
+                                />
+                            ),
+                        },
+                    ]} />
                 </Card>
             </div>
         </AccountantLayout>

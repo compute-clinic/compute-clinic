@@ -2,10 +2,9 @@ import { AppRoutesPaths as routes } from '../../../Router/appRouterPaths.js';
 
 /** Titres affichés dans la barre supérieure selon la route active */
 export const CASHIER_PAGE_TITLES = {
-  [routes.cashierPage]: 'Encaissement patients',
-  '/cashier': 'Encaissement patients',
+  [routes.cashierPage]: 'Encaissements',
+  '/cashier': 'Encaissements',
   [routes.cashierCaisseQuotidienne]: 'Caisse journalière',
-  [routes.cashierDecaissements]: 'Décaissements',
   [routes.cashierQuittancesValidees]: 'Quittances validées',
   [routes.cashierQuittancesAValider]: 'Quittances à valider',
   [routes.financialHistory]: 'Historique financier',

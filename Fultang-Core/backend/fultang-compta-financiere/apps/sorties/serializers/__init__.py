@@ -116,6 +116,8 @@ class FactureSerializer(serializers.ModelSerializer):
 
 class OrdrePaiementSerializer(serializers.ModelSerializer):
     ecriture_generee = serializers.SerializerMethodField()
+    categorie_libelle = serializers.CharField(source='categorie.libelle', read_only=True, default=None)
+    compte_charge = serializers.CharField(source='categorie.compte_comptable.numero_compte', read_only=True, default=None)
 
     class Meta:
         model = OrdrePaiement
@@ -123,8 +125,17 @@ class OrdrePaiementSerializer(serializers.ModelSerializer):
             'id', 'numero', 'facture', 'type_sortie', 'montant',
             'mode_paiement', 'statut', 'est_comptabilise', 'ecriture_generee',
             'beneficiaire', 'date_creation', 'date_execution',
+            'categorie', 'categorie_libelle', 'compte_charge', 'motif', 'piece_justificative',
+            'cree_par_nom', 'decide_par_nom', 'motif_refus',
         ]
-        read_only_fields = ['id', 'numero', 'date_creation', 'date_execution', 'ecriture_generee']
+        # Le statut ne change que par valider, approuver, executer (signé) et comptabiliser.
+        read_only_fields = ['id', 'numero', 'statut', 'est_comptabilise', 'date_creation', 'date_execution',
+                            'ecriture_generee', 'cree_par_nom', 'decide_par_nom', 'motif_refus']
+
+    def validate_montant(self, valeur):
+        if valeur <= 0:
+            raise serializers.ValidationError("Le montant doit être supérieur à zéro.")
+        return valeur
 
     def get_ecriture_generee(self, obj):
         from apps.comptabilite.models import EcritureComptable

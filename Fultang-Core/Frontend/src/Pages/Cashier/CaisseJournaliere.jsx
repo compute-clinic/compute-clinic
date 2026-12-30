@@ -1,27 +1,52 @@
 import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import {
     Card, Table, Button, Form, InputNumber, Row, Col, Statistic,
-    Space, Tag, message, Alert, Input, Modal, Tabs, Tooltip, Badge, Divider, Select, DatePicker, AutoComplete
+    Space, Tag, message, Alert, Input, Modal, Tabs, Tooltip, Badge, Divider, Select, DatePicker
 } from 'antd';
 import {
-    WalletOutlined, LockOutlined, UnlockOutlined, PlusOutlined,
+    WalletOutlined, LockOutlined, UnlockOutlined,
     AlertOutlined, HistoryOutlined, InfoCircleOutlined, CheckCircleOutlined,
-    ExclamationCircleOutlined, MinusCircleOutlined, SyncOutlined
+    ExclamationCircleOutlined, SyncOutlined
 } from '@ant-design/icons';
 import { CashierLayout } from './components/CashierLayout.jsx';
 import { CashierPageHeader } from './components/CashierPageHeader.jsx';
+import { CaisseContextBanner } from './components/CaisseContextBanner.jsx';
+import { getCaisseOuverte } from '../../services/caissierApi';
 import { Wallet } from 'lucide-react';
 import { useAuthentication } from '../../Utils/Provider.jsx';
 import {
     getCaissesJournalieres, ouvrirCaisse, fermerCaisse,
-    getDepensesMenues, createDepenseMenue,
     getInventairesCaisse, cloreInventaire, getDernierSoldeCaisse
 } from '../../services/accountantApi';
-import { MOTIFS_DEPENSE_MENUE } from '../../constants/motifsCaisse.js';
 
 const { TabPane } = Tabs;
 const { Option } = Select;
 const { RangePicker } = DatePicker;
+
+const TERMES_THEORIQUE = [
+    ['ouverture', 'Solde d’ouverture', '+'],
+    ['encaissements', 'Encaissements en espèces', '+'],
+    ['depenses_menues', 'Dépenses menues (comptable)', '−'],
+    ['ordres_paiement', 'Ordres de paiement en espèces (comptable)', '−'],
+    ['recus_annules', 'Reçus annulés et remboursés', '−'],
+];
+
+/** D'où vient le solde théorique : les termes nuls sont omis, sauf l'ouverture et les encaissements. */
+const DetailTheorique = ({ detail }) => {
+    if (!detail) return null;
+    return (
+        <div style={{ fontSize: 13, marginBottom: 8 }}>
+            {TERMES_THEORIQUE.filter(([cle], i) => i < 2 || Number(detail[cle])).map(([cle, libelle, signe]) => (
+                <div key={cle} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{libelle}</span>
+                    <span>{signe} {new Intl.NumberFormat('fr-FR').format(Number(detail[cle]) || 0)} FCFA</span>
+                </div>
+            ))}
+        </div>
+    );
+};
+DetailTheorique.propTypes = { detail: PropTypes.object };
 
 /**
  * Caisse Journalière — Anti-Fraude expliqué :
@@ -45,7 +70,6 @@ export const CaisseJournalierePage = () => {
     const { userData } = useAuthentication();
     const [loading, setLoading] = useState(false);
     const [caisses, setCaisses] = useState([]);
-    const [depenses, setDepenses] = useState([]);
     const [inventaires, setInventaires] = useState([]);
     const [activeCaisse, setActiveCaisse] = useState(null);
     // Solde de report autoritaire renvoyé par le backend (source unique de vérité)
@@ -53,19 +77,17 @@ export const CaisseJournalierePage = () => {
 
     const [openModalVisible, setOpenModalVisible] = useState(false);
     const [closeModalVisible, setCloseModalVisible] = useState(false);
-    const [depenseModalVisible, setDepenseModalVisible] = useState(false);
 
     const [openForm] = Form.useForm();
     const [closeForm] = Form.useForm();
-    const [depenseForm] = Form.useForm();
 
     const fetchData = async () => {
         setLoading(true);
         try {
             const cRes = await getCaissesJournalieres();
             setCaisses(cRes || []);
-            const active = (cRes || []).find(c => c.statut === 'ouverte');
-            setActiveCaisse(active || null);
+            // Caisse ouverte avec le détail de son solde théorique et l'indication « à clôturer ».
+            setActiveCaisse((await getCaisseOuverte())?.caisse || null);
             // Solde de report autoritaire (backend) — évite tout recalcul divergent côté client
             try {
                 const soldeRes = await getDernierSoldeCaisse();
@@ -74,8 +96,6 @@ export const CaisseJournalierePage = () => {
                 console.warn('Solde de report non chargé:', e);
                 setReportSolde({ has_report: false, solde_ouverture: null });
             }
-            const dRes = await getDepensesMenues();
-            setDepenses(dRes || []);
             const iRes = await getInventairesCaisse();
             setInventaires(iRes || []);
         } catch (error) {
@@ -86,51 +106,24 @@ export const CaisseJournalierePage = () => {
         }
     };
 
-    // Solde de report : priorité à la valeur autoritaire du backend.
-    const getFiableOpeningBalance = () => {
-        if (reportSolde.has_report && reportSolde.solde_ouverture != null) {
-            const backendVal = Number(reportSolde.solde_ouverture);
-            if (!isNaN(backendVal) && backendVal >= 0) {
-                return backendVal;
-            }
-        }
-        return expectedBalance();
-    };
-
     useEffect(() => { fetchData(); }, []);
 
-    // Source unique de vérité = valeur autoritaire du backend (même logique que `ouvrir`).
-// Mais on n'utilise le mode automatique que si la valeur du backend est cohérente
-// avec la règle anti-fraude (solde d'ouverture = solde physique de la dernière fermeture)
-const expectedBalance = () => {
-    let balance = 0;
-    const closedCaisses = caisses.filter(c => c.statut !== 'ouverte');
-    if (closedCaisses.length > 0) {
-        const sortedClosed = [...closedCaisses].sort((a, b) =>
-            new Date(b.date) - new Date(a.date)
-        );
-        const lastClosed = sortedClosed[0];
-        if (lastClosed.solde_physique !== null && lastClosed.solde_physique !== undefined) {
-            const physicalValue = Number(lastClosed.solde_physique);
-            if (!isNaN(physicalValue) && physicalValue >= 0) {
-                balance = physicalValue;
-            }
-        }
-    }
-    return balance;
-};
-
-const hasAutoReport = reportSolde.has_report === true &&
-                     reportSolde.solde_ouverture !== null &&
-                     !isNaN(Number(reportSolde.solde_ouverture)) &&
-                     Math.abs(Number(reportSolde.solde_ouverture) - expectedBalance()) < 1;
+    // Le serveur seul connaît la dernière clôture : la recalculer ici à partir des dates se
+    // trompait dès que deux caisses avaient été ouvertes le même jour.
+    const hasAutoReport = reportSolde.has_report === true && reportSolde.solde_ouverture !== null;
+    const soldeReporte = hasAutoReport ? Number(reportSolde.solde_ouverture) : null;
 
     useEffect(() => {
         if (openModalVisible) {
-            const lastVal = getFiableOpeningBalance();
-            openForm.setFieldsValue({ solde_ouverture: lastVal });
+            openForm.setFieldsValue({ solde_ouverture: soldeReporte });
         }
-    }, [openModalVisible, reportSolde, caisses]);
+    }, [openModalVisible, soldeReporte]);
+
+    // Un encaissement a pu arriver depuis l'affichage de la page : on relit le solde avant de compter.
+    const preparerFermeture = async () => {
+        await fetchData();
+        setCloseModalVisible(true);
+    };
 
     const handleOuvrirCaisse = async (values) => {
         try {
@@ -173,38 +166,22 @@ const hasAutoReport = reportSolde.has_report === true &&
     const handleFermerCaisse = async (values) => {
         try {
             setLoading(true);
-            const res = await fermerCaisse(activeCaisse.id, { solde_physique: values.solde_physique });
-            const ecart = res.ecart || (values.solde_physique - (activeCaisse.solde_theorique || 0));
+            const res = await fermerCaisse(activeCaisse.id, {
+                solde_physique: values.solde_physique, motif_ecart: values.motif_ecart,
+            });
+            const ecart = Number(res.ecart) || 0;
             const ecartMsg = ecart === 0
                 ? "✅ Caisse conforme — Aucun écart."
                 : ecart < 0
                     ? `⚠️ Écart négatif de ${new Intl.NumberFormat('fr-FR').format(Math.abs(ecart))} FCFA — Manque d'argent détecté !`
-                    : `ℹ️ Excédent de ${new Intl.NumberFormat('fr-FR').format(ecart)} FCFA — À justifier.`;
+                    : `ℹ️ Excédent de ${new Intl.NumberFormat('fr-FR').format(ecart)} FCFA — Enregistré avec son motif.`;
             message.info(ecartMsg, 6);
             setCloseModalVisible(false);
             closeForm.resetFields();
             fetchData();
         } catch (error) {
-            message.error(error.response?.data?.error || "Impossible de fermer la caisse.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleCreateDepense = async (values) => {
-        if (!activeCaisse) {
-            message.warning("Veuillez d'abord ouvrir la caisse du jour.");
-            return;
-        }
-        try {
-            setLoading(true);
-            await createDepenseMenue({ caisse: activeCaisse.id, montant: values.montant, motif: values.motif });
-            message.success("Dépense enregistrée — visible dans Historique financier et Rapport (onglet Journal des flux).");
-            setDepenseModalVisible(false);
-            depenseForm.resetFields();
-            fetchData();
-        } catch (error) {
-            message.error("Erreur lors de l'enregistrement de la dépense.");
+            message.error(error.response?.data?.error || "Impossible de fermer la caisse.", 6);
+            fetchData(); // le solde théorique a pu changer depuis l'ouverture de la fenêtre
         } finally {
             setLoading(false);
         }
@@ -225,8 +202,9 @@ const hasAutoReport = reportSolde.has_report === true &&
 
     const formatFCFA = (v) => `${new Intl.NumberFormat('fr-FR').format(v ?? 0)} FCFA`;
 
-    const renderEcart = (e) => {
-        if (e === null || e === undefined) return <span style={{ color: '#aaa' }}>—</span>;
+    const renderEcart = (valeur) => {
+        if (valeur === null || valeur === undefined) return <span style={{ color: '#aaa' }}>—</span>;
+        const e = Number(valeur); // l'API envoie « 0.00 » : comparé tel quel, un écart nul passait pour un excédent
         if (e === 0) return <Tag color="green" icon={<CheckCircleOutlined />}>0 FCFA — Conforme</Tag>;
         if (e < 0) return <Tag color="red" icon={<ExclamationCircleOutlined />}>{formatFCFA(e)} — Manque</Tag>;
         return <Tag color="orange" icon={<InfoCircleOutlined />}>+{formatFCFA(e)} — Excédent</Tag>;
@@ -291,7 +269,7 @@ const hasAutoReport = reportSolde.has_report === true &&
         },
         {
             title: (
-                <Tooltip title="Calculé automatiquement par le système : Ouverture + Encaissements – Dépenses menues. Le caissier ne peut PAS modifier ce chiffre.">
+                <Tooltip title="Calculé automatiquement par le système : Ouverture + Encaissements en espèces – Dépenses menues – Ordres de paiement en espèces – Reçus annulés. Le caissier ne peut PAS modifier ce chiffre.">
                     Solde Théorique (Système) <InfoCircleOutlined style={{ color: '#722ed1' }} />
                 </Tooltip>
             ),
@@ -314,16 +292,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                 </Tooltip>
             ),
             dataIndex: 'ecart', key: 'ecart',
-            render: renderEcart
-        }
-    ];
-
-    const depenseColumns = [
-        { title: 'Date & Heure', dataIndex: 'date_creation', key: 'date', render: d => new Date(d).toLocaleString('fr-FR') },
-        { title: 'Motif / Description', dataIndex: 'motif', key: 'motif' },
-        {
-            title: 'Montant Sorti', dataIndex: 'montant', key: 'montant',
-            render: m => <span style={{ color: '#f5222d', fontWeight: 600 }}>{formatFCFA(m)}</span>
+            render: (e, r) => <Tooltip title={r.motif_ecart}>{renderEcart(e)}</Tooltip>
         }
     ];
 
@@ -348,13 +317,15 @@ const hasAutoReport = reportSolde.has_report === true &&
                 <CashierPageHeader
                     icon={Wallet}
                     title="Caisse journalière & inventaires"
-                    subtitle="Supervision de la journée de caisse, dépenses menues et inventaires périodiques."
+                    subtitle="Ouverture, clôture de la caisse et inventaires périodiques."
                     actions={(
                         <Button icon={<SyncOutlined />} onClick={fetchData} loading={loading}>
                             Actualiser
                         </Button>
                     )}
                 />
+
+                {activeCaisse?.perimee && <CaisseContextBanner caisse={activeCaisse} />}
 
                 {/* Anti-Fraude Info Banner */}
                 <Alert
@@ -371,7 +342,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                                     <Tag color="purple" style={{ marginTop: 2 }}>THÉORIQUE</Tag>
                                     <span style={{ fontSize: 12, color: '#555' }}>
-                                        Calculé <strong>automatiquement</strong> par le système = Ouverture + Encaissements − Dépenses.
+                                        Calculé <strong>automatiquement</strong> par le système = Ouverture + Encaissements − Sorties faites par le comptable.
                                         <br />Le caissier <strong>ne peut pas modifier</strong> ce chiffre.
                                     </span>
                                 </div>
@@ -431,7 +402,8 @@ const hasAutoReport = reportSolde.has_report === true &&
                                         <Button
                                             type="primary" danger
                                             icon={<LockOutlined />}
-                                            onClick={() => setCloseModalVisible(true)}
+                                            onClick={preparerFermeture}
+                                            loading={loading}
                                             size="large"
                                         >
                                             Fermer la Caisse
@@ -468,13 +440,6 @@ const hasAutoReport = reportSolde.has_report === true &&
                                             Calculé automatiquement • Non modifiable par le caissier
                                         </div>
                                     </div>
-                                    <Button
-                                        type="dashed"
-                                        icon={<PlusOutlined />}
-                                        onClick={() => setDepenseModalVisible(true)}
-                                    >
-                                        Déclarer Dépense Menue
-                                    </Button>
                                 </div>
                             </Card>
                         </Col>
@@ -503,27 +468,6 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 loading={loading}
                                 locale={{ emptyText: "Aucun historique de caisse." }}
                                 rowClassName={(record) => record.ecart !== null && record.ecart !== undefined && record.ecart < 0 ? 'ant-table-row-danger' : ''}
-                            />
-                        </Card>
-                    </TabPane>
-
-                    <TabPane
-                        tab={<span><MinusCircleOutlined /> Petites Dépenses de Caisse</span>}
-                        key="depenses"
-                    >
-                        <Alert
-                            type="warning"
-                            message="Chaque dépense déclarée ici est déduite automatiquement du solde théorique. Le système enregistre l'heure et l'auteur."
-                            showIcon
-                            style={{ marginBottom: 16 }}
-                        />
-                        <Card style={{ borderRadius: 8 }}>
-                            <Table
-                                dataSource={depenses}
-                                columns={depenseColumns}
-                                rowKey="id"
-                                loading={loading}
-                                locale={{ emptyText: "Aucune dépense de petite caisse déclarée." }}
                             />
                         </Card>
                     </TabPane>
@@ -564,7 +508,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                             message="Report automatique de caisse (anti-fraude)"
                             description={
                                 <span>
-                                    Le solde de départ sera <strong>{formatFCFA(getFiableOpeningBalance())}</strong>,
+                                    Le solde de départ sera <strong>{formatFCFA(soldeReporte)}</strong>,
                                     repris du comptage physique de la dernière fermeture.
                                     Le caissier <strong>ne peut pas modifier</strong> ce montant.
                                 </span>
@@ -627,7 +571,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                         {hasAutoReport && (
                             <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 mb-4 text-green-900">
                                 <div className="text-xs uppercase font-semibold text-green-700">Solde d&apos;ouverture</div>
-                                <div className="text-xl font-bold">{formatFCFA(getFiableOpeningBalance())}</div>
+                                <div className="text-xl font-bold">{formatFCFA(soldeReporte)}</div>
                             </div>
                         )}
                         <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
@@ -661,6 +605,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                                         <div style={{ fontSize: 20, fontWeight: 700, color: '#722ed1', margin: '6px 0' }}>
                                             {formatFCFA(activeCaisse.solde_theorique)}
                                         </div>
+                                        <DetailTheorique detail={activeCaisse.detail_theorique} />
                                         <div style={{ fontSize: 12, color: '#666' }}>
                                             Ce chiffre a été calculé automatiquement par le système à partir de toutes les transactions de la journée.
                                             Vous devez compter physiquement votre tiroir-caisse et entrer le résultat ci-dessous.
@@ -677,7 +622,7 @@ const hasAutoReport = reportSolde.has_report === true &&
                             name="solde_physique"
                             label="Montant compté dans votre tiroir-caisse / coffre"
                             rules={[{ required: true, message: 'Ce champ est obligatoire' }]}
-                            extra="Comptez précisément les billets et pièces. Ce montant sera comparé au solde théorique."
+                            extra="Comptez précisément les billets et pièces. Ce montant sera comparé au solde théorique et repris comme solde de départ de la prochaine caisse, même d'une année sur l'autre."
                         >
                             <InputNumber
                                 style={{ width: '100%' }}
@@ -688,64 +633,28 @@ const hasAutoReport = reportSolde.has_report === true &&
                                 addonAfter="FCFA"
                             />
                         </Form.Item>
+                        <Form.Item noStyle shouldUpdate={(prev, cur) => prev.solde_physique !== cur.solde_physique}>
+                            {({ getFieldValue }) => {
+                                const compte = getFieldValue('solde_physique');
+                                const ecart = Number(compte) - Number(activeCaisse?.solde_theorique || 0);
+                                if (compte === null || compte === undefined || compte === '' || ecart === 0) return null;
+                                return (
+                                    <>
+                                        <div style={{ marginBottom: 12 }}>Écart constaté : {renderEcart(ecart)}</div>
+                                        <Form.Item name="motif_ecart" label="Motif de l'écart"
+                                            rules={[{ required: true, whitespace: true, min: 5, message: "Expliquez l'écart (5 caractères au moins)" }]}
+                                            extra="L'écart est enregistré en comptabilité avec ce motif, et la journée est verrouillée.">
+                                            <Input.TextArea rows={2} maxLength={300} placeholder="Ex : erreur de rendu de monnaie" />
+                                        </Form.Item>
+                                    </>
+                                );
+                            }}
+                        </Form.Item>
                         <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
                             <Space>
                                 <Button onClick={() => setCloseModalVisible(false)}>Annuler</Button>
                                 <Button type="primary" danger htmlType="submit" loading={loading}>
                                     Fermer la Caisse & Calculer l'Écart
-                                </Button>
-                            </Space>
-                        </Form.Item>
-                    </Form>
-                </Modal>
-
-                {/* MODAL: Dépense Menue */}
-                <Modal
-                    title={<><PlusOutlined /> Déclarer une Dépense Menue de Caisse</>}
-                    open={depenseModalVisible}
-                    onCancel={() => setDepenseModalVisible(false)}
-                    footer={null}
-                >
-                    <Alert
-                        type="warning"
-                        showIcon
-                        message="Cette dépense sera automatiquement déduite du solde théorique. Elle est enregistrée avec votre identifiant et l'heure exacte."
-                        style={{ marginBottom: 16 }}
-                    />
-                    <Form form={depenseForm} layout="vertical" onFinish={handleCreateDepense}>
-                        <Form.Item
-                            name="motif"
-                            label="Motif / Description de la dépense"
-                            rules={[{ required: true, message: 'Décrivez la raison de cette dépense' }]}
-                        >
-                            <AutoComplete
-                                options={MOTIFS_DEPENSE_MENUE.map((m) => ({ value: m }))}
-                                filterOption={(input, option) =>
-                                    (option?.value || '')
-                                        .toLowerCase()
-                                        .includes((input || '').toLowerCase())
-                                }
-                                placeholder="Rechercher ou saisir un motif…"
-                            />
-                        </Form.Item>
-                        <Form.Item
-                            name="montant"
-                            label="Montant Sorti"
-                            rules={[{ required: true, message: 'Entrez le montant exact' }]}
-                        >
-                            <InputNumber
-                                style={{ width: '100%' }}
-                                min={1}
-                                step={500}
-                                formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}
-                                addonAfter="FCFA"
-                            />
-                        </Form.Item>
-                        <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
-                            <Space>
-                                <Button onClick={() => setDepenseModalVisible(false)}>Annuler</Button>
-                                <Button type="primary" htmlType="submit" loading={loading}>
-                                    Enregistrer la Dépense
                                 </Button>
                             </Space>
                         </Form.Item>

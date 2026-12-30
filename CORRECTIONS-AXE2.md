@@ -619,7 +619,186 @@ J'ai corrigé le filtre par journal, d'où l'on ne pouvait plus revenir à « To
   - `Frontend/src/Pages/Accountant/Quittances/Comptabilisation.jsx`
   - `backend/fultang-compta-financiere/apps/comptabilite/views/__init__.py`
 
-## 33. Parcours patient : contrôles faits par le serveur (délivrance, allergies, lits)
+## 33. Caisse et règlements de la compta financière : reçus, règlements partiels, avoirs, clôture
+
+Feuille de route « Comptabilité financière et caisse », package 2. Les règles sont dans un seul fichier, `apps/caisse/facturation.py`.
+
+J'ai ajouté la facture patient (`FAC-2026-000001`), qui n'existait pas : la caisse encaissait des actes sans garder ce que le patient devait. Elle passe son écriture au journal des ventes (débit 411, crédit produits) et un acte n'est facturé qu'une fois.
+
+J'ai ajouté le reçu numéroté (`REC-2026-000001`), attribué à la validation, sans trou et jamais réutilisé. L'écriture (débit caisse ou banque, crédit 411) est passée automatiquement. Le reçu imprimé porte le montant en chiffres et en lettres, le payeur, le motif et le reste dû. Le numéro `QT-…` ne sert plus que d'identifiant avant la validation.
+
+J'ai ajouté le règlement des factures : le patient paie tout le reste dû en une fois, sinon l'encaissement est refusé (`PAIEMENT_PARTIEL_REFUSE`), comme un montant supérieur au reste dû. Seule la part d'un assureur se règle à part ; le patient paie alors le reste en une fois. Le solde et le statut de la facture suivent.
+
+J'ai ajouté les avoirs (`AV-2026-000001`), partiels ou totaux, avec motif : écriture inverse au journal des ventes. Un avoir total libère les actes, qui peuvent être facturés à nouveau.
+
+J'ai corrigé les reçus validés, qui pouvaient être modifiés ou supprimés : ils s'annulent maintenant avec un motif. Annulation et avoir sont réservés au comptable financier et à l'administrateur.
+
+J'ai corrigé la clôture de caisse : un écart exige un motif et passe en comptabilité (658 manquant, 758 excédent, comptes paramétrables) ; une caisse clôturée refuse toute opération et ne se rouvre pas. Une nouvelle caisse, standard ou de garde, peut s'ouvrir le même jour : elle reprend l'argent compté à la clôture.
+
+J'ai corrigé le solde théorique : les ordres de paiement en espèces n'en étaient pas retirés, et deux caisses ouvertes le même jour comptaient deux fois les reçus du matin. Une sortie supérieure au contenu de la caisse est refusée.
+
+J'ai corrigé l'exercice retenu en janvier, quand l'ancien et le nouvel exercice sont ouverts ensemble : créer une quittance provoquait une erreur 500.
+
+J'ai corrigé deux écritures simultanées, qui pouvaient recevoir le même identifiant `EC-…`.
+
+À savoir :
+- les actes sont annoncés « payés » au suivi médical quand la facture est soldée, pas au premier versement ;
+- par assurance, seule la part de l'assureur est réglée : la part du patient reste due sur la facture ;
+- annuler un reçu ne retire pas au suivi médical un paiement déjà annoncé ;
+- un avoir sur une facture déjà payée crée un trop-perçu, affiché sur la facture ; son remboursement n'est pas encore prévu ;
+- le compte de produit vient du catalogue des prestations de l'établissement, ou d'une ligne `ParametreCompte` (`produits_consultation`, `produits_pharmacie`…), sinon du rôle `produits_prestations`.
+
+- **Ajoutés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : `facturation.py`, `montant_en_lettres.py`, `tests_caisse_et_reglements.py`, `models/facture_patient.py`, `serializers/facture_patient.py`, `views/facture_patient_views.py`, `migrations/0007_factures_recus_avoirs.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/migrations/` : `0010_liens_facturation_patient.py`, `0011_comptes_ecart_de_caisse.py`
+  - `backend/fultang-compta-financiere/apps/sorties/migrations/0006_ordre_paiement_caisse.py`
+  - `Frontend/src/` : `GlobalComponents/FacturesPatients.jsx`, `Pages/Accountant/Quittances/FacturesPatientsPage.jsx`, `Pages/Cashier/FacturesPatientsPage.jsx`, `Utils/imprimerRecu.js`, `services/facturesPatientApi.js`
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/caisse/` : modèles, serializers, vues, `urls.py`, `tests.py`
+  - `backend/fultang-compta-financiere/apps/comptabilite/` : `moteur.py`, `parametrage.py`, `exercice_scope.py`, `flux_operationnels.py`, `views/__init__.py`, `models/audit_log.py`, `models/ecriture_comptable.py`, `tests_socle_ecritures.py`, commandes `seed_*`
+  - `backend/fultang-compta-financiere/` : `apps/integration/medical_client.py`, `apps/sorties/models/facture.py`, `apps/sorties/views/__init__.py`, `config/permissions.py`, `README.md`
+  - `Frontend/src/` : `Pages/Cashier/` (`PatientInvoiceModal.jsx`, `PatientBillingPanel.jsx`, `CaisseJournaliere.jsx`, `QuittancesValidees.jsx`, `cashierNavLink.js`, `components/cashierPageTitles.js`), `Pages/Receptionist/Encaissement.jsx`, `Pages/Accountant/NavLinks.js`, `Router/`, `constants/apiRoutes.js`
+
+Tests : 37 nouveaux tests, dont un d'opérations simultanées sur PostgreSQL. Aucun nouvel échec : les 47 échecs restants existaient déjà.
+
+## 34. Caisse : liste des patients, création de facture complète, décaissements chez le comptable
+
+J'ai ajouté au caissier la page « Patients » (`/cashier/patients`) : tous les patients, avec recherche par nom, matricule ou téléphone et le reste dû de leurs factures. De là, il enregistre une quittance, crée une facture ou consulte l'historique. Si le suivi médical ne répond pas, la page affiche les patients déjà connus de la caisse et le signale.
+
+J'ai ajouté la création d'une facture par le caissier, depuis « Factures patients » ou « Patients » : échéance, service, prescripteur, actes (quantité et prix unitaire, tarif de l'établissement proposé), payeur et téléphone, assureur et numéro de police, motif, observations. Les actes du suivi médical pas encore facturés sont proposés. Le serveur calcule les montants.
+
+J'ai retiré les décaissements au caissier : la page est passée chez le comptable financier (`/accountant/decaissements`) et le serveur refuse au caissier l'exécution d'un ordre de paiement (403).
+
+J'ai retiré au caissier toutes les sorties d'argent : les dépenses menues se saisissent chez le comptable (« Décaissements », onglet « Dépenses menues »), l'historique et le rapport du caissier ne montrent que les encaissements.
+
+J'ai corrigé la signature des décaissements : la fenêtre acceptait n'importe quel mot de passe. Le serveur le vérifie maintenant auprès du service du personnel (`apps/integration/identite.py`, adresse `SERVICE_PERSONNEL_URL`). Cinq erreurs en 15 minutes bloquent la signature, chaque refus est inscrit à la piste d'audit, et le statut d'un ordre ne se modifie plus directement par l'API.
+
+À savoir :
+- la date de facture est celle du jour, non modifiable : la numérotation suit l'ordre des dates ;
+- l'argent sorti par le comptable reste déduit du solde théorique de la caisse, sinon la clôture serait fausse.
+
+- **Ajoutés** : `Frontend/src/Pages/Cashier/PatientsPage.jsx`, `Frontend/src/Pages/Cashier/NouvelleFactureModal.jsx`, `Frontend/src/Pages/Accountant/Achats/DepensesMenues.jsx`, `backend/fultang-compta-financiere/apps/integration/identite.py`, migrations caisse `0008_renseignements_facture.py` et comptabilite `0012_audit_refus.py`
+- **Déplacé** : `Frontend/src/Pages/Cashier/DecaissementsExécution.jsx` → `Frontend/src/Pages/Accountant/Achats/DecaissementsPage.jsx`
+- **API** : `GET /api/caissier/patients/?q=&page=` ; `POST /api/factures-patient/` accepte les renseignements ci-dessus
+
+Tests : 42 tests dans `tests_caisse_et_reglements.py`, tous réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 35. Changement d'exercice et clôture de caisse en fin d'année
+
+Le passage d'une année à l'autre ne fonctionnait pas. L'écran refusait d'ouvrir 2027 tant que 2026 était ouvert, et 2026 ne se clôture qu'une fois terminé : le 1er janvier, aucun encaissement n'aurait été possible. L'écran n'envoyait pas non plus l'année, que le serveur exige.
+
+J'ai changé l'ouverture : l'exercice suivant s'ouvre avant la clôture du précédent (deux ouverts au plus, sans année sautée). Les soldes de caisse, banque, créances, dettes et le résultat y sont transférés aussitôt, au journal `JRN`.
+
+J'ai rendu le transfert répétable : tant que l'ancien exercice reste ouvert, « Actualiser le transfert » n'enregistre que ce qui a changé, et la clôture passe le complément définitif. Aucune écriture n'est modifiée ni supprimée. La trésorerie affichée compte déjà l'argent pas encore transféré.
+
+J'ai corrigé la clôture d'exercice :
+- elle est tout ou rien : avant, l'exercice pouvait être clôturé sans que les soldes soient transférés ;
+- elle est refusée, avec la liste des points à régler, s'il reste une caisse ouverte, un brouillon ou un reçu non comptabilisé. Avant, ils devenaient impossibles à comptabiliser ;
+- elle est possible à partir du lendemain du dernier jour, et ouvre l'exercice suivant s'il manque ;
+- une écriture en cours pendant la clôture ne peut plus entrer dans l'exercice clôturé.
+
+J'ai corrigé des pertes possibles : le solde d'un compte désactivé était fondu dans le report à nouveau et absent de la balance ; un exercice pouvait être supprimé (avec ses budgets) ou rouvert par l'API, par n'importe quel utilisateur connecté.
+
+J'ai corrigé le mois de janvier : les reçus à comptabiliser, les brouillons et les reçus à annuler de l'ancien exercice disparaissaient des écrans. Une quittance préparée en décembre et validée en janvier compte pour janvier. Les opérations passées entre minuit et 1 h étaient datées de la veille.
+
+J'ai complété la fermeture de caisse : alerte si la caisse d'un jour précédent n'est pas fermée, détail du solde théorique, solde relu avant le comptage. La caisse se ferme même si son exercice a été clôturé entre-temps, et l'argent compté ouvre la caisse suivante, d'une année sur l'autre. Une caisse ne s'ouvre plus sans exercice pour la date du jour.
+
+J'ai corrigé les rapports d'archives (bilan, balance) d'un exercice clôturé, affichés vides, et le nom de la personne qui a clôturé, qui était inventé.
+
+À savoir :
+- ouvrir et transférer sont réservés au comptable financier et à l'administrateur ; seul le comptable financier clôture, après l'accord du directeur (section 36) ;
+- les budgets ne sont pas reconduits : ils sont définis chaque année ;
+- l'ancien script `test_scenarios.sh` rouvrait et supprimait des exercices par l'API (sans connexion) : ce n'est plus possible, les tests automatiques le remplacent ;
+- des soldes d'ouverture déjà saisis à la main au journal `JRN` ne sont pas touchés : s'ils diffèrent du calcul, il faut les contre-passer avant la clôture.
+
+- **Ajoutés** : `apps/comptabilite/changement_exercice.py`, `apps/comptabilite/tests_changement_exercice.py`, migration comptabilite `0013_cloture_par_nom.py`, `Frontend/src/Pages/Accountant/Exercices/ChangementExerciceModals.jsx` et `exerciceActif.js`
+- **API** : `GET /api/exercices/{id}/controle-cloture/` ; `POST /api/exercices/` accepte un corps vide ; `DELETE` et `PUT` sont retirés
+
+Tests : 19 nouveaux tests ; 100 tests du socle, de la caisse et de l'exercice réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 36. Clôture d'exercice : accord du directeur et exactitude du bilan
+
+J'ai ajouté l'accord du directeur : il voit les produits, les charges et le résultat de l'année sur la page « Clôture d'exercice », puis donne son accord. Il ne peut le donner que lorsque le comptable a tout réglé. Si une écriture s'ajoute ensuite, l'accord est à redonner. Seul le comptable financier clôture.
+
+J'ai corrigé le bilan : il ne contenait pas le résultat de l'année, si bien que l'actif et le passif ne s'équilibraient jamais avant la clôture. Une perte reportée s'y lit maintenant en négatif, au lieu d'être additionnée comme un gain.
+
+J'ai corrigé les autres états :
+- le tableau des flux comptait les soldes repris de l'année précédente comme de l'argent entré, et la somme de ses trois lignes différait du total ;
+- le comparatif des années affichait un résultat calculé sur les seuls paiements, différent de celui de la comptabilité ;
+- un ordre de paiement exécuté en décembre et comptabilisé en janvier est une charge de décembre.
+
+J'ai ajouté un contrôle de la caisse avant la clôture : si le compte de caisse diffère de l'argent du tiroir, la clôture est refusée. Le comptable indique d'où vient la différence (banque, fond de départ, écart inexpliqué) avec un motif ; le serveur calcule le montant et passe l'écriture. Un compte de banque négatif et un ordre exécuté sans date sont signalés, un ordre exécuté sans écriture bloque.
+
+J'ai corrigé les dépenses menues : une dépense dont l'écriture échouait était enregistrée quand même. Elle est maintenant refusée.
+
+J'ai corrigé les données de démonstration (`seed_demo`) : les espèces encaissées n'étaient jamais versées à la banque, d'où une caisse trop élevée et une banque négative.
+
+- **Ajoutés** : `Frontend/src/Pages/Director/DirectorClotureExercice.jsx` (avec sa route et son entrée de menu), migration comptabilite `0014_accord_du_directeur.py`
+- **API** : `POST /api/exercices/{id}/accord-cloture/`, `POST /api/exercices/{id}/regulariser-caisse/`
+
+Tests : 25 tests dans `tests_changement_exercice.py`, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 37. Budget de l'année défini dans la plateforme
+
+J'ai refait l'onglet « Budgets & Services » de la page des exercices. Le comptable choisit l'année, y compris l'année suivante dès qu'elle est ouverte, puis ajoute, modifie ou supprime les lignes du budget : un service (ou le budget commun à tout l'établissement), une catégorie de dépense et un montant. Un message signale une année dont le budget n'est pas défini.
+
+J'ai ajouté les contrôles côté serveur :
+- seuls le comptable financier et l'administrateur définissent le budget ; les autres rôles le consultent ;
+- le budget d'un exercice clôturé ne change plus ;
+- une seule ligne par service et par catégorie dans l'année ;
+- le montant dépensé vient des dépenses réelles et ne se saisit pas ; une ligne entamée ne se supprime pas, ne change pas de catégorie et ne descend pas sous le montant dépensé ;
+- chaque création, modification et suppression est inscrite dans la piste d'audit.
+
+J'ai corrigé le calcul du montant dépensé :
+- un budget défini en cours d'année compte les dépenses déjà faites dans sa catégorie ;
+- `seed_initial` et `seed_demo` créent les mêmes catégories sous deux codes (`CAT-SAL` et `SAL`, par exemple) : le budget défini sur l'un ne voyait pas les paiements de l'autre ;
+- la liste s'arrêtait à 20 lignes, ce qui faussait les totaux ;
+- le rapport par service affichait le budget de l'année en cours, même pour une autre année.
+
+À savoir : les ordres de paiement et les dépenses menues n'indiquent pas le service. Une dépense est donc imputée au budget commun de sa catégorie, ou à défaut à la première ligne de service de cette catégorie.
+
+- **Ajoutés** : `apps/comptabilite/tests_budget.py`, `Frontend/src/Pages/Accountant/Exercices/BudgetsTab.jsx`
+
+Tests : 9 nouveaux tests, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 38. Une seule page « Encaissements » pour le caissier
+
+J'ai regroupé les pages « Encaissement patients », « Patients » et « Factures patients » du caissier en une seule, « Encaissements », présentée comme l'ancienne liste des patients :
+- « À encaisser » : les patients qui ont des actes à payer ou un reste dû, avec le montant ;
+- « Tous les patients » : la liste complète avec la recherche ;
+- « Encaisser » ouvre le paiement et émet la quittance ; « Historique » montre les reçus du patient ;
+- « Nouvel encaissement » permet de détailler les actes (quantités, prix) et les renseignements : service, prescripteur, payeur, assureur, observations.
+
+Le caissier ne crée plus de facture à part : la quittance suffit, y compris pour une hospitalisation. La facture reste créée automatiquement avec la quittance, dans la même opération : si le paiement est refusé, rien n'est enregistré. Le comptable garde sa page « Factures patients ».
+
+Un patient qui devait encore de l'argent sans acte en attente, comme sa part après l'assurance, n'apparaissait pas dans la liste d'attente. Il figure maintenant dans « À encaisser ».
+
+Les anciennes adresses `/cashier/patients` et `/cashier/factures` mènent à la nouvelle page. L'écran de la réception n'a pas changé.
+
+- **Ajoutés** : `Frontend/src/Pages/Cashier/Encaissements.jsx` ; `NouvelleFactureModal.jsx` devient `NouvelEncaissementModal.jsx`
+- **Retirés** : `Cashier.jsx`, `PatientsPage.jsx` et `FacturesPatientsPage.jsx` du dossier `Pages/Cashier`
+- **API** : `GET /api/caissier/patients-en-attente/?avec_restes_dus=1`
+
+## 39. Quittances comptabilisées visibles, grand livre séparé, nouveaux décaissements
+
+**Quittances.** Une quittance émise par « Encaissements » est comptabilisée automatiquement ; la page « Comptabilisation » ne montrait que celles en attente, elle semblait donc perdue. Un deuxième onglet, « Déjà comptabilisées », les affiche avec le numéro de leur écriture.
+
+**Listes tronquées.** Le serveur envoie ses listes par pages de 20 et l'interface du comptable ne lisait que la première : le journal de 2025 montrait 20 écritures sur 162, et ses totaux étaient faux. Les listes sont maintenant lues en entier.
+
+**Grand livre.** Il a sa propre page et sa propre entrée de menu ; « Journaux comptables » garde le journal et le contrôle de continuité. Le grand livre de tous les comptes additionnait tous les exercices, soldes d'ouverture compris : il porte maintenant sur l'exercice choisi.
+
+**Décaissements.** Le comptable prépare une sortie d'argent sans facture fournisseur (nature, motif, bénéficiaire, montant, numéro de pièce, caisse ou banque) et peut ajouter une nature de dépense. Le directeur approuve ou refuse avec un motif, dans sa nouvelle page « Décaissements ». Le comptable paie ensuite avec son mot de passe : l'écriture et le budget suivent la nature choisie. Un ordre validé ne se modifie plus et ne se supprime plus.
+
+**Factures fournisseurs.** Payer une facture débite toujours le fournisseur. Avant, un paiement classé en « charge » comptait la dépense une deuxième fois et laissait la dette ouverte.
+
+À savoir : les ordres liés à une facture fournisseur gardent l'ancien circuit, où le comptable peut encore cliquer sur « Approuver ». Le fichier de la pièce justificative n'est pas enregistré, seulement son numéro.
+
+- **Ajoutés** : migration sorties `0007_decaissements_sans_facture.py`, `apps/sorties/tests_decaissements.py`, `config/pagination.py`, `Ecritures/GrandLivre.jsx`, `Achats/NouveauDecaissementModal.jsx`, `Director/DirectorDecaissements.jsx`
+- **API** : `GET /api/quittances/comptabilisees/`, `PATCH /api/ordres-paiement/{id}/refuser/`, `POST /api/ordres-paiement/` sans facture, `?page_size=` (500 au plus) sur les listes
+
+Tests : 8 nouveaux tests, réussis sur PostgreSQL ; aucun nouvel échec ailleurs.
+
+## 40. Parcours patient : contrôles faits par le serveur (délivrance, allergies, lits)
 
 Constats PHA-4, PHA-6, PHA-7, CON-3, HOS-3 et HOS-A1 : les écrans étaient corrigés, mais le serveur laissait encore passer les cas interdits.
 
@@ -641,7 +820,7 @@ J'ai corrigé l'attribution des lits : la salle et le lit doivent exister dans l
 
 Tests : 10 nouveaux tests. Aucun nouvel échec : les 14 échecs restants du suivi médical existaient déjà. Le test d'isolation modifié demande la plateforme complète et n'a pas été relancé.
 
-## 34. Parcours patient : dossier complet, reste dû, paiement expiré, doublons
+## 41. Parcours patient : dossier complet, reste dû, paiement expiré, doublons
 
 J'ai corrigé le dossier du patient (DOS-A1) : le médecin et l'infirmier qui suivent un patient dans leur service voient toutes ses visites et consultations, dans tous les services (RG-PP-10). Le dossier reste fermé aux soignants qui ne suivent pas ce patient, une visite non payée n'y figure pas, et agir sur une visite demande toujours d'en avoir la charge. Le médecin et le spécialiste voient aussi les soins infirmiers. Chez le spécialiste, un résultat validé s'affichait « En attente », sans son contenu : il est maintenant montré.
 
@@ -665,7 +844,7 @@ J'ai corrigé les doublons (ACC-3) : quand la date de naissance manque, le serve
 
 Tests : 7 nouveaux tests. Aucun nouvel échec : les 14 échecs du suivi médical et les 45 de la compta financière existaient déjà.
 
-## 35. Parcours patient : clôture par l'accueil, produit de la famille, visite sans médecin
+## 42. Parcours patient : clôture par l'accueil, produit de la famille, visite sans médecin
 
 Tâches T9 et T12 de la feuille de route ; constats CLO-2 et DOS-A1.
 
@@ -684,7 +863,7 @@ J'ai corrigé la visite sans service ni médecin orienté : elle n'apparaissait 
   - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
   - `Frontend/src/services/doctorApi.js` (fonction de clôture par le médecin retirée, aucun écran ne l'appelait)
 
-## 36. Parcours patient : messages dans l'application
+## 43. Parcours patient : messages dans l'application
 
 Tâche T18 de la feuille de route ; constat ALR-1.
 
@@ -703,7 +882,7 @@ Reste ouvert : le choix de langue (I18N-1), qui touche l'en-tête commun à tous
   - `Frontend/src/Pages/Pharmacist/` : `PharmacistDailySales.jsx`, `PharmacistDelivery.jsx`, `PharmacistEmitNeed.jsx`, `PharmacistInventory.jsx`, `PharmacistPrescriptions.jsx`, `PharmacistReports.jsx`
   - `Frontend/src/Pages/Authentication/Login.jsx`, `Frontend/src/Utils/setupAuthRefresh.js`, `Frontend/src/hooks/useLaboratoryData.js`
 
-## 37. Parcours patient : tests remis en état, chaîne complète, lancement à chaque livraison
+## 44. Parcours patient : tests remis en état, chaîne complète, lancement à chaque livraison
 
 Tâche T19 de la feuille de route.
 
@@ -728,3 +907,20 @@ Reste ouvert : quand l'établissement laisse la famille fournir les médicaments
   - `backend/Medical-Monitoring/backend/medical_workflow/views.py`
   - `backend/Medical-Monitoring/backend/test_django_search.py` (script devenu un vrai test)
   - les tests de `patient/`, `patient_informations/` et `medical_workflow/`, dont `medical_workflow/tests/contexte.py`
+
+## 45. Parcours patient et compta financière : paiement expiré et factures patient réunis
+
+Les sections 33 et 38 (factures, reçus annulables) et les sections 41 et 42 (paiement expiré, médicament de la famille) modifiaient le même calcul de la caisse. J'ai réuni les deux ; les règles de la compta financière ne changent pas.
+
+J'ai corrigé le renouvellement d'une consultation expirée : elle a déjà une facture soldée, donc la caisse aurait refusé de la facturer une seconde fois (`ACTE_DEJA_FACTURE`) et le patient serait resté bloqué. Une nouvelle facture est maintenant acceptée, dans ce seul cas : le suivi médical confirme que le paiement a expiré, la facture précédente est soldée et rien n'a été encaissé depuis. La vérification est refaite au moment d'enregistrer : deux caissiers ne peuvent pas facturer deux fois. Si le suivi médical ne répond pas, la règle habituelle s'applique.
+
+Le renouvellement suit les corrections du comptable : un reçu annulé ou une facture annulée par avoir ne renouvelle rien, et la consultation redevient due. Une facture de renouvellement pas encore payée n'est comptée qu'une fois dans le reste dû. Un médicament apporté par la famille n'entre toujours dans aucune facture.
+
+À savoir : si un médicament est déjà sur une facture non payée quand la famille l'apporte, la facture reste due ; le comptable la corrige par un avoir.
+
+- **Modifiés** :
+  - `backend/fultang-compta-financiere/apps/integration/` : `medical_client.py`, `tests_reglages_caisse.py`
+  - `backend/fultang-compta-financiere/apps/caisse/` : `facturation.py`, `views/facture_patient_views.py`, `tests_caisse_et_reglements.py`
+  - `backend/tests/parcours/test_chaine_paiement.py` : la caisse encaisse par la facture, comme la page « Encaissements », et l'écriture automatique est vérifiée
+
+Tests : 1 nouveau test et 2 complétés, réussis. Compta financière : 266 tests, les 45 échecs sont exactement ceux d'avant la réunion. Suivi médical (261 tests) et chaîne complète réussis ; l'interface se construit. Le renouvellement n'a pas été rejoué à l'écran.

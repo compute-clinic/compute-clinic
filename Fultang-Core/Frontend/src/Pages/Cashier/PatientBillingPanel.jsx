@@ -16,6 +16,7 @@ const modeLabel = (mode) => ({
 // Statut d'un acte, calculé par la caisse acte par acte (et non plus par totaux).
 const STATUTS = {
     impaye: { label: 'À payer', css: 'bg-red-100 text-red-700' },
+    facture: { label: 'Facturé, solde dû', css: 'bg-orange-100 text-orange-800' },
     paye: { label: 'Payé', css: 'bg-green-100 text-green-700' },
     sans_frais: { label: 'Sans frais', css: 'bg-gray-100 text-gray-600' },
     indisponible: { label: 'Indisponible', css: 'bg-amber-100 text-amber-800' },
@@ -64,6 +65,7 @@ export default function PatientBillingPanel({ fiche, loading }) {
         actes_aujourdhui = [],
         actes_impayes_historique = [],
         encaissements_deja_effectues = [],
+        factures_en_cours = [],
         montant_restant_total = 0,
         montant_deja_encaisse = 0,
         alerte_impayes_anciens,
@@ -93,6 +95,22 @@ export default function PatientBillingPanel({ fiche, loading }) {
                 <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-300 rounded-lg px-3 py-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     Ce patient a des actes passés non encaissés — vérifiez avant d&apos;encaisser.
+                </div>
+            )}
+
+            {factures_en_cours.length > 0 && (
+                <div className="border border-orange-300 rounded-lg p-4 bg-orange-50">
+                    <h4 className="font-bold text-orange-900 mb-2">Factures avec un solde dû</h4>
+                    <ul className="space-y-1">
+                        {factures_en_cours.map((f) => (
+                            <li key={f.id} className="flex justify-between gap-3 text-sm">
+                                <span><strong>{f.numero}</strong> — {f.motif} ({f.statut_libelle.toLowerCase()})</span>
+                                <span className="font-semibold shrink-0">
+                                    {formatFcfa(f.reste_du)} / {formatFcfa(f.montant_total)} FCFA
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             )}
 

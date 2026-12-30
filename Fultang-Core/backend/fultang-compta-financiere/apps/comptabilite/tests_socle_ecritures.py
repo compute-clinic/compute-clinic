@@ -44,8 +44,10 @@ PLAN = [
     ('601', 'Achats de médicaments', '6', 'charge'),
     ('62', 'Services extérieurs', '6', 'charge'),
     ('641', 'Salaires', '6', 'charge'),
+    ('658', 'Écarts de caisse (manquants)', '6', 'charge'),
     ('706', 'Prestations de services', '7', 'produit'),
     ('707', 'Ventes de médicaments', '7', 'produit'),
+    ('758', 'Écarts de caisse (excédents)', '7', 'produit'),
 ]
 JOURNAUX = ['JA', 'JV', 'JC', 'JB', 'JMM', 'JOD', 'JRN']
 

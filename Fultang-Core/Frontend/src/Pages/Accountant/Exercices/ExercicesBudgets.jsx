@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Tabs, Table, Button, Tag, Space, Modal, Form, Input, DatePicker, InputNumber, Select, Row, Col, message, Progress, Alert, Checkbox } from 'antd';
+import { Card, Tabs, Table, Button, Tag, Space, Row, Col, message, Alert } from 'antd';
 import { CalendarOutlined, BarChartOutlined, PlusOutlined, LockOutlined, CloudUploadOutlined, HistoryOutlined, StopOutlined } from '@ant-design/icons';
 import {
     Calendar,
@@ -13,16 +13,15 @@ import {
     ArrowUpRight
 } from 'lucide-react';
 import {
-    getExercices, createExercice, cloturerExercice, genererReportNouveau,
-    getBudgets, createBudget, getEvaluationBudget,
-    getCategoriesSortie,
+    getExercices, genererReportNouveau,
     getExerciceComparatif, getExerciceSyntheseHistorique,
     getBilan, getBalance, getCompteResultat, getFluxTresorerie
 } from '../../../services/accountantApi';
 import AccountantLayout from '../AccountantLayout';
+import BudgetsTab from './BudgetsTab';
 import HistoriqueComparatifTab from './HistoriqueComparatifTab';
-
-const { Option } = Select;
+import { CloturerExerciceModal, OuvrirExerciceModal } from './ChangementExerciceModals';
+import { dateDuJour, trouverExerciceActif } from './exerciceActif';
 
 export const ExercicesBudgetsPage = () => {
     const [activeTab, setActiveTab] = useState('exercices');
@@ -30,77 +29,37 @@ export const ExercicesBudgetsPage = () => {
 
     // Data
     const [exercices, setExercices] = useState([]);
-    const [budgets, setBudgets] = useState([]);
-    const [consumption, setConsumption] = useState([]);
     const [comparatif, setComparatif] = useState([]);
     const [selectedHistoriqueId, setSelectedHistoriqueId] = useState(null);
     const [syntheseHistorique, setSyntheseHistorique] = useState(null);
     const [rapportHistorique, setRapportHistorique] = useState(null);
     const [rapportType, setRapportType] = useState('bilan');
-    const [categoriesSortie, setCategoriesSortie] = useState([]);
-    const exerciceActif = exercices.find(e => e.statut === 'ouvert');
+    const exerciceActif = trouverExerciceActif(exercices);
+    const dernierExercice = exercices.reduce((d, e) => (!d || e.annee > d.annee ? e : d), null);
+    // Deux exercices ouverts au plus : le suivant s'ouvre quand le précédent est clôturé.
+    const peutOuvrirSuivant = exercices.filter(e => e.statut === 'ouvert').length < 2;
     const exercicesClos = exercices.filter(e => e.statut !== 'ouvert');
     const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n || 0);
 
     // Modals
     const [exModalVisible, setExModalVisible] = useState(false);
-    const [exForm] = Form.useForm();
+    const [exerciceACloturer, setExerciceACloturer] = useState(null);
 
-    const [bgModalVisible, setBgModalVisible] = useState(false);
-    const [bgForm] = Form.useForm();
 
     const fetchData = async (tab) => {
         setLoading(true);
         try {
-            if (tab === 'exercices' || tab === 'historique') {
-                const res = await getExercices();
-                const list = res || [];
-                setExercices(list);
-                if (tab === 'historique') {
-                    const comp = await getExerciceComparatif();
-                    const rows = comp?.exercices || [];
-                    setComparatif(rows);
-                    const clos = list.filter(e => e.statut !== 'ouvert');
-                    if (clos.length && !selectedHistoriqueId) {
-                        const last = clos[clos.length - 1];
-                        setSelectedHistoriqueId(last.id);
-                        await loadSyntheseHistorique(last.id);
-                    }
+            const list = (await getExercices()) || [];
+            setExercices(list);
+            if (tab === 'historique') {
+                const comp = await getExerciceComparatif();
+                setComparatif(comp?.exercices || []);
+                const clos = list.filter(e => e.statut !== 'ouvert');
+                if (clos.length && !selectedHistoriqueId) {
+                    const last = clos[clos.length - 1];
+                    setSelectedHistoriqueId(last.id);
+                    await loadSyntheseHistorique(last.id);
                 }
-            } else if (tab === 'budgets') {
-                const [res, cats] = await Promise.all([
-                    getBudgets(),
-                    getCategoriesSortie().catch(() => []),
-                ]);
-                setCategoriesSortie(cats || []);
-                const budgetsList = res || [];
-                setBudgets(budgetsList);
-
-                // Service labels mapping
-                const serviceNames = {
-                    maternite: "Maternité & Gynécologie",
-                    pediatrie: "Pédiatrie",
-                    chirurgie: "Chirurgie Générale",
-                    laboratoire: "Laboratoire d'analyses",
-                    pharmacie: "Pharmacie"
-                };
-
-                // Aggregate client-side to prevent crashes from invalid objects in Table dataSource
-                const serviceConsumption = Object.keys(serviceNames).map(key => {
-                    const serviceBudgets = budgetsList.filter(b => b.service_hospitalier === key);
-                    const alloue = serviceBudgets.reduce((sum, b) => sum + parseFloat(b.montant_prevu || 0), 0);
-                    const consomme = serviceBudgets.reduce((sum, b) => sum + parseFloat(b.montant_consomme || 0), 0);
-                    return {
-                        service: serviceNames[key],
-                        alloue,
-                        consomme
-                    };
-                }).filter(s => s.alloue > 0 || s.consomme > 0);
-
-                setConsumption(serviceConsumption);
-
-                const exRes = await getExercices();
-                setExercices(exRes || []);
             }
         } catch (error) {
             console.error("Error loading exercices or budgets:", error);
@@ -154,167 +113,33 @@ export const ExercicesBudgetsPage = () => {
 
     // ====== EXERCICES ======
 
-    /**
-     * Règle : la date_fin est automatiquement calculée = date_debut + 12 mois - 1 jour.
-     * On ne peut pas ouvrir un exercice si un exercice est déjà ouvert.
-     */
-    const handleCreateExercice = async (values) => {
-        // Bloquer si un exercice est déjà ouvert
-        if (exerciceActif) {
-            message.error("Impossible : un exercice comptable est déjà ouvert. Clôturez-le avant d'en créer un nouveau.");
-            return;
-        }
-
+    const actualiserTransfert = async (exercice) => {
         try {
             setLoading(true);
-            const dateDebut = values.date_debut.format('YYYY-MM-DD');
-            // Calcul automatique : +12 mois - 1 jour
-            const dateFin = values.date_debut.clone().add(12, 'months').subtract(1, 'day').format('YYYY-MM-DD');
-
-            const res = await createExercice({
-                code: values.code,
-                date_debut: dateDebut,
-                date_fin: dateFin,
-                statut: 'ouvert'
-            });
-
-            // Automatic report à nouveau if authorized
-            const lastClosed = exercices.find(e => e.statut !== 'ouvert');
-            if (values.autoriser_report && lastClosed) {
-                try {
-                    await genererReportNouveau(lastClosed.id);
-                    message.success(`Report à nouveau de l'exercice ${lastClosed.code} effectué automatiquement avec succès !`);
-                } catch (reportError) {
-                    console.error("Error doing automatic carry-forward:", reportError);
-                    message.warning("L'exercice a été créé, mais le report automatique a échoué. Vous pourrez contacter le support.");
-                }
-            }
-
-            message.success(`Exercice "${values.code}" ouvert du ${dateDebut} au ${dateFin} (12 mois automatiques).`);
-            setExModalVisible(false);
-            exForm.resetFields();
+            const res = await genererReportNouveau(exercice.id);
+            message.success(res.message);
             fetchData('exercices');
         } catch (error) {
-            message.error(error.response?.data?.error || "Impossible de créer cet exercice.");
+            message.error(error.response?.data?.error || 'Impossible de transférer les soldes.', 8);
         } finally {
             setLoading(false);
         }
     };
 
-    const handleCloturer = async (id) => {
-        // ────────────────────────────────────────────────
-        // Garde calendaire côté FRONTEND (première ligne de défense)
-        // L'exercice ne peut être clôturé qu'après sa date de fin officielle.
-        // ────────────────────────────────────────────────
-        const exercice = exercices.find(e => e.id === id);
-        if (exercice) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const dateFin = new Date(exercice.date_fin);
-            dateFin.setHours(0, 0, 0, 0);
-
-            if (today < dateFin) {
-                const todayStr = today.toLocaleDateString('fr-FR');
-                const dateFinStr = dateFin.toLocaleDateString('fr-FR');
-                Modal.error({
-                    title: '⛔ Clôture Impossible — Exercice non Échu',
-                    content: (
-                        <div className="space-y-3 pt-2">
-                            <p className="text-gray-700 text-sm leading-relaxed">
-                                L'exercice <strong>{exercice.code}</strong> ne peut pas être clôturé avant sa date de fin prévue.
-                            </p>
-                            <div className="bg-rose-50 border border-rose-100 rounded-xl p-4 text-sm space-y-1">
-                                <div className="flex justify-between">
-                                    <span className="text-gray-500 font-medium">Date du système :</span>
-                                    <span className="font-bold text-rose-600">{todayStr}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-gray-500 font-medium">Date de fin de l'exercice :</span>
-                                    <span className="font-bold text-[#051161]">{dateFinStr}</span>
-                                </div>
-                            </div>
-                            <p className="text-gray-500 text-xs">
-                                La clôture sera disponible à partir du <strong>{dateFinStr}</strong>. Vérifiez également que les données de test (mock data) ont été retirées.
-                            </p>
-                        </div>
-                    ),
-                    okText: 'Compris',
-                    okButtonProps: {
-                        className: 'rounded-xl font-bold bg-[#051161] border-none'
-                    },
-                    icon: null,
-                    centered: true,
-                    width: 480,
-                });
-                return;
-            }
-        }
-
-        // Confirmation normale si la date est bien passée
-        Modal.confirm({
-            title: 'Confirmer la Clôture Comptable',
-            content: 'La clôture est irréversible. Le résultat net sera calculé et les comptes de charges et produits (Classes 6 & 7) seront soldés. Continuer ?',
-            okText: 'Clôturer Définitivement',
-            okType: 'danger',
-            cancelText: 'Annuler',
-            onOk: async () => {
-                try {
-                    setLoading(true);
-                    const res = await cloturerExercice(id);
-                    message.success(
-                        `Exercice clôturé ! Résultat Net : ${new Intl.NumberFormat('fr-FR').format(res.resultat_net || 0)} FCFA`
-                    );
-                    fetchData('exercices');
-                } catch (error) {
-                    // Propager le message d'erreur précis venant du backend (date, balance, etc.)
-                    const backendMsg = error.response?.data?.error;
-                    message.error(backendMsg || "Impossible de clôturer. Vérifiez que la balance est équilibrée.");
-                } finally {
-                    setLoading(false);
-                }
-            }
-        });
-    };
-
-    // ====== BUDGETS ======
-
-    const handleCreateBudget = async (values) => {
-        try {
-            setLoading(true);
-            const serviceLabels = {
-                maternite: 'Maternité & Gynécologie',
-                pediatrie: 'Pédiatrie',
-                chirurgie: 'Chirurgie Générale',
-                laboratoire: "Laboratoire d'analyses",
-                pharmacie: 'Pharmacie',
-                neurologie: 'Neurologie',
-            };
-            await createBudget({
-                exercice: values.exercice_id,
-                categorie: values.categorie_id,
-                libelle: values.libelle || `Budget ${serviceLabels[values.service_hospitalier] || values.service_hospitalier}`,
-                service_hospitalier: values.service_hospitalier,
-                montant_prevu: values.montant_prevu,
-                priorite: values.priorite || 'normale',
-            });
-            message.success("Dotation budgétaire enregistrée !");
-            setBgModalVisible(false);
-            bgForm.resetFields();
-            fetchData('budgets');
-        } catch (error) {
-            message.error("Erreur lors de la création de la dotation budgétaire.");
-        } finally {
-            setLoading(false);
-        }
+    const etiquetteExercice = (e) => {
+        if (e.statut !== 'ouvert') return ['red', 'Clôturé'];
+        if (e.date_debut > dateDuJour()) return ['blue', 'Ouvert à l’avance'];
+        if (e.date_fin < dateDuJour()) return ['orange', 'À clôturer'];
+        return ['green', 'Actif'];
     };
 
     // ====== COLONNES ======
 
     const exColumns = [
         { title: 'Code', dataIndex: 'code', key: 'code', render: c => <span className="font-extrabold text-[#051161] tracking-wider">{c}</span> },
-        { title: 'Statut', dataIndex: 'statut', key: 'statut', render: s => (
-            <Tag color={s === 'ouvert' ? 'green' : 'red'} className="font-bold px-3 py-1 rounded-full uppercase border-none text-[11px] shadow-sm tracking-wider">
-                {s === 'ouvert' ? 'Actif' : s}
+        { title: 'Statut', dataIndex: 'statut', key: 'statut', render: (_, e) => (
+            <Tag color={etiquetteExercice(e)[0]} className="font-bold px-3 py-1 rounded-full uppercase border-none text-[11px] shadow-sm tracking-wider">
+                {etiquetteExercice(e)[1]}
             </Tag>
         )},
         { title: 'Date Début', dataIndex: 'date_debut', key: 'debut', render: d => new Date(d).toLocaleDateString('fr-FR') },
@@ -325,12 +150,17 @@ export const ExercicesBudgetsPage = () => {
             align: 'right',
             render: (_, record) => (
                 <Space>
+                    {record.statut === 'ouvert' && exercices.some(e => e.annee === record.annee + 1) && (
+                        <Button icon={<CloudUploadOutlined />} onClick={() => actualiserTransfert(record)}>
+                            Actualiser le transfert vers {record.annee + 1}
+                        </Button>
+                    )}
                     <Button
                         type="primary"
                         danger
                         icon={<LockOutlined />}
                         disabled={record.statut !== 'ouvert'}
-                        onClick={() => handleCloturer(record.id)}
+                        onClick={() => setExerciceACloturer(record)}
                         className="rounded-lg font-medium shadow-sm hover:scale-[1.02] transition-all duration-150"
                     >
                         Clôturer l'exercice
@@ -343,8 +173,8 @@ export const ExercicesBudgetsPage = () => {
     const historiqueColumns = [
         { title: 'Code', dataIndex: 'code', key: 'code', render: c => <span className="font-extrabold text-[#051161] tracking-wider">{c}</span> },
         { title: 'Date Ouverture', dataIndex: 'date_debut', key: 'debut', render: d => new Date(d).toLocaleDateString('fr-FR') },
-        { title: 'Date Clôture', dataIndex: 'date_fin', key: 'fin', render: d => new Date(d).toLocaleDateString('fr-FR') },
-        { title: 'Clôturé par', dataIndex: 'cree_par_nom', key: 'user', render: u => <span className="font-medium text-gray-600">{u || 'Directeur Financier'}</span> },
+        { title: 'Date Clôture', dataIndex: 'date_cloture', key: 'fin', render: (d, e) => new Date(d || e.date_fin).toLocaleDateString('fr-FR') },
+        { title: 'Clôturé par', dataIndex: 'cloture_par_nom', key: 'user', render: u => <span className="font-medium text-gray-600">{u || '—'}</span> },
         { title: 'Statut', dataIndex: 'statut', key: 'statut', render: s => (
             <Tag color="red" className="font-bold px-3 py-1 rounded-full uppercase border-none text-[11px] shadow-sm tracking-wider">
                 {s.toUpperCase()}
@@ -357,52 +187,10 @@ export const ExercicesBudgetsPage = () => {
         ) : '-' }
     ];
 
-    const bgColumns = [
-        { title: 'Service Clinique', key: 'service', render: (_, r) => {
-            const serviceNames = {
-                maternite: "Maternité & Gynécologie",
-                pediatrie: "Pédiatrie",
-                chirurgie: "Chirurgie Générale",
-                laboratoire: "Laboratoire d'analyses",
-                pharmacie: "Pharmacie",
-                neurologie: "Neurologie"
-            };
-            return <span className="font-semibold text-gray-800">{serviceNames[r.service_hospitalier] || r.service_hospitalier || 'Service Commun'}</span>;
-        } },
-        { title: 'Catégorie', dataIndex: 'categorie_libelle', key: 'categorie', render: (c, r) => <Tag color="blue" className="border-none rounded-full px-3 font-semibold text-[10px]">{c || r.categorie}</Tag> },
-        { title: 'Enveloppe', dataIndex: 'montant_prevu', key: 'montant', align: 'right', render: m => <span className="font-extrabold text-[#051161]">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> }
-    ];
-
-    const cColumns = [
-        { title: 'Service', dataIndex: 'service', key: 'service', render: text => <span className="font-semibold text-gray-800">{text}</span> },
-        { title: 'Budget Alloué', dataIndex: 'alloue', key: 'alloue', align: 'right', render: m => <span className="font-bold text-[#051161]">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> },
-        { title: 'Dépenses', dataIndex: 'consomme', key: 'consomme', align: 'right', render: m => <span className="font-bold text-rose-600">{new Intl.NumberFormat('fr-FR').format(m)} FCFA</span> },
-        { title: 'Taux Consommation', key: 'taux', render: (_, r) => {
-            const pct = r.alloue > 0 ? Math.min(Math.round((r.consomme / r.alloue) * 100), 100) : 0;
-            const reste = Math.max(0, r.alloue - r.consomme);
-            return (
-                <div style={{ width: '100%' }}>
-                    <div className="flex justify-between text-xs font-semibold text-gray-500 mb-1">
-                        <span>Consommé : {pct}%</span>
-                        <span>Reste : {new Intl.NumberFormat('fr-FR').format(reste)} FCFA</span>
-                    </div>
-                    <Progress 
-                        percent={pct} 
-                        size="small" 
-                        status={pct > 90 ? "exception" : "normal"} 
-                        strokeColor={pct > 90 ? '#f43f5e' : pct > 75 ? '#eab308' : '#10b981'}
-                        trailColor="#f1f5f9"
-                        showInfo={false}
-                    />
-                </div>
-            );
-        }}
-    ];
-
     const comparativeChartData = (comparatif.length ? comparatif : exercicesClos).map((row) => ({
         year: String(row.annee || row.year),
         Recettes: row.total_recettes || 0,
-        Dépenses: (row.total_sorties ?? row.depenses_operationnelles ?? row.total_depenses) || 0,
+        Dépenses: (row.total_depenses ?? row.total_sorties) || 0,
         'Charges compt.': row.depenses_comptabilisees ?? 0,
         Résultat: row.resultat_net || 0,
     }));
@@ -443,11 +231,11 @@ export const ExercicesBudgetsPage = () => {
                 <Table
                     size="small"
                     dataSource={Array.isArray(comptes) ? comptes : []}
-                    rowKey="numero_compte"
+                    rowKey="compte_numero"
                     pagination={{ pageSize: 15 }}
                     columns={[
-                        { title: 'Compte', dataIndex: 'numero_compte', key: 'n' },
-                        { title: 'Libellé', dataIndex: 'libelle', key: 'l' },
+                        { title: 'Compte', dataIndex: 'compte_numero', key: 'n' },
+                        { title: 'Libellé', dataIndex: 'compte_libelle', key: 'l' },
                         { title: 'Mvt Débit', dataIndex: 'mouvements_debit', align: 'right', render: fmt },
                         { title: 'Mvt Crédit', dataIndex: 'mouvements_credit', align: 'right', render: fmt },
                         { title: 'Solde Débit', dataIndex: 'solde_debit', align: 'right', render: fmt },
@@ -458,17 +246,21 @@ export const ExercicesBudgetsPage = () => {
         }
 
         if (rapportType === 'bilan') {
+            const lignesActif = [data.actif?.immobilisations, data.actif?.stocks, data.actif?.creances_tiers,
+                data.actif?.tresorerie_active].flatMap(l => l || []);
+            const lignesPassif = [data.passif?.capitaux_propres, data.passif?.dettes_tiers,
+                data.passif?.tresorerie_passive].flatMap(l => l || []);
             return (
                 <Row gutter={16}>
                     <Col span={12}>
                         <h4 className="font-bold mb-2">Actif</h4>
-                        <Table size="small" dataSource={data.actif?.detail || []} columns={ligneCols} rowKey="numero_compte" pagination={false} />
-                        <p className="font-bold text-right mt-2">Total : {fmt(data.actif?.total)} FCFA</p>
+                        <Table size="small" dataSource={lignesActif} columns={ligneCols} rowKey="numero_compte" pagination={false} />
+                        <p className="font-bold text-right mt-2">Total : {fmt(data.actif?.total_actif)} FCFA</p>
                     </Col>
                     <Col span={12}>
                         <h4 className="font-bold mb-2">Passif</h4>
-                        <Table size="small" dataSource={data.passif?.detail || []} columns={ligneCols} rowKey={(r) => `passif-${r.numero_compte}`} pagination={false} />
-                        <p className="font-bold text-right mt-2">Total : {fmt(data.passif?.total)} FCFA</p>
+                        <Table size="small" dataSource={lignesPassif} columns={ligneCols} rowKey={(r) => `passif-${r.numero_compte}`} pagination={false} />
+                        <p className="font-bold text-right mt-2">Total : {fmt(data.passif?.total_passif)} FCFA</p>
                     </Col>
                 </Row>
             );
@@ -480,7 +272,7 @@ export const ExercicesBudgetsPage = () => {
                 <p>Flux opérationnels : <strong>{fmt(data.flux_operationnels)} FCFA</strong></p>
                 <p>Flux investissement : <strong>{fmt(data.flux_investissement)} FCFA</strong></p>
                 <p>Flux financement : <strong>{fmt(data.flux_financement)} FCFA</strong></p>
-                <p>Variation nette trésorerie : <strong>{fmt(data.variation_nette_tresorerie)} FCFA</strong></p>
+                <p>Variation nette trésorerie : <strong>{fmt(data.variation_tresorerie)} FCFA</strong></p>
             </div>
         );
     };
@@ -512,14 +304,14 @@ export const ExercicesBudgetsPage = () => {
                                     </div>
                                     <p className="text-white/80 max-w-2xl text-sm leading-relaxed">
                                         Cet exercice comptable centralise l'ensemble des écritures financières courantes. 
-                                        Conformément aux directives du plan SYSCOHADA, sa clôture entraînera automatiquement la génération du résultat net et le report à nouveau pour le prochain exercice.
+                                        Conformément aux directives du plan SYSCOHADA, sa clôture calcule le résultat net et transfère les soldes dans l'exercice suivant.
                                     </p>
                                     <Alert
                                         type="info"
                                         showIcon
                                         className="mt-4 rounded-xl"
                                         message="Après clôture"
-                                        description="1) Calcul automatique du résultat net · 2) Génération du report à nouveau (exercice N+1) · 3) Les écritures de l'exercice clôturé passent en lecture seule."
+                                        description="1) Calcul du résultat net · 2) Transfert définitif des soldes (caisse, banque, créances, dettes) dans l'exercice suivant · 3) Les écritures de l'exercice clôturé passent en lecture seule."
                                     />
                                     
                                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 mt-8 pt-6 border-t border-white/10">
@@ -544,7 +336,7 @@ export const ExercicesBudgetsPage = () => {
                                         danger 
                                         size="large"
                                         icon={<LockOutlined />} 
-                                        onClick={() => handleCloturer(exerciceActif.id)}
+                                        onClick={() => setExerciceACloturer(exerciceActif)}
                                         className="h-14 px-8 rounded-2xl font-bold bg-[#f43f5e] hover:bg-rose-600 border-none shadow-lg w-full md:w-auto hover:scale-[1.02] active:scale-[0.98] transition-all"
                                     >
                                         Clôturer l'Exercice
@@ -589,12 +381,11 @@ export const ExercicesBudgetsPage = () => {
                                 type="primary"
                                 icon={<PlusOutlined />}
                                 onClick={() => setExModalVisible(true)}
-                                disabled={!!exerciceActif}
+                                disabled={!peutOuvrirSuivant}
                                 className="h-10 rounded-xl font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm flex items-center gap-1"
                             >
-                                {exerciceActif ? (
-                                    <span>Exercice déjà ouvert</span>
-                                ) : 'Ouvrir Nouvel Exercice'}
+                                {!peutOuvrirSuivant ? 'Clôturez d’abord le plus ancien'
+                                    : `Ouvrir l’exercice ${dernierExercice ? dernierExercice.annee + 1 : ''}`}
                             </Button>
                         }
                         className="overflow-hidden"
@@ -635,75 +426,7 @@ export const ExercicesBudgetsPage = () => {
         {
             key: 'budgets',
             label: <span className="flex items-center gap-2 font-semibold"><BarChartOutlined /> Budgets & Services</span>,
-            children: (
-                <div style={{ marginTop: '20px' }} className="space-y-6">
-                    <Alert
-                        type="info"
-                        showIcon
-                        message="Enveloppes budgétaires (contrôle de gestion)"
-                        description="Le budget alloué ici est un plafond d'autorisation prévisionnel — il ne crée pas de liquidités. La trésorerie réelle (classe 5 SYSCOHADA) provient des encaissements comptabilisés. Consommation : uniquement à l'exécution des OP et dépenses menues, pas à l'approbation ni aux encaissements."
-                        className="rounded-xl border border-slate-100 bg-slate-50"
-                    />
-                    <Row gutter={[24, 24]}>
-                        <Col xs={24} lg={11}>
-                            <Card
-                                title={
-                                    <div className="flex items-center gap-2 py-1">
-                                        <PieChart className="w-5 h-5 text-[#1A73A3]" />
-                                        <span className="font-extrabold text-[#051161]">Dotations Budgétaires</span>
-                                    </div>
-                                }
-                                style={{ borderRadius: '16px', border: '1px solid #e2e8f0' }}
-                                className="shadow-sm"
-                                bordered={false}
-                                extra={
-                                    <Button 
-                                        type="primary" 
-                                        size="middle" 
-                                        icon={<PlusOutlined />} 
-                                        onClick={() => setBgModalVisible(true)}
-                                        className="rounded-xl font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm flex items-center gap-1"
-                                    >
-                                        Allouer
-                                    </Button>
-                                }
-                            >
-                                <Table 
-                                    dataSource={budgets} 
-                                    columns={bgColumns} 
-                                    rowKey="id" 
-                                    loading={loading} 
-                                    pagination={{ pageSize: 5 }} 
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={24} lg={13}>
-                            <Card 
-                                title={
-                                    <div className="flex flex-col gap-1 py-1">
-                                        <div className="flex items-center gap-2">
-                                            <Activity className="w-5 h-5 text-emerald-500" />
-                                            <span className="font-extrabold text-[#051161]">Évaluation Budgétaire par Service</span>
-                                        </div>
-                                        <span className="text-xs text-gray-400 font-normal">Alloué vs consommé (dépenses) — reste disponible</span>
-                                    </div>
-                                } 
-                                style={{ borderRadius: '16px', border: '1px solid #e2e8f0' }}
-                                className="shadow-sm"
-                                bordered={false}
-                            >
-                                <Table 
-                                    dataSource={consumption} 
-                                    columns={cColumns} 
-                                    rowKey="service" 
-                                    loading={loading} 
-                                    pagination={false}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                </div>
-            )
+            children: <BudgetsTab exercices={exercices} />
         }
     ];
 
@@ -729,126 +452,18 @@ export const ExercicesBudgetsPage = () => {
                     className="custom-tabs"
                 />
 
-                {/* MODAL OUVERTURE EXERCICE */}
-                <Modal
-                    title={<span className="text-lg font-extrabold text-[#051161]">Ouvrir un Nouvel Exercice Comptable</span>}
-                    open={exModalVisible}
-                    onCancel={() => setExModalVisible(false)}
-                    footer={null}
-                    className="rounded-2xl overflow-hidden"
-                    bodyStyle={{ padding: '20px 0' }}
-                >
-                    {exerciceActif && (
-                        <Alert
-                            message="Un exercice est déjà ouvert. Clôturez-le avant d'en créer un nouveau."
-                            type="error"
-                            showIcon
-                            style={{ marginBottom: '16px', borderRadius: '12px' }}
-                        />
-                    )}
-                    <Form form={exForm} layout="vertical" onFinish={handleCreateExercice} className="px-1">
-                        <Form.Item name="code" label={<span className="font-semibold text-gray-700">Code de l'exercice</span>} rules={[{ required: true, message: 'Le code est requis' }]}>
-                            <Input placeholder="EX-2026" className="h-10 rounded-xl" />
-                        </Form.Item>
-                        <Form.Item name="date_debut" label={<span className="font-semibold text-gray-700">Date de Début</span>} rules={[{ required: true, message: 'La date de début est requise' }]}>
-                            <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" className="h-10 rounded-xl" />
-                        </Form.Item>
-                        
-                        {exercices.find(e => e.statut !== 'ouvert') && (
-                            <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-2xl mb-4">
-                                <Form.Item 
-                                    name="autoriser_report" 
-                                    valuePropName="checked" 
-                                    initialValue={true}
-                                    style={{ marginBottom: 0 }}
-                                >
-                                    <Checkbox className="text-emerald-850 font-bold text-xs">
-                                        Autoriser le report automatique à nouveau depuis l'exercice clôturé ({exercices.find(e => e.statut !== 'ouvert').code})
-                                    </Checkbox>
-                                </Form.Item>
-                                <p className="text-emerald-600 text-[10px] mt-1 pl-6 leading-relaxed">
-                                    Ceci effectuera automatiquement la reprise des soldes des comptes de bilan (Classes 1 à 5) vers le nouvel exercice lors de sa création.
-                                </p>
-                            </div>
-                        )}
+                <OuvrirExerciceModal
+                    dernier={dernierExercice}
+                    ouvert={exModalVisible}
+                    onFermer={() => setExModalVisible(false)}
+                    onTermine={() => { setExModalVisible(false); fetchData('exercices'); }}
+                />
+                <CloturerExerciceModal
+                    exercice={exerciceACloturer}
+                    onFermer={() => setExerciceACloturer(null)}
+                    onTermine={() => { setExerciceACloturer(null); fetchData('exercices'); }}
+                />
 
-                        <div className="bg-blue-50 border border-blue-100 p-4 rounded-2xl mb-6 flex gap-3">
-                            <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-                            <p className="text-blue-700 text-xs leading-relaxed">
-                                Conformément aux principes de régularité, la date de fin sera calculée automatiquement (+12 mois). Aucun autre exercice ne pourra être ouvert simultanément.
-                            </p>
-                        </div>
-
-                        <Form.Item style={{ textAlign: 'right', marginBottom: 0 }}>
-                            <Space size="middle">
-                                <Button onClick={() => setExModalVisible(false)} className="rounded-xl h-10 px-5 font-semibold">
-                                    Annuler
-                                </Button>
-                                <Button 
-                                    type="primary" 
-                                    htmlType="submit" 
-                                    disabled={!!exerciceActif}
-                                    className="rounded-xl h-10 px-6 font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm"
-                                >
-                                    Ouvrir l'Exercice
-                                </Button>
-                            </Space>
-                        </Form.Item>
-                    </Form>
-                </Modal>
-
-                {/* MODAL ALLOCATION BUDGET */}
-                <Modal
-                    title={<span className="text-lg font-extrabold text-[#051161]">Allouer un Budget Prévisionnel</span>}
-                    open={bgModalVisible}
-                    onCancel={() => setBgModalVisible(false)}
-                    footer={null}
-                    className="rounded-2xl overflow-hidden"
-                    bodyStyle={{ padding: '20px 0' }}
-                >
-                    <Form form={bgForm} layout="vertical" onFinish={handleCreateBudget} className="px-1">
-                        <Form.Item name="exercice_id" label={<span className="font-semibold text-gray-700">Exercice comptable lié</span>} rules={[{ required: true, message: 'L\'exercice est requis' }]}>
-                            <Select placeholder="Choisir l'exercice..." className="h-10 rounded-xl">
-                                {exercices.map(e => (
-                                    <Option key={e.id} value={e.id}>{e.code} ({e.statut})</Option>
-                                ))}
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="service_hospitalier" label={<span className="font-semibold text-gray-700">Service Clinique bénéficiaire</span>} rules={[{ required: true, message: 'Le service est requis' }]}>
-                            <Select placeholder="Choisir le service..." className="h-10 rounded-xl">
-                                <Option value="maternite">Maternité & Gynécologie</Option>
-                                <Option value="pediatrie">Pédiatrie</Option>
-                                <Option value="chirurgie">Chirurgie Générale</Option>
-                                <Option value="laboratoire">Laboratoire d'analyses</Option>
-                                <Option value="pharmacie">Pharmacie</Option>
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="categorie_id" label={<span className="font-semibold text-gray-700">Catégorie de dépense</span>} rules={[{ required: true, message: 'La catégorie est requise' }]}>
-                            <Select placeholder="Catégorie..." className="h-10 rounded-xl">
-                                {(categoriesSortie || []).map((c) => (
-                                    <Option key={c.id} value={c.id}>{c.code} — {c.libelle}</Option>
-                                ))}
-                            </Select>
-                        </Form.Item>
-                        <Form.Item name="montant_prevu" label={<span className="font-semibold text-gray-700">Montant de l'Enveloppe (FCFA)</span>} rules={[{ required: true, message: 'Le montant est requis' }]}>
-                            <InputNumber style={{ width: '100%' }} formatter={val => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} parser={val => val.replace(/\s?/g, '')} className="h-10 rounded-xl" />
-                        </Form.Item>
-                        <Form.Item style={{ textAlign: 'right', marginBottom: 0 }} className="pt-2">
-                            <Space size="middle">
-                                <Button onClick={() => setBgModalVisible(false)} className="rounded-xl h-10 px-5 font-semibold">
-                                    Annuler
-                                </Button>
-                                <Button 
-                                    type="primary" 
-                                    htmlType="submit"
-                                    className="rounded-xl h-10 px-6 font-semibold bg-[#1A73A3] hover:bg-[#1A73A3]/90 border-none shadow-sm"
-                                >
-                                    Enregistrer la Dotation
-                                </Button>
-                            </Space>
-                        </Form.Item>
-                    </Form>
-                </Modal>
             </div>
         </AccountantLayout>
     );

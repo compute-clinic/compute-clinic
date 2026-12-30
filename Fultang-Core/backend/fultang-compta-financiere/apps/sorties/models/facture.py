@@ -70,6 +70,7 @@ class OrdrePaiement(models.Model):
         ('valide_comptable', 'Validé comptable'),
         ('approuve_directeur', 'Approuvé directeur'),
         ('execute', 'Exécuté'),
+        ('refuse', 'Refusé par le directeur'),
     ]
 
     numero = models.CharField(max_length=20, unique=True, editable=False)
@@ -83,8 +84,24 @@ class OrdrePaiement(models.Model):
     statut = models.CharField(max_length=25, choices=STATUT_CHOICES, default='brouillon')
     est_comptabilise = models.BooleanField(default=False)
     beneficiaire = models.CharField(max_length=200, blank=True)
+    # Décaissement sans facture fournisseur (loyer, électricité, transport…) : la nature donne le compte débité.
+    categorie = models.ForeignKey(
+        'sorties.CategorieSortie', on_delete=models.PROTECT,
+        related_name='ordres_paiement', null=True, blank=True, verbose_name="Nature de la dépense",
+    )
+    motif = models.CharField(max_length=300, blank=True)
+    piece_justificative = models.CharField(max_length=100, blank=True, verbose_name="N° de la pièce justificative")
+    cree_par_nom = models.CharField(max_length=150, blank=True, editable=False)
+    decide_par_nom = models.CharField(max_length=150, blank=True, editable=False, verbose_name="Approuvé ou refusé par")
+    motif_refus = models.CharField(max_length=300, blank=True, editable=False)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_execution = models.DateTimeField(null=True, blank=True)
+    # Paiement en espèces : la caisse d'où l'argent est sorti (solde théorique, 2.4).
+    caisse = models.ForeignKey(
+        'caisse.CaisseJournaliere', on_delete=models.PROTECT,
+        related_name='ordres_paiement', null=True, blank=True, editable=False,
+        verbose_name="Caisse qui a payé",
+    )
 
     class Meta:
         verbose_name = "Ordre de Paiement"

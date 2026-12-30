@@ -6,6 +6,8 @@
 # ═══════════════════════════════════════════════════════════════
 
 BASE="http://127.0.0.1:8001/api"
+# Mot de passe du comptable, exigé pour exécuter un ordre de paiement
+MOT_DE_PASSE="${MOT_DE_PASSE:-}"
 PASS=0
 FAIL=0
 TOTAL=0
@@ -206,7 +208,7 @@ check "OP approuvé par directeur" "$CODE" "200"
 
 echo -e "  ${CYAN}Étape 12 : Exécution du paiement${NC}"
 R=$(curl -s -w "\n%{http_code}" -X PATCH "$BASE/ordres-paiement/$OP_ID/executer/" \
-  -H "Content-Type: application/json" 2>/dev/null)
+  -H "Content-Type: application/json" -d "{\"mot_de_passe\": \"$MOT_DE_PASSE\"}" 2>/dev/null)
 CODE=$(echo "$R" | tail -1)
 BODY=$(echo "$R" | head -n -1)
 check "Paiement exécuté" "$CODE" "200"

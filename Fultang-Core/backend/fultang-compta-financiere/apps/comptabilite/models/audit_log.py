@@ -18,6 +18,7 @@ class AuditLog(models.Model):
         ('annulation', 'Annulation'),
         ('cloture', 'Clôture'),
         ('suppression', 'Suppression'),
+        ('refus', 'Refus'),
     ]
 
     MODULE_CHOICES = [
@@ -34,6 +35,8 @@ class AuditLog(models.Model):
         ('ordre_paiement', 'Ordre de Paiement'),
         ('caisse', 'Caisse Journalière'),
         ('inventaire', 'Inventaire Caisse'),
+        ('facture_patient', 'Facture Patient'),
+        ('avoir', 'Avoir'),
     ]
 
     date_action = models.DateTimeField(

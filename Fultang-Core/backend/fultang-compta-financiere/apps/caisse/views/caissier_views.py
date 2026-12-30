@@ -8,11 +8,13 @@ from rest_framework.response import Response
 
 from config.permissions import HasFunctionalServiceEnabled
 
-from apps.caisse.models import Quittance
+from apps.caisse.models import FacturePatient, Quittance
 from apps.caisse.serializers import QuittanceListSerializer
 from apps.integration.medical_client import (
     fetch_fiche_encaissement,
     fetch_patients_en_attente,
+    patients_avec_reste_du,
+    lister_patients,
     redirect_patient_service,
     search_patients,
     _quittance_payment_label,
@@ -27,8 +29,11 @@ def _quittance_to_legacy(q: Quittance) -> dict:
     return {
         'id': q.id,
         'idQuittance': q.id,
-        'numero': q.numero,
-        'numero_quittance': q.numero,
+        'numero': q.reference,
+        'numero_quittance': q.reference,
+        'facture_id': q.facture_id,
+        'est_annulee': q.est_annulee,
+        'motif_annulation': q.motif_annulation,
         'montant': str(q.montant),
         'Montant_paye': str(q.montant),
         'motif': q.motif,
@@ -50,6 +55,7 @@ class CaissierViewSet(viewsets.ViewSet):
     """
     BFF pour le module caissier.
     GET  /api/caissier/patients-en-attente/
+    GET  /api/caissier/patients/?q=&page=
     GET  /api/caissier/rechercher-patients/?q=
     GET  /api/caissier/{pk}/quittances/
     POST /api/caissier/{pk}/redirect-service/
@@ -62,6 +68,8 @@ class CaissierViewSet(viewsets.ViewSet):
             patients_list = fetch_patients_en_attente(
                 auth_header=request.headers.get('Authorization'),
             )
+            if request.query_params.get('avec_restes_dus') in ('1', 'true'):
+                patients_list = patients_list + patients_avec_reste_du({p['id'] for p in patients_list})
             return Response({
                 'success': True,
                 'count': len(patients_list),
@@ -73,6 +81,14 @@ class CaissierViewSet(viewsets.ViewSet):
                 'error': 'Erreur lors de la récupération des patients',
                 'detail': str(e),
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=False, methods=['get'], url_path='patients')
+    def patients(self, request):
+        """Liste de tous les patients, avec recherche, pour enregistrer une facture ou une quittance."""
+        page = request.query_params.get('page') or '1'
+        return Response({'success': True, **lister_patients(
+            request.query_params.get('q') or '', page=max(1, int(page)) if page.isdecimal() else 1,
+            auth_header=request.headers.get('Authorization'))})
 
     @action(detail=False, methods=['get'], url_path='rechercher-patients')
     def rechercher_patients(self, request):
@@ -167,9 +183,9 @@ class CaissierViewSet(viewsets.ViewSet):
                 date_debut = caisse_ouverte.periode_debut.date().isoformat()
             else:
                 date_debut = caisse_ouverte.date.isoformat()
-            date_fin = timezone.now().date().isoformat()
+            date_fin = timezone.localdate().isoformat()
 
-        quittances_qs = Quittance.objects.filter(est_validee=True).select_related(
+        quittances_qs = Quittance.objects.filter(est_validee=True, est_annulee=False).select_related(
             'cheque', 'paiement_mobile', 'paiement_carte', 'virement',
         ).order_by('-date_creation')
         depenses_qs = DepenseMenue.objects.select_related('caisse').order_by('-date_creation')
@@ -308,14 +324,15 @@ class CaissierViewSet(viewsets.ViewSet):
                 date_debut = caisse_ouverte.periode_debut.date().isoformat()
             else:
                 date_debut = caisse_ouverte.date.isoformat()
-            date_fin = timezone.now().date().isoformat()
+            date_fin = timezone.localdate().isoformat()
         if not date_debut or not date_fin:
-            today = timezone.now().date()
+            today = timezone.localdate()
             date_debut = date_debut or today.replace(day=1).isoformat()
             date_fin = date_fin or today.isoformat()
 
         qt_qs = Quittance.objects.filter(
             est_validee=True,
+            est_annulee=False,
             date_creation__date__gte=date_debut,
             date_creation__date__lte=date_fin,
         )
@@ -384,7 +401,8 @@ class CaissierViewSet(viewsets.ViewSet):
                 'decaissements_op_banque': decaissements_op_banque,
                 'resultat_net': resultat_net,
                 'solde_tresorerie': solde_tresorerie,
-                'creances_clients': 0,
+                'creances_clients': float(
+                    FacturePatient.objects.filter(solde__gt=0).aggregate(t=Sum('solde'))['t'] or 0),
                 'dettes_fournisseurs': decaissements_op,
             },
             'quittances': {

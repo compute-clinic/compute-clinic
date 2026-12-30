@@ -137,9 +137,13 @@ class ChainePaiementTests(unittest.TestCase):
         return actes
 
     def payer(self, patient_id, acte, montant, type_recette):
-        return self.faire('Caissier', 'POST', '/compta-financiere/quittances/', {
-            'patient_id': patient_id, 'montant': montant, 'motif': acte, 'type_recette': type_recette,
-            'mode_paiement': 'especes', 'est_validee': True, 'prestations': [acte]}, 201)
+        """Comme la page « Encaissements » : la facture et son reçu, en une seule opération."""
+        rep = self.faire('Caissier', 'POST', '/compta-financiere/factures-patient/', {
+            'patient_id': patient_id, 'lignes': [
+                {'prestation': acte, 'libelle': acte, 'montant': montant, 'type_recette': type_recette}],
+            'encaissement': {'montant': montant, 'mode_paiement': 'especes'}}, 201)
+        self.assertEqual(float(rep['facture']['reste_du']), 0)
+        return rep['recu']
 
     def stock(self, article):
         return self.faire('Pharmacien', 'GET', f'/compta-matiere/materiels-medicaux/{article}/')['quantite_stock']
@@ -181,7 +185,7 @@ class ChainePaiementTests(unittest.TestCase):
         acte_visite = f"visite-{visite['id']}"
         self.faire('Caissier', 'POST', '/compta-financiere/caisse-journaliere/ouvrir/', {'solde_ouverture': 10000}, 201)
         self.assertEqual(self.fiche(patient['id']), {acte_visite: (5000, 'impaye')})
-        quittance_visite = self.payer(patient['id'], acte_visite, 5000, 'consultation')
+        self.payer(patient['id'], acte_visite, 5000, 'consultation')
         self.assertTrue(self.faire('Receptionniste', 'GET', f"/medical/visites/{visite['id']}/")['paiement_valide'])
 
         # --- Le médecin consulte et prescrit
@@ -196,7 +200,7 @@ class ChainePaiementTests(unittest.TestCase):
         self.assertEqual(self.stock(article), 10)
         acte_medicament = f"medicament-{medicament['id']}"
         self.assertEqual(self.fiche(patient['id']), {acte_visite: (5000, 'paye'), acte_medicament: (300, 'impaye')})
-        quittance_medicament = self.payer(patient['id'], acte_medicament, 300, 'pharmacie')
+        self.payer(patient['id'], acte_medicament, 300, 'pharmacie')
 
         # --- Payé : le médicament est remis, le stock baisse une seule fois
         self.faire('Pharmacien', 'POST', remise, {'quantite_delivree': '2'}, 201)
@@ -208,19 +212,17 @@ class ChainePaiementTests(unittest.TestCase):
         # --- La caisse et la comptabilité ont les mêmes montants
         caisse = self.faire('Caissier', 'GET', '/compta-financiere/caisse-journaliere/ouverte/')
         self.assertIn('15300', json.dumps(caisse).replace('.00', ''))
-        attente = self.faire(compta, 'GET', '/compta-financiere/quittances/a_comptabiliser/')
-        self.assertEqual(attente['nombre'], 2)
-        for quittance, compte in ((quittance_visite, '701'), (quittance_medicament, '706')):
-            self.faire(compta, 'POST', f"/compta-financiere/quittances/{quittance['id']}/generer_ecriture/",
-                       {'compte_produit_id': comptes[compte]}, 201)
+        # Écritures passées par l'encaissement lui-même : le comptable n'a rien à ressaisir.
         self.assertEqual(self.faire(compta, 'GET', '/compta-financiere/quittances/a_comptabiliser/')['nombre'], 0)
+        self.assertEqual(self.faire(compta, 'GET', '/compta-financiere/quittances/comptabilisees/')['nombre'], 2)
         soldes = {}
         for ecriture in liste(self.faire(compta, 'GET', '/compta-financiere/ecritures/')):
             detail = self.faire(compta, 'GET', f"/compta-financiere/ecritures/{ecriture['id']}/")
             for ligne in detail['lignes']:
                 debit, credit = soldes.get(ligne['compte'], (0, 0))
                 soldes[ligne['compte']] = (debit + float(ligne['montant_debit'] or 0), credit + float(ligne['montant_credit'] or 0))
-        self.assertEqual(soldes, {comptes['571']: (5300, 0), comptes['701']: (0, 5000), comptes['706']: (0, 300)})
+        self.assertEqual(soldes, {comptes['571']: (5300, 0), comptes['411']: (5300, 5300),
+                                  comptes['701']: (0, 5000), comptes['706']: (0, 300)})
 
         # --- Le médecin ne clôture pas la visite, l'accueil si
         sortie = f"/medical/visites/{visite['id']}/"

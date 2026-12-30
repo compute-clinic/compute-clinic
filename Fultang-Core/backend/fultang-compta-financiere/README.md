@@ -152,6 +152,13 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 |---------|----------|-------------|
 | `GET/POST` | `/api/quittances/` | Lister / Créer une quittance |
 | `GET` | `/api/quittances/{id}/` | Détail d'une quittance |
+| `GET` | `/api/quittances/{id}/recu/` | Contenu du reçu : montant en chiffres et en lettres, payeur, motif, facture |
+| `POST` | `/api/quittances/{id}/annuler/` | Annuler un reçu validé — corps : `motif` (comptable, administrateur) |
+| `GET` | `/api/caissier/patients/` | Tous les patients, page par page (`?q=` nom, matricule ou téléphone, `?page=`) |
+| `GET/POST` | `/api/factures-patient/` | Factures patient ; créer avec `encaissement` facultatif (`?statut=`, `?patient_id=`, `?en_cours=1`) |
+| `POST` | `/api/factures-patient/{id}/encaisser/` | Règlement de tout le reste dû (part de l'assureur seule en mode `assurance`) → reçu `REC-…` |
+| `POST` | `/api/factures-patient/{id}/avoir/` | Avoir — corps : `motif`, `montant` (absent : total) (comptable, administrateur) |
+| `GET` | `/api/factures-patient/{id}/historique/` | Facture, règlements, annulations, avoirs et solde après chacun |
 | `GET` | `/api/quittances/du_jour/` | Quittances du jour (nombre + total) |
 | `GET` | `/api/quittances/du_mois/` | Quittances du mois en cours |
 | `GET` | `/api/quittances/a_comptabiliser/` | Quittances en attente de comptabilisation |
@@ -160,10 +167,10 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/quittances/statistiques_avancees/` | Évolution mensuelle |
 | `GET` | `/api/quittances/export_csv/` | Export CSV par période |
 | `POST` | `/api/caisse-journaliere/ouvrir/` | Ouvrir la caisse du jour |
-| `PATCH` | `/api/caisse-journaliere/{id}/fermer/` | Fermer avec comptage physique |
+| `PATCH` | `/api/caisse-journaliere/{id}/fermer/` | Fermer — corps : `solde_physique`, et `motif_ecart` si l'argent compté diffère du solde théorique |
 | `POST` | `/api/inventaires-caisse/` | Créer un inventaire mensuel |
 | `PATCH` | `/api/inventaires-caisse/{id}/clore/` | Clôturer l'inventaire |
-| `GET/POST` | `/api/depenses-menues/` | Dépenses menues |
+| `GET/POST` | `/api/depenses-menues/` | Dépenses menues (caisse ouverte, montant disponible) |
 | `GET/POST` | `/api/cheques/` | Gestion des chèques |
 | `POST` | `/api/cheques/{id}/encaisser/` | Encaisser un chèque |
 | `GET` | `/api/cheques/non-encaisses/` | Chèques en attente |
@@ -181,13 +188,17 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET` | `/api/ecritures/grand-livre/{compte_id}/` | Grand livre d'un compte |
 | `GET` | `/api/ecritures/balance/` | Balance générale |
 | `GET` | `/api/ecritures/statistiques/` | Statistiques des écritures |
-| `GET/POST` | `/api/exercices/` | Exercices comptables |
-| `POST` | `/api/exercices/{id}/cloturer/` | Clôturer un exercice |
-| `POST` | `/api/exercices/{id}/report-nouveau/` | Générer le report à nouveau |
+| `GET/POST` | `/api/exercices/` | Exercices comptables ; `POST` ouvre le suivant et y transfère les soldes |
+| `GET` | `/api/exercices/{id}/controle-cloture/` | Points à régler avant la clôture |
+| `POST` | `/api/exercices/{id}/regulariser-caisse/` | Aligner le compte de caisse sur l'argent du tiroir |
+| `POST` | `/api/exercices/{id}/accord-cloture/` | Accord du directeur, préalable à la clôture |
+| `POST` | `/api/exercices/{id}/cloturer/` | Clôturer un exercice et transférer ses soldes dans le suivant |
+| `POST` | `/api/exercices/{id}/report-nouveau/` | Transférer ou actualiser les soldes vers l'exercice suivant (seule la différence est enregistrée) |
 | `GET` | `/api/etats-financiers/bilan/` | Bilan SYSCOHADA |
 | `GET` | `/api/etats-financiers/compte-resultat/` | Compte de résultat |
 | `GET` | `/api/etats-financiers/flux-tresorerie/` | Tableau des flux |
-| `GET/POST` | `/api/budgets/` | Budgets prévisionnels |
+| `GET/POST` | `/api/budgets/` | Budget de l'exercice (`?exercice={id}`, l'exercice en cours par défaut) |
+| `PATCH/DELETE` | `/api/budgets/{id}/` | Modifier ou supprimer une ligne de budget d'un exercice ouvert |
 | `GET` | `/api/budgets/evaluation/` | Évaluation budgétaire globale |
 | `GET` | `/api/budgets/par-service/{id}/` | Budget par service |
 | `GET` | `/api/tableau-de-bord/dashboard/` | KPIs financiers |
@@ -208,7 +219,7 @@ Accéder à la documentation interactive : [http://localhost:8001/api/docs/](htt
 | `GET/POST` | `/api/ordres-paiement/` | Ordres de paiement |
 | `PATCH` | `/api/ordres-paiement/{id}/valider/` | Validation comptable |
 | `PATCH` | `/api/ordres-paiement/{id}/approuver/` | Approbation directeur |
-| `PATCH` | `/api/ordres-paiement/{id}/executer/` | Exécuter le paiement |
+| `PATCH` | `/api/ordres-paiement/{id}/executer/` | Exécuter le paiement — corps : `mot_de_passe` de l'agent (jamais le caissier) |
 | `GET/POST` | `/api/fournisseurs/` | Répertoire fournisseurs |
 | `GET` | `/api/fournisseurs/{id}/historique/` | Historique d'un fournisseur |
 | `GET/POST` | `/api/factures-fournisseur/` | Factures fournisseurs |
@@ -244,6 +255,7 @@ python manage.py test apps.sorties --settings=config.settings_test -v 2
 | Module | Fichier | Tests |
 |--------|---------|-------|
 | Caisse | `apps/caisse/tests.py` | Création quittance, quittance assurée (calcul parts), quittances du jour, ouverture/fermeture caisse, double ouverture refusée |
+| Caisse et règlements | `apps/caisse/tests_caisse_et_reglements.py` | Package 2 : reçus, versement partiel refusé, avoirs, clôture, liste des patients ; opérations simultanées (sur PostgreSQL) |
 | Comptabilité | `apps/comptabilite/tests.py` | CRUD comptes/journaux/exercices, écriture équilibrée, écriture déséquilibrée (→ 400), validation, double validation refusée, balance, grand livre |
 | Sorties | `apps/sorties/tests.py` | CRUD catégories/fournisseurs, demande d'achat + évaluation, ordres de paiement + workflow complet |
 

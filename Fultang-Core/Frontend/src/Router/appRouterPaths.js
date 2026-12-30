@@ -113,6 +113,8 @@ export const AppRoutesPaths = {
     directorServiceRequests: "/director/demandes-service",
     platformAdminServiceDemandes: "/platform-admin/demandes-service",
     directorReports: "/director/reports",
+    directorDecaissements: "/director/decaissements",
+    directorClotureExercice: "/director/cloture-exercice",
     directorAudit: "/director/audit",
 
     // Pharmacist routes
@@ -136,6 +138,7 @@ export const AppRoutesPaths = {
     accountantQuittancesAValider: "/accountant/quittances/a-valider",
     accountantQuittancesValidees: "/accountant/quittances/validees",
     accountantEcritures: "/accountant/ecritures",
+    accountantGrandLivre: "/accountant/grand-livre",
     accountantBalance: "/accountant/balance",
     accountantPlanComptable: "/accountant/plan-comptable",
     accountantRapports: "/accountant/rapports",
@@ -146,10 +149,13 @@ export const AppRoutesPaths = {
     accountantExercices: "/accountant/exercices-budgets",
     accountantAuditLog: "/accountant/audit",
     cashierCaisseQuotidienne: "/cashier/caisse",
-    cashierDecaissements: "/cashier/decaissements",
+    accountantDecaissements: "/accountant/decaissements",
+    cashierPatients: "/cashier/patients",
     cashierQuittancesAValider: "/cashier/quittances/a-valider",
     cashierQuittancesValidees: "/cashier/quittances/validees",
     accountantFournisseurs: "/accountant/fournisseurs",
     accountantCheques: "/accountant/cheques",
+    accountantFacturesPatients: '/accountant/factures-patients',
+    cashierFacturesPatients: '/cashier/factures',
     accountantPrestations: "/accountant/prestations",
 }

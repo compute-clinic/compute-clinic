@@ -64,6 +64,7 @@ COMPTES = [
     ('64', 'Charges de personnel', '6', 'charge'),
     ('641', 'Salaires et traitements', '6', 'charge'),
     ('645', 'Charges sociales', '6', 'charge'),
+    ('658', 'Charges diverses — écarts de caisse (manquants)', '6', 'charge'),
     ('66', 'Charges financières', '6', 'charge'),
     ('68', 'Dotations aux amortissements', '6', 'charge'),
     ('681', 'Dotations aux amortissements d\'exploitation', '6', 'charge'),
@@ -77,6 +78,7 @@ COMPTES = [
     ('706', 'Pharmacie', '7', 'produit'),
     ('707', 'Soins infirmiers', '7', 'produit'),
     ('75', 'Autres produits d\'exploitation', '7', 'produit'),
+    ('758', 'Produits divers — écarts de caisse (excédents)', '7', 'produit'),
     ('77', 'Produits financiers', '7', 'produit'),
 ]
 
