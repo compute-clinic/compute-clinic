@@ -186,7 +186,7 @@ class SalleViewSet(viewsets.ModelViewSet):
 
         if params.get('places_disponibles') == 'true':
             qs = qs.filter(lits__etat=EtatLit.LIBRE).exclude(
-                statut__in=[StatutSalle.HORS_SERVICE, StatutSalle.EN_MAINTENANCE]).distinct()
+                statut__in=[StatutSalle.HORS_SERVICE, StatutSalle.EN_MAINTENANCE, StatutSalle.RESERVEE]).distinct()
 
         batiment_id = params.get('batiment')
         if batiment_id:

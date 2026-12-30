@@ -53,7 +53,7 @@ export default function NurseAssignRoomModal({ isOpen, onClose, hospitalization,
             const serviceId = hospitalization?.service_id;
             // Lits réels (Sprint 2) : une salle est proposée si elle a au moins un lit libre et n'est pas fermée.
             const litsLibres = (r) => (r.lits || []).filter((l) => l.etat === 'LIBRE');
-            const libres = allRooms.filter((r) => !['HORS_SERVICE', 'EN_MAINTENANCE'].includes(r.statut)
+            const libres = allRooms.filter((r) => !['HORS_SERVICE', 'EN_MAINTENANCE', 'RESERVEE'].includes(r.statut)
                 && (Array.isArray(r.lits) ? litsLibres(r).length > 0 : (r.nb_places_disponibles ?? r.capacite ?? 0) > 0));
             // HOS-3 : la salle porte le numéro du service (service_id), l'hospitalisation
             // son nom ; l'ancienne comparaison nom/numéro ne trouvait jamais rien.
