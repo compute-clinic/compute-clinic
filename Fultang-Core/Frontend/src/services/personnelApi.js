@@ -204,3 +204,9 @@ export const getPersonnelDependencies = async (id) => {
     }
 };
 
+
+/** Changer le poste d'un agent (promotion, erreur) : il garde son identifiant et tout son dossier. */
+export const changerPostePersonnel = async (id, corps) => {
+    const response = await axiosInstance.post(urlPasserelle('personnel', `/personnel/${id}/changer-poste/`), corps);
+    return response.data;
+};

@@ -40,7 +40,7 @@ export function RhPlanningPage() {
         if (!service) return;
         try {
             const [c, g] = await Promise.all([
-                getPlanning({ service, du: jours[0].format('YYYY-MM-DD'), au: jours[6].format('YYYY-MM-DD') }),
+                getPlanning({ ...(service === 'TOUS' ? {} : { service }), du: jours[0].format('YYYY-MM-DD'), au: jours[6].format('YYYY-MM-DD') }),
                 getConges({ statut: 'APPROUVE' }),
             ]);
             setCreneaux(c || []);
@@ -52,14 +52,17 @@ export function RhPlanningPage() {
     };
     useEffect(() => { charger(); }, [service, lundi]);
 
-    const agentsDuService = agents.filter((a) => String(a.service) === String(service)
-        && (a.statut === 'Actif' || a.statut === 'Congé'));
+    // « Tous les services » : chaque agent actif affecté, rangé par service (recette du 29/12, L1).
+    const agentsDuService = agents.filter((a) => (service === 'TOUS' ? Boolean(a.service) : String(a.service) === String(service))
+        && (a.statut === 'Actif' || a.statut === 'Congé')
+        && services.some((s) => String(getServiceId(s)) === String(a.service)))
+        .sort((x, y) => `${x.service_nom} ${x.nom}`.localeCompare(`${y.service_nom} ${y.nom}`, 'fr'));
     const enConge = (agent, date) => conges.find((c) => String(c.personnel_id) === String(agent.id)
         && !date.isBefore(dayjs(c.date_debut), 'day') && !date.isAfter(dayjs(c.date_fin), 'day'));
 
     const ajouter = async () => {
         try {
-            await createCreneau({ personnel_id: ajout.agent.id, service: Number(service),
+            await createCreneau({ personnel_id: ajout.agent.id, service: Number(service === 'TOUS' ? ajout.agent.service : service),
                 date: ajout.date.format('YYYY-MM-DD'), creneau: choix });
             message.success(`${CRENEAUX.find((c) => c.value === choix).label} ajouté pour ${ajout.agent.prenom} ${ajout.agent.nom}.`);
             setAjout(null);
@@ -84,7 +87,8 @@ export function RhPlanningPage() {
             actions={(
                 <Space>
                     <Select style={{ minWidth: 220 }} value={service} onChange={setService}
-                        options={services.map((s) => ({ value: String(getServiceId(s)), label: s.nom_service }))} />
+                        options={[{ value: 'TOUS', label: 'Tous les services' },
+                            ...services.map((s) => ({ value: String(getServiceId(s)), label: s.nom_service }))]} />
                     <Button icon={<ChevronLeft className="w-4 h-4" />} onClick={() => setLundi(lundi.subtract(7, 'day'))} />
                     <span className="font-medium">Semaine du {jours[0].format('DD/MM')} au {jours[6].format('DD/MM/YYYY')}</span>
                     <Button icon={<ChevronRight className="w-4 h-4" />} onClick={() => setLundi(lundi.add(7, 'day'))} />
@@ -116,7 +120,7 @@ export function RhPlanningPage() {
                                 <tr key={agent.id} className="border-t border-gray-100">
                                     <td className="p-3">
                                         <p className="font-medium">{agent.nom} {agent.prenom}</p>
-                                        <p className="text-xs text-gray-400">{getPersonnelPosteLabel(agent.poste)}</p>
+                                        <p className="text-xs text-gray-400">{getPersonnelPosteLabel(agent.poste)}{service === 'TOUS' ? ` · ${agent.service_nom}` : ''}</p>
                                     </td>
                                     {jours.map((d) => {
                                         const conge = enConge(agent, d);

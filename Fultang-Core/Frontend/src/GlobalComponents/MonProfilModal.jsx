@@ -7,7 +7,7 @@ import {
 import { getPersonnelById } from '../services/personnelApi';
 import { BACKEND_STATUTS } from '../constants/personnelPostes.js';
 import {
-    COULEUR_STATUT_CONGE, CRENEAUX, TYPES_CONGE, deciderConge, demanderConge, formaterFcfa, getConges, getFichesPaie,
+    COULEUR_STATUT_CONGE, CRENEAUX, TYPES_CONGE, deciderConge, demanderConge, formaterFcfa, getConges, getContrats, getFichesPaie,
     getPlanning, getSoldeConge,
 } from '../services/rhApi.js';
 import { formatApiError } from '../Utils/formatApiError.js';
@@ -25,6 +25,7 @@ export function MonProfilModal({ isOpen, onClose, userData }) {
     const [solde, setSolde] = useState(null);
     const [planning, setPlanning] = useState([]);
     const [fiches, setFiches] = useState([]);
+    const [sousContrat, setSousContrat] = useState(true);
     const [form] = Form.useForm();
     const id = userData?.id || userData?.idpersonnel;
 
@@ -32,8 +33,9 @@ export function MonProfilModal({ isOpen, onClose, userData }) {
         Promise.allSettled([
             getConges(), getSoldeConge(),
             getPlanning({ personnel_id: id, du: dayjs().format('YYYY-MM-DD'), au: dayjs().add(13, 'day').format('YYYY-MM-DD') }),
-            getFichesPaie(),
-        ]).then(([c, s, p, f]) => {
+            getFichesPaie(), getContrats({ statut: 'EN_COURS' }),
+        ]).then(([c, s, p, f, k]) => {
+            setSousContrat(k.status === 'fulfilled' ? (k.value || []).length > 0 : true);
             setConges(c.status === 'fulfilled' ? c.value : []);
             setSolde(s.status === 'fulfilled' ? s.value : null);
             setPlanning(p.status === 'fulfilled' ? p.value : []);
@@ -101,8 +103,10 @@ export function MonProfilModal({ isOpen, onClose, userData }) {
     );
     const ongletConges = (
         <div className="space-y-3">
-            {solde && <Alert type="info" showIcon message={`Congé annuel ${solde.annee} : ${solde.restant} jour(s) restant(s) sur ${solde.droit}.`} />}
-            <Form form={form} layout="vertical" onFinish={demander} initialValues={{ type_conge: 'ANNUEL' }}>
+            {solde && <Alert type="info" showIcon message={`Congé annuel ${solde.annee} : ${solde.restant} jour(s) ouvrable(s) restant(s) sur ${solde.droit}.`}
+                description="Les dimanches et les jours fériés fixes ne sont pas décomptés." />}
+            {!sousContrat && <Alert type="warning" showIcon message="Vous n'avez pas de contrat en cours : adressez-vous au responsable RH avant de demander un congé." />}
+            {sousContrat && <Form form={form} layout="vertical" onFinish={demander} initialValues={{ type_conge: 'ANNUEL' }}>
                 <div className="grid grid-cols-2 gap-x-3">
                     <Form.Item name="type_conge" label="Type" rules={[{ required: true }]}><Select options={TYPES_CONGE} /></Form.Item>
                     <Form.Item name="periode" label="Du … au …" rules={[{ required: true, message: 'Choisissez les dates' }]}>
@@ -112,7 +116,7 @@ export function MonProfilModal({ isOpen, onClose, userData }) {
                 </div>
                 <Form.Item name="motif" label="Motif"><Input /></Form.Item>
                 <Button type="primary" htmlType="submit">Demander ce congé</Button>
-            </Form>
+            </Form>}
             <Table size="small" rowKey="id" dataSource={conges} pagination={{ pageSize: 4 }} locale={{ emptyText: 'Aucune demande' }}
                 columns={[
                     { title: 'Type', dataIndex: 'type_conge_libelle' },

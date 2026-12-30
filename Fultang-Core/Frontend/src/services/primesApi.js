@@ -15,3 +15,9 @@ export const createPrime = async (data) => {
 export const deletePrime = async (id) => {
     await axiosInstance.delete(urlPasserelle('personnel', ROUTES.personnel.primesParId(id)));
 };
+
+/** Arrêter une prime (date de fin) ou la corriger. */
+export const updatePrime = async (id, data) => {
+    const response = await axiosInstance.patch(urlPasserelle('personnel', ROUTES.personnel.primesParId(id)), data);
+    return response.data;
+};

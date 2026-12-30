@@ -115,8 +115,11 @@ class Command(BaseCommand):
         date_naissance = _date(options["date_naissance"], "date de naissance")
         date_embauche = _date(options["date_embauche"], "date d'embauche") if options["date_embauche"] else date.today()
         temporaire = generate_temporary_password()
+        # Comme à l'écran : un compte de direction appartient au service « Administration » s'il existe.
+        from api.models import Service
+        administration = Service.objects.filter(nom_service__iexact='Administration').first()
         with transaction.atomic(using=router.db_for_write(ResponsableRH)):
-            rh = ResponsableRH.objects.create(
+            rh = ResponsableRH.objects.create(service=administration,
                 tenant_id=tenant_id, email=email, nom=options["nom"].strip(), prenom=options["prenom"].strip(),
                 date_naissance=date_naissance, date_embauche=date_embauche, contact=options["contact"],
                 adresse=options["adresse"], matricule=_matricule_libre(), statut=Statut.ACTIF,

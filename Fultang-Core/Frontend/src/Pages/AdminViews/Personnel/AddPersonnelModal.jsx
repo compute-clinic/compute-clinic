@@ -31,7 +31,7 @@ import { POSTES_DIRECTION, categorieDuPoste, categorieImposee, serviceImpose } f
  * Si le poste est 'medecin', utilise l'endpoint /api/medecins/ avec le champ specialite.
  */
 
-export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = [], includeOnlyPostes = null, enablePapiers = false }) {
+export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = [], includeOnlyPostes = null, enablePapiers = false, onContinuerVersContrat = null }) {
     const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState({});
@@ -210,10 +210,11 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
             // dans `onSuccess` : prévenir le parent avant cet affichage
             // masquait donc les identifiants.
             if (created?.temporary_password) {
-                setCreatedCredentials({ email: dataToSend.email, password: created.temporary_password });
+                setCreatedCredentials({ email: dataToSend.email, password: created.temporary_password, id: newId });
             } else {
                 onSuccess();
                 onClose();
+                if (onContinuerVersContrat && newId) onContinuerVersContrat(newId);
             }
         } catch (error) {
             console.error('Error creating personnel:', error);
@@ -248,9 +249,10 @@ export function AddPersonnelModal({ isOpen, onClose, onSuccess, excludePostes = 
                 title={<div className="flex items-center gap-2"><User className="w-5 h-5 text-primary-end" /><span>{t('personnel.addPersonnel')}</span></div>}
                 open={isOpen}
                 onCancel={handleCloseAfterCredentials}
-                onOk={handleCloseAfterCredentials}
-                okText="J'ai noté ces identifiants"
-                cancelButtonProps={{ style: { display: 'none' } }}
+                okText={onContinuerVersContrat ? 'Continuer : saisir le contrat' : "J'ai noté ces identifiants"}
+                onOk={onContinuerVersContrat ? () => { const id = createdCredentials.id; handleCloseAfterCredentials(); onContinuerVersContrat(id); } : handleCloseAfterCredentials}
+                cancelText="Terminer sans contrat"
+                cancelButtonProps={{ style: onContinuerVersContrat ? {} : { display: 'none' } }}
                 width={520}
             >
                 <div className="py-2">

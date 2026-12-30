@@ -17,7 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import (
-    Admin, Caissier, ComptableFinancier, ComptableMatiere, Conge, Contrat, CreneauPlanning, Creneau,
+    jours_ouvrables, Admin, Caissier, ComptableFinancier, ComptableMatiere, Conge, Contrat, CreneauPlanning, Creneau,
     Directeur, FichePaie, Infirmiere, Laborantin, Medecin, MedecinGeneraliste, Pharmacien,
     Receptionniste, ResponsableRH, Statut, StatutConge, StatutContrat, StatutFichePaie, TypeConge,
     TypeContrat, normaliser_statut,
@@ -120,8 +120,11 @@ class ContratSerializer(AvecAgentSerializer):
         debut = attrs.get('date_debut', getattr(instance, 'date_debut', None))
         fin = attrs.get('date_fin', getattr(instance, 'date_fin', None))
         salaire = attrs.get('salaire_base', getattr(instance, 'salaire_base', None))
-        if instance is None or 'personnel_id' in attrs:
-            self.valider_agent(personnel_id, actif=False)
+        agent = self.valider_agent(personnel_id, actif=False) if (instance is None or 'personnel_id' in attrs) \
+            else trouver_agent(personnel_id)
+        if agent is not None and debut and agent.date_embauche and debut < agent.date_embauche:
+            raise serializers.ValidationError({'date_debut': [
+                f"Le contrat ne peut pas commencer avant la date d'embauche ({agent.date_embauche:%d/%m/%Y})."]})
         if type_contrat == TypeContrat.CDI and fin:
             raise serializers.ValidationError({'date_fin': ["Un CDI n'a pas de date de fin."]})
         if type_contrat != TypeContrat.CDI and not fin:
@@ -188,27 +191,35 @@ class ContratViewSet(AgentNommeMixin, viewsets.ModelViewSet):
 # --------------------------------------------------------------------------- congés
 
 def jours_annuels_pris(personnel_id, annee, sauf=None):
+    """Jours ouvrables de congé annuel approuvés dans l'année (un congé à cheval sur deux années est partagé)."""
     debut, fin = datetime.date(annee, 1, 1), datetime.date(annee, 12, 31)
     qs = Conge.objects.filter(personnel_id=personnel_id, type_conge=TypeConge.ANNUEL,
                               statut=StatutConge.APPROUVE, date_debut__lte=fin, date_fin__gte=debut)
     if sauf is not None:
         qs = qs.exclude(pk=sauf.pk)
-    total = 0
-    for conge in qs:
-        total += (min(conge.date_fin, fin) - max(conge.date_debut, debut)).days + 1
-    return total
+    return sum(jours_ouvrables(max(conge.date_debut, debut), min(conge.date_fin, fin)) for conge in qs)
+
+
+def contrat_couvrant(personnel_id, debut, fin):
+    """Le contrat en cours qui couvre toute la période, ou None."""
+    for contrat in Contrat.objects.filter(personnel_id=personnel_id, statut=StatutContrat.EN_COURS,
+                                          date_debut__lte=debut):
+        if contrat.date_fin is None or contrat.date_fin >= fin:
+            return contrat
+    return None
 
 
 class CongeSerializer(AvecAgentSerializer):
     type_conge_libelle = serializers.CharField(source='get_type_conge_display', read_only=True)
     statut_libelle = serializers.CharField(source='get_statut_display', read_only=True)
     nb_jours = serializers.IntegerField(read_only=True)
+    nb_jours_calendaires = serializers.IntegerField(read_only=True)
     personnel_id = serializers.UUIDField(required=False)
 
     class Meta:
         model = Conge
         fields = ['id', 'personnel_id', 'agent', 'type_conge', 'type_conge_libelle', 'date_debut', 'date_fin',
-                  'nb_jours', 'motif', 'statut', 'statut_libelle', 'demande_par_id', 'decide_par_id',
+                  'nb_jours', 'nb_jours_calendaires', 'motif', 'statut', 'statut_libelle', 'demande_par_id', 'decide_par_id',
                   'date_decision', 'commentaire_decision', 'date_creation']
         read_only_fields = ['statut', 'demande_par_id', 'decide_par_id', 'date_decision',
                             'commentaire_decision', 'date_creation']
@@ -224,6 +235,11 @@ class CongeSerializer(AvecAgentSerializer):
             self.valider_agent(personnel_id, actif=False)
         if debut and fin and fin < debut:
             raise serializers.ValidationError({'date_fin': ["La date de fin précède la date de début."]})
+        if debut and fin and contrat_couvrant(personnel_id, debut, fin) is None:
+            raise serializers.ValidationError({'date_debut': [
+                "Pas de congé hors contrat : l'agent n'a pas de contrat en cours qui couvre ces dates."]})
+        if debut and fin and jours_ouvrables(debut, fin) == 0:
+            raise serializers.ValidationError({'date_fin': ["Ces dates ne comptent aucun jour ouvrable."]})
         chevauchement = Conge.objects.filter(
             personnel_id=personnel_id, statut__in=[StatutConge.DEMANDE, StatutConge.APPROUVE],
             date_debut__lte=fin, date_fin__gte=debut)
@@ -294,12 +310,12 @@ class CongeViewSet(AgentNommeMixin, viewsets.ModelViewSet):
             for annee in range(conge.date_debut.year, conge.date_fin.year + 1):
                 debut = max(conge.date_debut, datetime.date(annee, 1, 1))
                 fin = min(conge.date_fin, datetime.date(annee, 12, 31))
-                demandes = (fin - debut).days + 1
+                demandes = jours_ouvrables(debut, fin)
                 pris = jours_annuels_pris(conge.personnel_id, annee)
                 if pris + demandes > droit:
                     return Response({'detail': (
-                        f"Droit annuel dépassé pour {annee} : {pris} jour(s) déjà pris, {demandes} demandé(s), "
-                        f"droit de {droit} jours.")}, status=status.HTTP_400_BAD_REQUEST)
+                        f"Droit annuel dépassé pour {annee} : {pris} jour(s) ouvrable(s) déjà pris, {demandes} "
+                        f"demandé(s), droit de {droit} jours ouvrables (dimanches et jours fériés non comptés).")}, status=status.HTTP_400_BAD_REQUEST)
         conge.statut = statut_final
         conge.decide_par_id = identifiant_appelant(request) or None
         conge.date_decision = timezone.now()
@@ -343,7 +359,7 @@ class CongeViewSet(AgentNommeMixin, viewsets.ModelViewSet):
             return Response({'annee': ["Année invalide."]}, status=status.HTTP_400_BAD_REQUEST)
         droit = jours_conges_annuels()
         pris = jours_annuels_pris(personnel_id, annee)
-        return Response({'personnel_id': personnel_id, 'annee': annee, 'droit': droit,
+        return Response({'personnel_id': personnel_id, 'annee': annee, 'droit': droit, 'unite': 'jours ouvrables',
                          'pris': pris, 'restant': max(0, droit - pris)})
 
 

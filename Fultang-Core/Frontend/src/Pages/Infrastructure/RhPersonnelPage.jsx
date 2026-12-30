@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Table, Tag, Input, Select, message, Button, Tooltip, Badge } from 'antd';
-import { UserPlus, Search, FileText, Edit3, Briefcase } from 'lucide-react';
+import { Table, Tag, Input, Select, message, Button, Tooltip, Badge, Modal } from 'antd';
+import { UserPlus, Search, FileText, Edit3, Briefcase, Trash2 } from 'lucide-react';
+import { formatApiError } from '../../Utils/formatApiError.js';
 import { DossierRhModal } from './DossierRhModal.jsx';
 import { CustomDashboard } from '../../GlobalComponents/CustomDashboard.jsx';
 import { infrastructureRhNavLink } from './infrastructureNavLink.js';
 import { RhNavBar } from './RhNavBar.jsx';
-import { getAllPersonnel } from '../../services/personnelApi.js';
+import { deletePersonnel, getAllPersonnel } from '../../services/personnelApi.js';
 import { getAllServices } from '../../services/servicesApi.js';
 import { AddPersonnelModal } from '../AdminViews/Personnel/AddPersonnelModal.jsx';
 import { EditPersonnelModal } from '../AdminViews/Personnel/EditPersonnelModal.jsx';
@@ -28,6 +29,36 @@ export function RhPersonnelPage() {
     const [papiersOpen, setPapiersOpen] = useState(false);
     const [dossierOpen, setDossierOpen] = useState(false);
     const [selected, setSelected] = useState(null);
+
+    const [ouvrirDossierDe, setOuvrirDossierDe] = useState(null);
+
+    // Après l'ajout d'un agent, « Continuer : saisir le contrat » ouvre son dossier RH (recette du 29/12).
+    useEffect(() => {
+        if (!ouvrirDossierDe) return;
+        const agent = personnel.find((p) => String(p.id) === String(ouvrirDossierDe));
+        if (agent) {
+            setSelected(agent);
+            setDossierOpen(true);
+            setOuvrirDossierDe(null);
+        }
+    }, [ouvrirDossierDe, personnel]);
+
+    const supprimer = (agent) => {
+        Modal.confirm({
+            title: `Supprimer le compte de ${agent.prenom} ${agent.nom} ?`,
+            content: "Le compte, ses contrats, congés, créneaux et primes disparaissent. Un agent qui a des fiches de paie validées ne se supprime pas : changez plutôt son statut (Licencié, Retraité).",
+            okText: 'Supprimer', okButtonProps: { danger: true }, cancelText: 'Annuler',
+            onOk: async () => {
+                try {
+                    await deletePersonnel(agent.id);
+                    message.success(`Compte de ${agent.prenom} ${agent.nom} supprimé.`);
+                    load();
+                } catch (e) {
+                    message.error(formatApiError(e, "Le compte n'a pas été supprimé."));
+                }
+            },
+        });
+    };
 
     const load = async () => {
         setLoading(true);
@@ -124,6 +155,13 @@ export function RhPersonnelPage() {
                             <Edit3 className="w-4 h-4" />
                         </button>
                     </Tooltip>
+                    <Tooltip title="Supprimer le compte">
+                        <button type="button" onClick={() => supprimer(r)}
+                            className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                            aria-label="Supprimer">
+                            <Trash2 className="w-4 h-4" />
+                        </button>
+                    </Tooltip>
                 </div>
             ),
         },
@@ -177,6 +215,7 @@ export function RhPersonnelPage() {
                     onSuccess={() => { setAddOpen(false); load(); }}
                     excludePostes={POSTES_RESERVES_RH}
                     enablePapiers
+                    onContinuerVersContrat={(id) => { load(); setOuvrirDossierDe(id); }}
                 />
                 {selected && (
                     <EditPersonnelModal

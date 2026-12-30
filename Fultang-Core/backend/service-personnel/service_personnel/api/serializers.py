@@ -527,6 +527,18 @@ class PrimeSerializer(serializers.ModelSerializer):
             'montant_fcfa', 'motif', 'date_debut', 'date_fin',
         ]
 
+    def validate(self, attrs):
+        """Une prime est un montant mensuel versé avec la paie de chaque mois de sa période (Sprint 2)."""
+        instance = self.instance
+        montant = attrs.get('montant_fcfa', getattr(instance, 'montant_fcfa', None))
+        debut = attrs.get('date_debut', getattr(instance, 'date_debut', None))
+        fin = attrs.get('date_fin', getattr(instance, 'date_fin', None))
+        if montant is not None and montant <= 0:
+            raise serializers.ValidationError({'montant_fcfa': ["Le montant doit être positif."]})
+        if debut and fin and fin < debut:
+            raise serializers.ValidationError({'date_fin': ["La date de fin précède la date de début."]})
+        return attrs
+
 
 class DocumentPersonnelSerializer(serializers.ModelSerializer):
     nom_fichier = serializers.SerializerMethodField()

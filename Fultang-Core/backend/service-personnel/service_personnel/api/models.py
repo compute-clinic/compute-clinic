@@ -406,6 +406,22 @@ class Contrat(models.Model):
         return f"{self.type_contrat} {self.personnel_id} depuis {self.date_debut}"
 
 
+# Jours fériés fixes au Cameroun (jour, mois) ; les fêtes mobiles (Pâques, Ascension, fêtes musulmanes)
+# ne sont pas comptées : à ajouter si le RH le demande.
+JOURS_FERIES_FIXES = {(1, 1), (11, 2), (1, 5), (20, 5), (15, 8), (25, 12)}
+
+
+def jours_ouvrables(debut, fin):
+    """Jours ouvrables de debut à fin inclus : tous les jours sauf le dimanche et les jours fériés fixes."""
+    import datetime as _dt
+    total, jour = 0, debut
+    while jour <= fin:
+        if jour.weekday() != 6 and (jour.day, jour.month) not in JOURS_FERIES_FIXES:
+            total += 1
+        jour += _dt.timedelta(days=1)
+    return total
+
+
 class TypeConge(models.TextChoices):
     ANNUEL = 'ANNUEL', 'Congé annuel'
     MALADIE = 'MALADIE', 'Congé maladie'
@@ -442,6 +458,11 @@ class Conge(models.Model):
 
     @property
     def nb_jours(self):
+        """Jours ouvrables du congé : ni les dimanches ni les jours fériés fixes ne comptent."""
+        return jours_ouvrables(self.date_debut, self.date_fin)
+
+    @property
+    def nb_jours_calendaires(self):
         return (self.date_fin - self.date_debut).days + 1
 
 

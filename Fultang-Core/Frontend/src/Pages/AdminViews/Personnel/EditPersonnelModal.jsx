@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Modal, message } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { BACKEND_STATUTS, POSTE_CATEGORIES } from '../../../constants/personnelPostes.js';
-import { categorieDuPoste, serviceImpose } from '../../../constants/regleFormulairePersonnel.js';
+import { BACKEND_STATUTS, POSTE_CATEGORIES, MEDICAL_SPECIALITES, buildPostesOptions } from '../../../constants/personnelPostes.js';
+import { POSTES_DIRECTION, categorieDuPoste, serviceImpose } from '../../../constants/regleFormulairePersonnel.js';
+import { formatApiError } from '../../../Utils/formatApiError.js';
 import { User } from 'lucide-react';
-import { updatePersonnel } from '../../../services/personnelApi';
+import { changerPostePersonnel, updatePersonnel } from '../../../services/personnelApi';
 import { getAllServices } from '../../../services/servicesApi';
 import { isValidPhone, phoneErrorMessage } from '../../../Utils/phoneValidation.js';
 
@@ -19,8 +20,11 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
 
     const [formData, setFormData] = useState({
         nom: '', prenom: '', date_naissance: '', email: '',
-        contact: '', poste: '', statut: '', service: '', adresse: ''
+        contact: '', poste: '', statut: '', service: '', adresse: '', specialite: ''
     });
+    // Postes qu'un agent ordinaire peut prendre (promotion, correction) ; un compte de direction garde le sien.
+    const POSTES_ORDINAIRES = buildPostesOptions(t).filter((p) => !POSTES_DIRECTION.includes(p.value));
+    const posteModifiable = personnel && !POSTES_DIRECTION.includes(personnel.poste);
 
     const POSTES = [
         { value: 'receptioniste', label: t('personnel.positions.receptioniste') },
@@ -52,7 +56,8 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                 poste: personnel.poste || '',
                 statut: personnel.statut || 'Actif',
                 service: personnel.service || '',
-                adresse: personnel.adresse || ''
+                adresse: personnel.adresse || '',
+                specialite: personnel.specialite || '',
             });
         }
     }, [personnel]);
@@ -85,47 +90,80 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleSubmit = async () => {
-        if (!validateForm()) return;
+    const libelleService = (id) => services.find((x) => String(x.id) === String(id))?.nom_service || 'aucun';
+    const libellePoste = (code) => POSTES_ORDINAIRES.find((p) => p.value === code)?.label
+        || POSTES.find((p) => p.value === code)?.label || code;
 
+    /** Les changements, en phrases, pour la confirmation (recette du 29/12 : rien ne s'enregistre sans confirmer). */
+    const changements = () => {
+        const liste = [];
+        const comparer = (cle, libelle, avant, apres) => {
+            if (String(avant ?? '') !== String(apres ?? '')) liste.push(`${libelle} : « ${avant || '—'} » → « ${apres || '—'} »`);
+        };
+        comparer('nom', 'Nom', personnel.nom, formData.nom.trim());
+        comparer('prenom', 'Prénom', personnel.prenom, formData.prenom.trim());
+        comparer('email', 'E-mail', personnel.email, formData.email.trim());
+        comparer('contact', 'Téléphone', personnel.contact, formData.contact.trim());
+        comparer('date_naissance', 'Date de naissance', personnel.date_naissance, formData.date_naissance);
+        comparer('adresse', 'Adresse', personnel.adresse, formData.adresse.trim());
+        comparer('statut', 'Statut', personnel.statut, formData.statut);
+        if (formData.poste !== personnel.poste) liste.push(`Poste : « ${libellePoste(personnel.poste)} » → « ${libellePoste(formData.poste)} » (le dossier, les contrats et les papiers sont gardés)`);
+        const serviceFige = serviceImpose(formData.poste, services);
+        const serviceApres = serviceFige ? serviceFige.id : formData.service;
+        if (String(personnel.service ?? '') !== String(serviceApres ?? '')) liste.push(`Service : « ${libelleService(personnel.service)} » → « ${libelleService(serviceApres)} »`);
+        return liste;
+    };
+
+    const enregistrer = async () => {
         setLoading(true);
         try {
+            if (formData.poste !== personnel.poste) {
+                await changerPostePersonnel(personnel.id, {
+                    poste: formData.poste,
+                    ...(formData.poste === 'medecin' && formData.specialite ? { specialite: formData.specialite } : {}),
+                });
+            }
             const dataToSend = {
                 nom: formData.nom.trim(),
                 prenom: formData.prenom.trim(),
                 date_naissance: formData.date_naissance,
                 email: formData.email.trim(),
                 contact: formData.contact.trim(),
-                poste: formData.poste,
                 statut: formData.statut
             };
-
             // Compte de direction : service Administration imposé (même règle que l'ajout, P2).
             const serviceFige = serviceImpose(formData.poste, services);
             const serviceEnvoye = serviceFige ? serviceFige.id : formData.service;
-            if (serviceEnvoye && serviceEnvoye !== '') {
-                dataToSend.service = parseInt(serviceEnvoye, 10);
-            } else {
-                dataToSend.service = null;  // Explicitement null si pas de service
-            }
-
+            dataToSend.service = serviceEnvoye && serviceEnvoye !== '' ? parseInt(serviceEnvoye, 10) : null;
             if (formData.adresse && formData.adresse.trim()) {
                 dataToSend.adresse = formData.adresse.trim();
             }
-
-            console.log('Updating personnel with:', dataToSend);  // Debug
-
             await updatePersonnel(personnel.id, dataToSend);
-            message.success(t('personnel.updateSuccess'));
+            message.success(`Fiche de ${formData.prenom} ${formData.nom} enregistrée.`);
             onSuccess();
             onClose();
         } catch (error) {
-            console.error('Error updating personnel:', error);
-            const errorMsg = error.response?.data?.detail || error.response?.data?.erreurs || 'Error';
-            message.error(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));
+            message.error(formatApiError(error, "La modification n'a pas été enregistrée."));
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleSubmit = () => {
+        if (!validateForm()) return;
+        const liste = changements();
+        if (liste.length === 0) {
+            message.info('Aucune modification à enregistrer.');
+            return;
+        }
+        Modal.confirm({
+            title: `Enregistrer les modifications de ${personnel.prenom} ${personnel.nom} ?`,
+            width: 560,
+            content: <ul className="list-disc pl-5 mt-2 text-sm">{liste.map((l) => <li key={l}>{l}</li>)}</ul>,
+            okText: 'Enregistrer',
+            cancelText: 'Revenir',
+            onOk: enregistrer,
+        });
     };
 
     return (
@@ -171,14 +209,31 @@ export function EditPersonnelModal({ isOpen, onClose, onSuccess, personnel }) {
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.position')}</label>
-                        {/* Le poste ne change pas par cette fenêtre (il fixe le type de compte) ; la catégorie en découle. */}
-                        <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
-                            {POSTES.find((p) => p.value === formData.poste)?.label || formData.poste || '—'}
-                            <span className="block text-xs text-gray-500">
-                                {POSTE_CATEGORIES[categorieDuPoste(formData.poste)]?.label || ''}
-                            </span>
-                        </div>
+                        {posteModifiable ? (
+                            <select name="poste" value={formData.poste} onChange={handleChange}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                {POSTES_ORDINAIRES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                            </select>
+                        ) : (
+                            <div className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700">
+                                {libellePoste(formData.poste) || '—'}
+                            </div>
+                        )}
+                        <span className="block text-xs text-gray-500 mt-1">
+                            {POSTE_CATEGORIES[categorieDuPoste(formData.poste)]?.label || ''}
+                            {posteModifiable && formData.poste !== personnel?.poste ? ' · changement de poste : le dossier est gardé' : ''}
+                        </span>
                     </div>
+                    {formData.poste === 'medecin' && personnel?.poste !== 'medecin' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Spécialité</label>
+                            <select name="specialite" value={formData.specialite} onChange={handleChange}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <option value="">Médecine Générale</option>
+                                {MEDICAL_SPECIALITES.map((x) => <option key={x} value={x}>{x}</option>)}
+                            </select>
+                        </div>
+                    )}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">{t('personnel.status')}</label>
                         <select name="statut" value={formData.statut} onChange={handleChange}

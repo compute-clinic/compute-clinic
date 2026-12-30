@@ -133,6 +133,12 @@ class ContratTests(BaseRh):
 
 @override_settings(RH_PERMISSIONS_ENFORCED=True, CONGE_JOURS_ANNUELS=18)
 class CongeTests(BaseRh):
+    def setUp(self):
+        super().setUp()
+        for agent in (self.medecin, self.infirmiere):
+            Contrat.objects.create(personnel_id=agent.id_personnel, type_contrat='CDI',
+                                   date_debut=datetime.date(2020, 1, 1), salaire_base=Decimal('300000'))
+
     def demande(self, debut='2026-08-03', fin='2026-08-14', type_conge='ANNUEL', **extra):
         return self.client.post('/api/conges/', {'type_conge': type_conge, 'date_debut': debut, 'date_fin': fin,
                                                  **extra}, format='json')
@@ -143,7 +149,8 @@ class CongeTests(BaseRh):
         self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
         self.assertEqual(reponse.data['personnel_id'], str(self.infirmiere.id_personnel))
         self.assertEqual(reponse.data['statut'], 'DEMANDE')
-        self.assertEqual(reponse.data['nb_jours'], 12)
+        # 3 au 14 août 2026 : 12 jours, dont un dimanche (9 août) → 11 jours ouvrables.
+        self.assertEqual((reponse.data['nb_jours'], reponse.data['nb_jours_calendaires']), (11, 12))
 
     def test_seul_le_rh_approuve(self):
         self.en_tant_que('Infirmier', self.infirmiere.id_personnel)
@@ -169,15 +176,15 @@ class CongeTests(BaseRh):
 
     def test_droit_annuel_controle_a_l_approbation(self):
         self.en_tant_que('ResponsableRH')
-        premier = self.demande(personnel_id=str(self.medecin.id_personnel)).data  # 12 jours
+        premier = self.demande(personnel_id=str(self.medecin.id_personnel)).data  # 11 jours ouvrables
         self.client.post(f"/api/conges/{premier['id']}/approuver/")
         second = self.demande(personnel_id=str(self.medecin.id_personnel), debut='2026-10-01',
-                              fin='2026-10-10').data  # 10 jours : 22 > 18
+                              fin='2026-10-10').data  # 9 jours ouvrables : 20 > 18
         reponse = self.client.post(f"/api/conges/{second['id']}/approuver/")
         self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('Droit annuel', reponse.data['detail'])
         solde = self.client.get(f'/api/conges/solde/?personnel_id={self.medecin.id_personnel}&annee=2026').data
-        self.assertEqual((solde['pris'], solde['restant']), (12, 6))
+        self.assertEqual((solde['pris'], solde['restant']), (11, 7))
 
     def test_annulation_par_l_agent(self):
         self.en_tant_que('Infirmier', self.infirmiere.id_personnel)
@@ -294,3 +301,101 @@ class PaieTests(BaseRh):
         self.assertEqual(donnees['sans_contrat'], 1)  # l'infirmière
         self.en_tant_que('Infirmier')
         self.assertEqual(self.client.get('/api/tableau-rh/').status_code, 403)
+
+
+@override_settings(RH_PERMISSIONS_ENFORCED=True)
+class ReglesDuJalonTests(BaseRh):
+    """Recette du 29/12 : congés sous contrat, jours ouvrables, contrat après l'embauche, poste, chef."""
+
+    def test_pas_de_conge_hors_contrat(self):
+        self.en_tant_que('Infirmier', self.infirmiere.id_personnel)
+        reponse = self.client.post('/api/conges/', {'type_conge': 'ANNUEL', 'date_debut': '2027-02-01',
+                                                    'date_fin': '2027-02-05'}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('hors contrat', str(reponse.data))
+
+    def test_conge_au_dela_de_la_fin_du_cdd_refuse(self):
+        Contrat.objects.create(personnel_id=self.infirmiere.id_personnel, type_contrat='CDD',
+                               date_debut=datetime.date(2026, 1, 1), date_fin=datetime.date(2027, 1, 31),
+                               salaire_base=Decimal('250000'))
+        self.en_tant_que('Infirmier', self.infirmiere.id_personnel)
+        demande = lambda fin: self.client.post('/api/conges/', {'type_conge': 'ANNUEL', 'date_debut': '2027-01-25',
+                                                                'date_fin': fin}, format='json')
+        self.assertEqual(demande('2027-02-03').status_code, 400)
+        self.assertEqual(demande('2027-01-30').status_code, 201)
+
+    def test_jours_ouvrables(self):
+        from .models import jours_ouvrables
+        # 29/12/2026 au 04/01/2027 : 7 jours, moins le dimanche 3 et le 1er janvier → 5.
+        self.assertEqual(jours_ouvrables(datetime.date(2026, 12, 29), datetime.date(2027, 1, 4)), 5)
+
+    def test_contrat_avant_l_embauche_refuse(self):
+        self.en_tant_que('ResponsableRH')
+        reponse = self.client.post('/api/contrats/', {'personnel_id': str(self.medecin.id_personnel),
+                                                      'type_contrat': 'CDI', 'date_debut': '2019-12-01',
+                                                      'salaire_base': '400000'}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("date d'embauche", str(reponse.data))
+
+    def test_changer_de_poste_garde_le_dossier(self):
+        Contrat.objects.create(personnel_id=self.infirmiere.id_personnel, type_contrat='CDI',
+                               date_debut=datetime.date(2020, 1, 1), salaire_base=Decimal('250000'))
+        self.en_tant_que('ResponsableRH')
+        reponse = self.client.post(f'/api/personnel/{self.infirmiere.id_personnel}/changer-poste/',
+                                   {'poste': 'medecin', 'specialite': 'Pédiatrie', 'numero_ordre': 'ON-1'},
+                                   format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual((reponse.data['poste'], reponse.data['id']), ('medecin', str(self.infirmiere.id_personnel)))
+        self.assertFalse(Infirmiere.objects.filter(pk=self.infirmiere.pk).exists())
+        medecin = Medecin.objects.get(pk=self.infirmiere.pk)
+        self.assertEqual((medecin.specialite, medecin.email, medecin.mot_de_passe),
+                         ('Pédiatrie', 'ide@example.test', self.infirmiere.mot_de_passe))
+        self.assertTrue(Contrat.objects.filter(personnel_id=medecin.id_personnel).exists())
+
+    def test_poste_de_direction_refuse_au_changement(self):
+        self.en_tant_que('ResponsableRH')
+        reponse = self.client.post(f'/api/personnel/{self.infirmiere.id_personnel}/changer-poste/',
+                                   {'poste': 'directeur'}, format='json')
+        self.assertIn(reponse.status_code, (400, 403))
+        self.assertTrue(Infirmiere.objects.filter(pk=self.infirmiere.pk).exists())
+
+    def test_le_chef_qui_change_de_service_n_est_plus_chef(self):
+        Service.objects.filter(pk=self.service.pk).update(chef_service_id=self.medecin.id_personnel)
+        self.en_tant_que('ResponsableRH')
+        reponse = self.client.patch(f'/api/personnel/{self.medecin.id_personnel}/',
+                                    {'service': self.autre_service.id_service}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.service.refresh_from_db()
+        self.assertIsNone(self.service.chef_service_id)
+
+    def test_le_chef_qui_change_de_poste_reste_chef(self):
+        Service.objects.filter(pk=self.service.pk).update(chef_service_id=self.infirmiere.id_personnel)
+        self.en_tant_que('ResponsableRH')
+        self.client.post(f'/api/personnel/{self.infirmiere.id_personnel}/changer-poste/', {'poste': 'medecin'},
+                         format='json')
+        self.service.refresh_from_db()
+        self.assertEqual(self.service.chef_service_id, self.infirmiere.id_personnel)
+
+    def test_le_chef_supprime_n_est_plus_chef(self):
+        Service.objects.filter(pk=self.service.pk).update(chef_service_id=self.medecin.id_personnel)
+        self.en_tant_que('ResponsableRH')
+        self.assertEqual(self.client.delete(f'/api/personnel/{self.medecin.id_personnel}/').status_code, 204)
+        self.service.refresh_from_db()
+        self.assertIsNone(self.service.chef_service_id)
+
+
+@override_settings(RH_PERMISSIONS_ENFORCED=True)
+class SuppressionParLeRhTests(BaseRh):
+    def test_le_rh_supprime_un_agent_et_son_dossier(self):
+        Contrat.objects.create(personnel_id=self.infirmiere.id_personnel, type_contrat='CDI',
+                               date_debut=datetime.date(2020, 1, 1), salaire_base=Decimal('250000'))
+        self.en_tant_que('ResponsableRH')
+        self.assertEqual(self.client.delete(f'/api/personnel/{self.infirmiere.id_personnel}/').status_code, 204)
+        self.assertFalse(Contrat.objects.filter(personnel_id=self.infirmiere.id_personnel).exists())
+
+    def test_paie_validee_empeche_la_suppression(self):
+        FichePaie.objects.create(personnel_id=self.infirmiere.id_personnel, periode='2026-11', statut='VALIDEE')
+        self.en_tant_que('ResponsableRH')
+        reponse = self.client.delete(f'/api/personnel/{self.infirmiere.id_personnel}/')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('Licencié', reponse.data['detail'])

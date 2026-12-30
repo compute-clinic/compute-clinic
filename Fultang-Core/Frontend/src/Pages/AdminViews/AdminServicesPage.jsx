@@ -134,7 +134,7 @@ export function AdminServicesPage() {
                         <button
                             onClick={() => handleStats(record)}
                             className="p-2 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-100 transition-colors"
-                            title="Nommer le chef de service"
+                            title="Chef de service"
                         >
                             <Crown className="w-4 h-4" />
                         </button>

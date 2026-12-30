@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { Alert, Input, Segmented, Table, Tag } from 'antd';
+import { Alert, Input, Segmented, Select, Table, Tag } from 'antd';
 import { Briefcase, FileSignature } from 'lucide-react';
 import { RhPageCadre } from './RhPageCadre.jsx';
 import { DossierRhModal } from './DossierRhModal.jsx';
 import { getAllPersonnel } from '../../services/personnelApi.js';
-import { COULEUR_STATUT_CONTRAT, formaterFcfa, getContrats } from '../../services/rhApi.js';
+import { COULEUR_STATUT_CONTRAT, TYPES_CONTRAT, formaterFcfa, getContrats } from '../../services/rhApi.js';
 import { formatApiError } from '../../Utils/formatApiError.js';
 import { getPersonnelPosteLabel } from '../../Utils/personnelUtils.js';
 
@@ -17,6 +17,7 @@ export function RhContratsPage() {
     const [erreur, setErreur] = useState('');
     const [vue, setVue] = useState('tous');
     const [recherche, setRecherche] = useState('');
+    const [typeContrat, setTypeContrat] = useState(null);
     const [dossier, setDossier] = useState(null);
 
     const charger = async () => {
@@ -39,12 +40,13 @@ export function RhContratsPage() {
         const dans30Jours = dayjs().add(30, 'day');
         let liste = agents.map((a) => ({ ...a, contrat: parAgent.get(String(a.id)) || null }));
         if (vue === 'sans') liste = liste.filter((a) => !a.contrat);
+        if (typeContrat) liste = liste.filter((a) => a.contrat?.type_contrat === typeContrat);
         if (vue === 'echeance') liste = liste.filter((a) => a.contrat?.date_fin && dayjs(a.contrat.date_fin).isBefore(dans30Jours));
         const q = recherche.trim().toLowerCase();
         if (q) liste = liste.filter((a) => `${a.nom} ${a.prenom} ${a.matricule}`.toLowerCase().includes(q));
         return liste.sort((x, y) => Number(Boolean(x.contrat)) - Number(Boolean(y.contrat))
             || `${x.nom}`.localeCompare(`${y.nom}`, 'fr'));
-    }, [agents, contrats, vue, recherche]);
+    }, [agents, contrats, vue, recherche, typeContrat]);
 
     const sansContrat = agents.filter((a) => !contrats.some((c) => String(c.personnel_id) === String(a.id))).length;
 
@@ -60,6 +62,8 @@ export function RhContratsPage() {
                 <Segmented value={vue} onChange={setVue} options={[
                     { label: 'Tous', value: 'tous' }, { label: 'Sans contrat', value: 'sans' },
                     { label: 'Échéance sous 30 jours', value: 'echeance' }]} />
+                <Select allowClear placeholder="Tous les types de contrat" style={{ minWidth: 220 }} value={typeContrat}
+                    onChange={setTypeContrat} options={TYPES_CONTRAT} />
                 <Input.Search allowClear placeholder="Nom, prénom ou matricule" style={{ maxWidth: 280 }}
                     onChange={(e) => setRecherche(e.target.value)} />
             </div>

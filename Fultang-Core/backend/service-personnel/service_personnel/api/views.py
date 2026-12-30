@@ -977,8 +977,42 @@ class PersonnelViewSet(viewsets.ViewSet):
             return refus
         if droits_rh_actifs() and str(user.id_personnel) == str(getattr(request.user, 'id', '')):
             return self._refus("Vous ne pouvez pas supprimer votre propre compte.")
+        from .rh_postes import effacer_dossier_rh, refus_de_suppression
+        raison = refus_de_suppression(user.id_personnel)
+        if raison:
+            return Response({"detail": raison}, status=status.HTTP_400_BAD_REQUEST)
+        effacer_dossier_rh(user.id_personnel)
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        summary="Changer le poste d'un agent (promotion, erreur de saisie)",
+        description=("Corps : {\"poste\": \"medecin\", …champs du poste (specialite, grade…)}. L'agent garde son "
+                     "identifiant, son mot de passe, ses papiers, contrats, congés et fiches de paie."),
+    )
+    @action(detail=True, methods=['post'], url_path='changer-poste')
+    def changer_poste(self, request, pk=None):
+        from .rh_postes import PosteRefuse, changer_poste as changer
+        refus = self._refus_si_pas_gestionnaire(request)
+        if refus:
+            return refus
+        user, model = self.get_user_and_model(pk)
+        if not user:
+            return Response({"detail": "Personnel introuvable"}, status=status.HTTP_404_NOT_FOUND)
+        refus = self._refus_si_poste_interdit(request, model)
+        if refus:
+            return refus
+        nouveau_poste = (request.data.get('poste') or '').strip()
+        cible = POSTE_MODEL_MAP.get(nouveau_poste)
+        if cible is not None:
+            refus = self._refus_si_poste_interdit(request, cible)
+            if refus:
+                return refus
+        try:
+            nouveau, modele = changer(user, nouveau_poste, request.data)
+        except PosteRefuse as exc:
+            return Response({"poste": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serialize_personnel(nouveau, modele))
 
     @action(detail=False, methods=['post'], url_path='reset-password')
     def reset_password(self, request):
