@@ -101,13 +101,23 @@ class EtagesEtNumerosTests(BaseRefonte):
         self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('déjà un 2e étage', str(reponse.data))
 
-    def test_ajouter_un_etage_au_dessus_agrandit_le_batiment(self):
+    def test_pas_d_etage_au_dela_des_niveaux(self):
         batiment = self.batiment_valide()
         reponse = self.client.post('/api/etages/', {'batiment': batiment.id, 'numero': 4}, format='json')
-        self.assertEqual(reponse.status_code, status.HTTP_201_CREATED, reponse.data)
-        self.assertEqual(reponse.data['nom'], '4e étage')
-        batiment.refresh_from_db()
-        self.assertEqual(batiment.nb_etages, 5)
+        self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('4 niveau(x)', str(reponse.data))
+
+    def test_seul_le_directeur_change_les_niveaux_d_un_batiment_valide(self):
+        batiment = self.batiment_valide()
+        self.assertEqual(self.client.patch(f'/api/batiments/{batiment.id}/', {'nb_etages': 5}, format='json').status_code, 400)
+        self.en_tant_que('Directeur', DIRECTEUR)
+        reponse = self.client.patch(f'/api/batiments/{batiment.id}/', {'nb_etages': 5}, format='json')
+        self.assertEqual(reponse.status_code, status.HTTP_200_OK, reponse.data)
+        self.assertTrue(Etage.objects.filter(batiment=batiment, numero=4, nom='4e étage').exists())
+        self.creer_salle(batiment.etages.get(numero=4))
+        self.assertEqual(self.client.patch(f'/api/batiments/{batiment.id}/', {'nb_etages': 4}, format='json').status_code, 400)
+        reponse = self.client.patch(f'/api/batiments/{batiment.id}/', {'nb_etages': 5}, format='json')
+        self.assertEqual(reponse.status_code, 200)
 
     def test_numero_de_salle_deduit_de_l_etage(self):
         etage = self.batiment_valide().etages.get(numero=3)
@@ -223,3 +233,59 @@ class LitsTests(BaseRefonte):
         self.occuper()
         totaux = self.client.get('/api/arborescence/').data['totaux']
         self.assertEqual((totaux['lits'], totaux['lits_occupes'], totaux['lits_libres']), (3, 1, 2))
+
+
+@override_settings(INFRA_PERMISSIONS_ENFORCED=True)
+class PlacesOuLitsTests(BaseRefonte):
+    """Le type de salle dit ce qu'elle accueille : lits, places ou ni l'un ni l'autre."""
+
+    def setUp(self):
+        super().setUp()
+        self.etage = self.batiment_valide().etages.get(numero=1)
+        self.attente, _ = TypeSalle.objects.get_or_create(nom="Salle d'attente")
+        self.magasin, _ = TypeSalle.objects.get_or_create(nom="Magasin")
+
+    def test_types_classes_par_nom(self):
+        self.assertEqual((self.type_salle.accueil, self.attente.accueil, self.magasin.accueil),
+                         ('LITS', 'PLACES', 'AUCUN'))
+
+    def test_chambre_capacite_egale_aux_lits(self):
+        salle = self.creer_salle(self.etage, nb_places_total=4, nb_lits=3).data
+        self.assertEqual((salle['nb_places_total'], salle['nb_lits'], salle['nb_lits_libres']), (3, 3, 3))
+        totaux = self.client.get('/api/arborescence/').data['totaux']
+        self.assertEqual((totaux['lits'], totaux['lits_libres']), (3, 3))
+
+    def test_salle_d_attente_a_des_places_sans_lits(self):
+        salle = self.creer_salle(self.etage, type=self.attente.id, nb_places_total=12).data
+        self.assertEqual((salle['nb_places_total'], salle['nb_lits'], salle['lits']), (12, 0, []))
+        self.assertEqual(self.creer_salle(self.etage, type=self.attente.id, nb_places_total=None).status_code, 400)
+
+    def test_magasin_capacite_libre(self):
+        salle = self.creer_salle(self.etage, type=self.magasin.id, nb_places_total=40, unite_capacite='m²').data
+        self.assertEqual((salle['nb_places_total'], salle['unite_capacite'], salle['nb_lits']), (40, 'm²', 0))
+
+    def test_chambre_devenue_salle_d_attente_perd_ses_lits(self):
+        salle = self.creer_salle(self.etage, nb_places_total=2).data
+        reponse = self.client.patch(f"/api/salles/{salle['id']}/", {'type': self.attente.id, 'nb_places_total': 6},
+                                    format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual(reponse.data['lits'], [])
+
+    def test_statuts_de_la_chambre(self):
+        salle = self.creer_salle(self.etage, nb_places_total=2).data
+        url = f"/api/salles/{salle['id']}/"
+        self.assertEqual(self.client.patch(url, {'statut': 'OCCUPEE'}, format='json').status_code, 400)
+        self.en_tant_que('Infirmiere')
+        self.client.post('/api/lits/occuper/', {'salle': salle['id'], 'numero': 1, 'hospitalisation_id': 'h1'}, format='json')
+        self.en_tant_que('Admin')
+        self.assertEqual(self.client.patch(url, {'statut': 'EN_MAINTENANCE'}, format='json').status_code, 400)
+        self.en_tant_que('Infirmiere')
+        self.client.post('/api/lits/liberer/', {'hospitalisation_id': 'h1', 'apres_nettoyage': False}, format='json')
+        self.en_tant_que('Admin')
+        self.assertEqual(self.client.patch(url, {'statut': 'RESERVEE'}, format='json').status_code, 200)
+        self.en_tant_que('Infirmiere')
+        reponse = self.client.post('/api/lits/occuper/', {'salle': salle['id'], 'numero': 1, 'hospitalisation_id': 'h2'},
+                                   format='json')
+        self.assertEqual(reponse.status_code, 409)
+        self.en_tant_que('Admin')
+        self.assertEqual(self.client.patch(url, {'statut': 'DISPONIBLE'}, format='json').data['statut'], 'DISPONIBLE')

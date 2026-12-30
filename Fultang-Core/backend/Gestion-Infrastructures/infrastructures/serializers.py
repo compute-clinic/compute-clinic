@@ -3,8 +3,15 @@ from rest_framework import serializers
 from config.personnel_client import noms_des_services, verifier_service
 from .lits import ajuster_nombre_de_lits, atomique
 from .models import (
-    Batiment, Etage, EtatLit, Lit, Salle, StatutBatiment, TypeBatiment, TypeSalle, libelle_etage,
+    AccueilSalle, Batiment, Etage, EtatLit, Lit, Salle, StatutBatiment, StatutSalle, TypeBatiment, TypeSalle,
+    libelle_etage,
 )
+from config.permissions import droits_infra_actifs, roles_de
+
+
+def est_directeur(context):
+    requete = context.get('request')
+    return not droits_infra_actifs() or bool(roles_de(requete) & {'Directeur', 'PLATFORM_ADMIN'})
 
 
 class TypeBatimentSerializer(serializers.ModelSerializer):
@@ -14,9 +21,11 @@ class TypeBatimentSerializer(serializers.ModelSerializer):
 
 
 class TypeSalleSerializer(serializers.ModelSerializer):
+    accueil_libelle = serializers.CharField(source='get_accueil_display', read_only=True)
+
     class Meta:
         model = TypeSalle
-        fields = '__all__'
+        fields = ['id', 'nom', 'description', 'accueil', 'accueil_libelle']
 
 
 def avec_transaction(methode):
@@ -70,10 +79,15 @@ class BatimentSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
-        if instance is not None and instance.statut == StatutBatiment.VALIDE:
-            if 'nb_etages' in attrs and attrs['nb_etages'] < instance.etages.count():
+        if instance is not None and instance.statut == StatutBatiment.VALIDE and 'nb_etages' in attrs \
+                and attrs['nb_etages'] != instance.nb_etages:
+            # Un bâtiment validé ne gagne ou ne perd des niveaux que sur décision du directeur.
+            if not est_directeur(self.context):
                 raise serializers.ValidationError({'nb_etages': [
-                    "Le bâtiment a déjà plus d'étages : supprimez d'abord les étages vides."]})
+                    "Le nombre de niveaux d'un bâtiment validé est fixé par le directeur."]})
+            if instance.etages.filter(numero__gte=attrs['nb_etages'], salles__isnull=False).exists():
+                raise serializers.ValidationError({'nb_etages': [
+                    "Des étages au-dessus de ce niveau ont des salles : déplacez-les ou supprimez-les d'abord."]})
             if 'code' in attrs and attrs['code'] != instance.code and Salle.objects.filter(
                     etage__batiment=instance).exists():
                 raise serializers.ValidationError({'code': [
@@ -97,6 +111,7 @@ class BatimentSerializer(serializers.ModelSerializer):
             batiment.motif_rejet = ''
             batiment.save(update_fields=['statut', 'motif_rejet'])
         if batiment.statut == StatutBatiment.VALIDE:
+            batiment.etages.filter(numero__gte=batiment.nb_etages, salles__isnull=True).delete()
             creer_etages_manquants(batiment)
         return batiment
 
@@ -133,6 +148,10 @@ class EtageSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'batiment': [
                 f"Le bâtiment « {batiment.nom} » n'est pas validé par le directeur "
                 f"({batiment.get_statut_display().lower()})."]})
+        if numero is not None and not 0 <= numero < batiment.nb_etages:
+            raise serializers.ValidationError({'numero': [
+                f"Le bâtiment « {batiment.nom} » a {batiment.nb_etages} niveau(x) : étages de 0 (rez-de-chaussée) à "
+                f"{batiment.nb_etages - 1}. Pour un niveau de plus, le directeur modifie le bâtiment."]})
         doublon = Etage.objects.filter(batiment=batiment, numero=numero).exclude(pk=getattr(self.instance, 'pk', None))
         if doublon.exists():
             raise serializers.ValidationError({'numero': [
@@ -143,14 +162,6 @@ class EtageSerializer(serializers.ModelSerializer):
                 "Cet étage a des salles : son numéro (qui figure dans leur numéro) ne change pas."]})
         return attrs
 
-    @avec_transaction
-    def create(self, validated_data):
-        etage = super().create(validated_data)
-        batiment = etage.batiment
-        if etage.numero >= batiment.nb_etages:
-            batiment.nb_etages = etage.numero + 1
-            batiment.save(update_fields=['nb_etages'])
-        return etage
 
 
 def prochain_numero_de_salle(etage):
@@ -209,9 +220,11 @@ class SalleSerializer(serializers.ModelSerializer):
             'id', 'code', 'nom', 'type', 'type_nom', 'numero', 'statut', 'etage',
             'etage_numero', 'etage_nom', 'batiment', 'batiment_nom',
             'tarif_journalier', 'nb_places_disponibles', 'nb_lits', 'nb_lits_libres', 'lits',
-            'nb_places_total', 'service', 'service_nom',
+            'nb_places_total', 'service', 'service_nom', 'accueil', 'unite_capacite',
         ]
         read_only_fields = ['nb_places_disponibles']
+
+    accueil = serializers.CharField(source='type.accueil', read_only=True)
 
     def _noms_des_services(self):
         # Une seule lecture au personnel pour toute une liste de salles : le
@@ -234,47 +247,71 @@ class SalleSerializer(serializers.ModelSerializer):
                  'hospitalisation_id': lit.hospitalisation_id or None}
                 for lit in obj.lits.all()]
 
+    # Statuts posés à la main par la direction ; « Occupée » d'une chambre suit ses lits (voir lits.py).
+    STATUTS_FERMES = (StatutSalle.EN_MAINTENANCE, StatutSalle.HORS_SERVICE, StatutSalle.RESERVEE)
+
+    @staticmethod
+    def type_par_defaut():
+        type_salle, _ = TypeSalle.objects.get_or_create(
+            nom="Chambre d'hospitalisation", defaults={"description": "Chambre pour hospitalisation"})
+        return type_salle
+
     def validate(self, attrs):
         instance = self.instance
-        if instance is None and attrs.get('capacite') is None:
-            # Sans capacité, la base refusait la salle : erreur serveur (500) au lieu d'un message.
-            raise serializers.ValidationError({"nb_places_total": ["La capacité (nombre de places) est obligatoire."]})
+        type_salle = attrs.get('type') or getattr(instance, 'type', None) or self.type_par_defaut()
+        attrs['type'] = type_salle
         etage = attrs.get('etage', getattr(instance, 'etage', None))
         if etage is None:
             raise serializers.ValidationError({'etage': ["Choisissez le bâtiment et l'étage de la salle."]})
         if 'etage' in attrs and etage.batiment.statut != StatutBatiment.VALIDE:
             raise serializers.ValidationError({'etage': [
                 f"Le bâtiment « {etage.batiment.nom} » n'est pas validé par le directeur."]})
-        if instance is not None and 'etage' in attrs and attrs['etage'] != instance.etage \
-                and instance.lits.filter(etat=EtatLit.OCCUPE).exists():
+        occupee = instance is not None and instance.lits.filter(etat=EtatLit.OCCUPE).exists()
+        if occupee and 'etage' in attrs and attrs['etage'] != instance.etage:
             raise serializers.ValidationError({'etage': ["Une salle dont un lit est occupé ne change pas d'étage."]})
         if 'service_id' in attrs:
             verifier_service(self.context.get('request'), attrs['service_id'])
-        capacite = attrs.get('capacite', getattr(instance, 'capacite', None))
-        if capacite is not None and capacite < 1:
-            raise serializers.ValidationError({"nb_places_total": ["La capacité est d'au moins une place."]})
-        nb_lits = attrs.get('nb_lits', getattr(instance, 'nb_lits', None))
-        if capacite is not None and nb_lits is not None and nb_lits > capacite:
-            raise serializers.ValidationError(
-                {"nb_lits": ["Le nombre de lits ne peut pas dépasser la capacité totale."]})
-        if nb_lits is not None and nb_lits < 0:
-            raise serializers.ValidationError({"nb_lits": ["Nombre de lits négatif."]})
+
+        # Ce que la salle accueille dépend de son type (recette du 29/12) :
+        # chambre → des lits, capacité = nombre de lits ; attente, consultation… → des places, pas de lits ;
+        # magasin, local technique → ni l'un ni l'autre, une capacité libre avec son unité.
+        if type_salle.accueil == AccueilSalle.LITS:
+            nombre = attrs.get('nb_lits')
+            if nombre is None:
+                nombre = attrs.get('capacite') if instance is None or 'capacite' in attrs else instance.nb_lits
+            if nombre is None or nombre < 1:
+                raise serializers.ValidationError({'nb_lits': [
+                    "Une chambre d'hospitalisation a au moins un lit : indiquez son nombre de lits."]})
+            attrs['nb_lits'] = attrs['capacite'] = nombre
+        else:
+            if occupee:
+                raise serializers.ValidationError({'type': ["Un patient occupe un lit : cette salle reste une chambre."]})
+            capacite = attrs.get('capacite', getattr(instance, 'capacite', None))
+            if type_salle.accueil == AccueilSalle.PLACES and (capacite is None or capacite < 1):
+                raise serializers.ValidationError({"nb_places_total": [
+                    "Indiquez le nombre de places de la salle (au moins une)."]})
+            if type_salle.accueil == AccueilSalle.AUCUN:
+                attrs['capacite'] = capacite if capacite is not None and capacite >= 0 else 0
+            attrs['nb_lits'] = 0
+
+        statut_demande = attrs.get('statut')
+        if statut_demande:
+            if etage.batiment.statut == StatutBatiment.HORS_SERVICE and statut_demande != StatutSalle.HORS_SERVICE:
+                raise serializers.ValidationError({'statut': ["Le bâtiment est hors service : ses salles aussi."]})
+            if occupee and statut_demande in self.STATUTS_FERMES:
+                raise serializers.ValidationError({'statut': [
+                    "Un patient occupe un lit : libérez la salle avant de la fermer ou de la réserver."]})
+            if type_salle.accueil == AccueilSalle.LITS and statut_demande == StatutSalle.OCCUPEE:
+                raise serializers.ValidationError({'statut': [
+                    "Une chambre devient « Occupée » d'elle-même quand tous ses lits sont pris."]})
         return attrs
 
     @avec_transaction
     def create(self, validated_data):
-        if 'type' not in validated_data:
-            type_salle, _ = TypeSalle.objects.get_or_create(
-                nom="Chambre d'hospitalisation",
-                defaults={"description": "Chambre pour hospitalisation"},
-            )
-            validated_data['type'] = type_salle
         etage = validated_data['etage']
         validated_data['numero'] = prochain_numero_de_salle(etage)
         if not validated_data.get('nom'):
             validated_data['nom'] = f"Salle {validated_data['numero']}"
-        if validated_data.get('nb_lits') is None:
-            validated_data['nb_lits'] = validated_data.get('capacite', 1)
         salle = super().create(validated_data)
         ajuster_nombre_de_lits(salle, salle.nb_lits)
         return salle
@@ -282,14 +319,12 @@ class SalleSerializer(serializers.ModelSerializer):
     @avec_transaction
     def update(self, instance, validated_data):
         ancien_etage = instance.etage_id
-        if validated_data.get('nb_lits') is None and 'capacite' in validated_data and instance.nb_lits is None:
-            validated_data['nb_lits'] = validated_data['capacite']
         if 'nom' in validated_data and not validated_data['nom']:
             validated_data['nom'] = f"Salle {instance.numero}"
         salle = super().update(instance, validated_data)
         if salle.etage_id != ancien_etage:
             salle.numero = prochain_numero_de_salle(salle.etage)
             salle.save(update_fields=['numero'])
-        if 'nb_lits' in validated_data or 'capacite' in validated_data:
-            ajuster_nombre_de_lits(salle, salle.nb_lits)
+        # Lits ajustés au type et au nombre demandé ; une chambre rouverte retrouve « Occupée » si elle est pleine.
+        ajuster_nombre_de_lits(salle, salle.nb_lits)
         return salle

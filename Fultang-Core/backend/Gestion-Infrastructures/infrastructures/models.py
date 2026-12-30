@@ -7,9 +7,31 @@ class TypeBatiment(models.Model):
     def __str__(self):
         return self.nom
 
+class AccueilSalle(models.TextChoices):
+    """Ce qu'une salle de ce type accueille (recette du 29/12 : places et lits ne vont pas toujours ensemble)."""
+    LITS = 'LITS', 'Des lits (chambre d\'hospitalisation)'
+    PLACES = 'PLACES', 'Des places (attente, consultation, soins…)'
+    AUCUN = 'AUCUN', 'Ni lits ni places (magasin, local technique) : une capacité libre'
+
+
+def accueil_par_defaut(nom):
+    nom = (nom or '').lower()
+    if 'hospitalisation' in nom or nom.startswith('chambre'):
+        return AccueilSalle.LITS
+    if any(mot in nom for mot in ('magasin', 'stock', 'réserve', 'reserve', 'technique', 'archive')):
+        return AccueilSalle.AUCUN
+    return AccueilSalle.PLACES
+
+
 class TypeSalle(models.Model):
     nom = models.CharField(max_length=100, unique=True)
     description = models.TextField(null=True, blank=True)
+    accueil = models.CharField(max_length=10, choices=AccueilSalle.choices, blank=True, default='')
+
+    def save(self, *args, **kwargs):
+        if not self.accueil:
+            self.accueil = accueil_par_defaut(self.nom)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.nom
@@ -91,6 +113,8 @@ class Salle(models.Model):
     etage = models.ForeignKey(Etage, on_delete=models.CASCADE, related_name='salles')
     service_id = models.IntegerField(null=True, blank=True)
     tarif_journalier = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Unité de la capacité d'une salle sans lits ni places (m², palettes…).
+    unite_capacite = models.CharField(max_length=30, blank=True, default='')
     # Tenu à jour depuis les lits (voir Lit et synchroniser_lits) ; gardé pour les lecteurs existants.
     nb_places_disponibles = models.IntegerField(null=True, blank=True)
 

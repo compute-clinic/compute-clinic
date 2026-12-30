@@ -3,7 +3,7 @@ from django.db import router, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from .models import EtatLit, Lit, Salle, StatutSalle
+from .models import AccueilSalle, EtatLit, Lit, Salle, StatutSalle
 
 
 def atomique():
@@ -19,7 +19,12 @@ class LitIndisponible(Exception):
 
 
 def recalculer_disponibilite(salle):
-    """Places disponibles = lits libres ; une salle sans lit libre passe « Occupée », et revient ensuite."""
+    """Chambre : disponibles = lits libres ; sans lit libre elle passe « Occupée », et revient ensuite.
+    Salle à places ou sans accueil : rien d'automatique (son statut se règle à la main)."""
+    if salle.type.accueil != AccueilSalle.LITS:
+        salle.nb_places_disponibles = salle.capacite if salle.type.accueil == AccueilSalle.PLACES else None
+        salle.save(update_fields=['nb_places_disponibles'])
+        return
     libres = salle.lits.filter(etat=EtatLit.LIBRE).count()
     champs = ['nb_places_disponibles']
     salle.nb_places_disponibles = libres
@@ -68,8 +73,9 @@ def _occuper(salle_id, numero, hospitalisation_id, patient_id):
         return lit  # rejouer la même affectation ne change rien
     if lit.etat != EtatLit.LIBRE:
         raise LitIndisponible(f"Le lit {numero} n'est pas libre ({lit.get_etat_display().lower()}).", 'LIT_OCCUPE')
-    if lit.salle.statut in (StatutSalle.HORS_SERVICE, StatutSalle.EN_MAINTENANCE):
-        raise LitIndisponible("Cette salle est fermée (hors service ou en maintenance).", 'SALLE_FERMEE')
+    if lit.salle.statut in (StatutSalle.HORS_SERVICE, StatutSalle.EN_MAINTENANCE, StatutSalle.RESERVEE):
+        raise LitIndisponible(f"Cette salle n'accueille pas de patient ({lit.salle.get_statut_display().lower()}).",
+                              'SALLE_FERMEE')
     liberer(hospitalisation_id, apres_nettoyage=True)
     lit.etat = EtatLit.OCCUPE
     lit.hospitalisation_id = str(hospitalisation_id)

@@ -900,3 +900,23 @@ Vérifié : infrastructures 92 tests OK (23 nouveaux), suivi médical 6 nouveaux
 
 - **Ajouté** : `Frontend/src/constants/regleFormulairePersonnel.js`
 - **Modifié** : `Pages/AdminViews/Personnel/AddPersonnelModal.jsx`, `EditPersonnelModal.jsx`, `AdminPersonnelPage.jsx`, `AdminHomePage.jsx`, `Pages/Infrastructure/RhServicesPage.jsx`, `Utils/formatApiError.js`, `App.jsx`, `GlobalComponents/AppHeader.jsx`
+
+## 49. Personnel et infrastructures : recette du 30/12, dernières règles du jalon
+
+J'ai traité les remarques de la recette du 30/12 :
+- **Changement de poste** (promotion, erreur de saisie) : `POST /personnel/personnel/<id>/changer-poste/`. Chaque poste étant un modèle à part, l'agent est recréé dans le nouveau modèle avec le **même identifiant** : mot de passe, papiers, contrats, congés, créneaux, primes et fiches de paie le suivent. Les comptes de direction en sont exclus. La fenêtre « Modifier » propose le poste et demande toujours une confirmation qui liste les changements.
+- **Suppression par le RH** : bouton dans sa liste ; le dossier RH part avec l'agent ; refus si l'agent a des fiches de paie validées (on passe alors son statut à « Licencié » ou « Retraité »).
+- **Chef de service** : un chef qui change de service, n'est plus actif ou est supprimé cesse d'être chef (signaux sur les modèles du personnel) ; un changement de poste ne lui retire pas son rôle.
+- **Contrats** : poste choisi dans la liste des postes ; début au plus tôt à la date d'embauche ; filtre par type (stagiaires…) ; après l'ajout d'un agent, « Continuer : saisir le contrat » ouvre son dossier RH.
+- **Congés** : seulement pendant un contrat en cours qui couvre les dates ; décompte en **jours ouvrables** (ni dimanche ni jour férié fixe : 1/1, 11/2, 1/5, 20/5, 15/8, 25/12), affiché avec le nombre de jours calendaires.
+- **Primes** : onglet « Primes » du dossier RH (montant mensuel, motif, période, arrêt) ; une prime entre dans la paie de chaque mois de sa période. Contrôles serveur : montant positif, fin après le début.
+- **Planning** : option « Tous les services ».
+- **Compte RH créé par la commande** : rattaché au service « Administration », comme à l'écran.
+- **Bâtiments** : un étage a un numéro entre 0 et le nombre de niveaux moins un ; le nombre de niveaux d'un bâtiment validé ne change que par le directeur (les étages suivent ; refus si un étage retiré a des salles).
+- **Places et lits** (migration 0008) : chaque type de salle dit ce qu'il accueille. **Lits** (chambre d'hospitalisation) : la capacité est le nombre de lits. **Places** (attente, consultation, soins…) : un nombre de places, aucun lit. **Aucun** (magasin) : une capacité libre avec son unité. Reprise : capacité d'une chambre ramenée à ses lits (A-301 : 4 places pour 3 lits → 3) ; lits retirés des salles qui n'en accueillent pas.
+- **Statuts d'une salle** : « Disponible » et « Occupée » suivent les lits pour une chambre (« Occupée » ne se pose pas à la main) ; « En maintenance », « Hors service », « Réservée » sont posés par la direction et refusés tant qu'un patient occupe un lit ; une salle réservée ou fermée ne reçoit aucun patient ; un bâtiment hors service ferme toutes ses salles.
+
+Vérifié : personnel 161 tests OK, infrastructures 99 OK, lien des lits 8 OK, contrôle par la passerelle vert ; essais réels : nomination du chef par le RH refusée (403), congé du 1er au 7/03/2027 = 6 jours ouvrables, étage 7 d'un bâtiment de 5 niveaux refusé, salle d'attente A-103 créée avec 10 places et sans lit puis supprimée. La panne « 502 » vue chez l'infirmière venait de la base du suivi médical, arrêtée : `docker start fultang-medical-db-server`.
+
+- **Ajouté** : `service_personnel/api/rh_postes.py`, `Gestion-Infrastructures/infrastructures/migrations/0008_types_salle_lits_ou_places.py`
+- **Modifié** : `api/views.py`, `api/models.py`, `api/serializers.py`, `api/rh_views.py`, `api/apps.py`, `api/tests_rh.py`, `api/management/commands/ensure_rh_account.py`, `infrastructures/models.py`, `serializers.py`, `views.py`, `lits.py`, `tests.py`, `tests_refonte.py`, `Frontend/src/Pages/Infrastructure/DossierRhModal.jsx`, `RhPersonnelPage.jsx`, `RhContratsPage.jsx`, `RhPlanningPage.jsx`, `Pages/AdminViews/Personnel/AddPersonnelModal.jsx`, `EditPersonnelModal.jsx`, `AdminServicesPage.jsx`, `AdminChambresPage.jsx`, `Infrastructures/ArborescenceInfrastructures.jsx`, `GlobalComponents/MonProfilModal.jsx`, `services/personnelApi.js`, `services/primesApi.js`

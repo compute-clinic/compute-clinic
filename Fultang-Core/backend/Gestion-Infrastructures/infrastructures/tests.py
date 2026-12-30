@@ -121,8 +121,9 @@ class InfrastructuresAPITests(DansUnEtablissementMixin, APITestCase):
         self.assertEqual(Batiment.objects.count(), 0)
 
     def test_create_etage(self):
+        # Le bâtiment a 2 niveaux (0 et 1) ; le 1er étage existe déjà : on ajoute le rez-de-chaussée.
         data = {
-            'numero': 2,
+            'numero': 0,
             'batiment': self.batiment.id
         }
         response = self.client.post('/api/etages/', data, format='json')
@@ -272,7 +273,8 @@ class ServicesEtArborescenceTests(DansUnEtablissementMixin, APITestCase):
         donnees.pop("nb_places_total")
         reponse = self.client.post("/api/salles/", donnees, format="json")
         self.assertEqual(reponse.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("nb_places_total", reponse.data)
+        # Une chambre d'hospitalisation se compte en lits (recette du 29/12).
+        self.assertIn("nb_lits", reponse.data)
 
     @override_settings(VALIDATE_SERVICE_ID=True)
     def test_drapeau_allume_service_inexistant_refuse(self):
@@ -324,9 +326,9 @@ class ServicesEtArborescenceTests(DansUnEtablissementMixin, APITestCase):
         [salle] = etage["salles"]
         self.assertEqual((batiment["nom"], etage["numero"], salle["numero"]), ("Pavillon A", 1, "101"))
         self.assertEqual(salle["service_nom"], "Maternité")
-        # Salle créée sans lits (directement en base) : places lues dans la salle elle-même.
-        self.assertEqual(reponse.data["totaux"], {"batiments": 1, "etages": 1, "salles": 1, "places": 2,
-                                                  "places_disponibles": 1, "lits": 0, "lits_occupes": 0,
+        # Chambre : elle se compte en lits, pas en places (recette du 29/12) ; créée ici sans lits.
+        self.assertEqual(reponse.data["totaux"], {"batiments": 1, "etages": 1, "salles": 1, "places": 0,
+                                                  "places_disponibles": 0, "lits": 0, "lits_occupes": 0,
                                                   "lits_libres": 0, "batiments_en_attente": 0})
         self.assertEqual(salle["code"], "A-101")
         self.assertTrue(reponse.data["noms_des_services_lus"])

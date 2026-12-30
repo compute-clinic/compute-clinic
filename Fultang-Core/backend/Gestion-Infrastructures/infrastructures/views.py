@@ -323,13 +323,16 @@ class ArborescenceView(APIView):
                         'type': salle.type_id, 'type_nom': salle.type.nom, 'statut': salle.statut,
                         'nb_places_total': salle.capacite, 'nb_places_disponibles': disponibles,
                         'nb_lits': salle.nb_lits,
+                        'accueil': salle.type.accueil, 'unite_capacite': salle.unite_capacite,
                         'service': salle.service_id,
                         'service_nom': (noms.get(int(salle.service_id)) or f"Service #{salle.service_id}")
                         if salle.service_id else "Non affecté",
                     })
                     totaux['salles'] += 1
-                    totaux['places'] += salle.capacite or 0
-                    totaux['places_disponibles'] += disponibles or 0
+                    # Places : salles qui accueillent des places (attente, consultation…) ; une chambre compte ses lits.
+                    if salle.type.accueil == 'PLACES':
+                        totaux['places'] += salle.capacite or 0
+                        totaux['places_disponibles'] += salle.capacite or 0
                     totaux['lits'] += len(lits)
                     totaux['lits_occupes'] += occupes
                     totaux['lits_libres'] += sum(1 for lit in lits if lit.etat == EtatLit.LIBRE)

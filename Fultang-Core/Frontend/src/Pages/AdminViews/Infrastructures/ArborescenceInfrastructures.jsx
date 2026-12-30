@@ -37,7 +37,8 @@ function Tuile({ icone: Icone, libelle, valeur, detail }) {
 
 function CarteSalle({ salle }) {
     const total = salle.nb_places_total || 0;
-    const disponibles = salle.nb_places_disponibles ?? total;
+    const disponibles = (salle.lits || []).length ? salle.lits.filter((l) => l.etat === 'LIBRE').length
+        : (salle.nb_places_disponibles ?? total);
     const statut = STATUTS_SALLE[salle.statut] || { libelle: salle.statut, couleur: 'default' };
     return (
         <div className="rounded-lg border border-gray-200 bg-white p-3 w-52 hover:shadow-md transition-shadow">
@@ -56,13 +57,19 @@ function CarteSalle({ salle }) {
                     ))}
                 </div>
             )}
-            <Tooltip title={`${disponibles} place(s) libre(s) sur ${total}`}>
-                <div className="mt-2">
-                    <Progress percent={total ? Math.round(((total - disponibles) / total) * 100) : 0} size="small"
-                        strokeColor={couleurRemplissage(disponibles, total)} showInfo={false} />
-                    <p className="text-xs text-gray-500">{disponibles} / {total} place(s) libre(s)</p>
-                </div>
-            </Tooltip>
+            {salle.accueil && salle.accueil !== 'LITS' ? (
+                <p className="text-xs text-gray-500 mt-2">
+                    {salle.accueil === 'PLACES' ? `${total} place(s)` : (total ? `Capacité : ${total} ${salle.unite_capacite || ''}` : 'Sans lits ni places')}
+                </p>
+            ) : (
+                <Tooltip title={`${disponibles} lit(s) libre(s) sur ${total}`}>
+                    <div className="mt-2">
+                        <Progress percent={total ? Math.round(((total - disponibles) / total) * 100) : 0} size="small"
+                            strokeColor={couleurRemplissage(disponibles, total)} showInfo={false} />
+                        <p className="text-xs text-gray-500">{disponibles} / {total} lit(s) libre(s)</p>
+                    </div>
+                </Tooltip>
+            )}
         </div>
     );
 }
@@ -116,9 +123,8 @@ export function ArborescenceInfrastructures() {
                 <Tuile icone={Building2} libelle="Bâtiments" valeur={totaux.batiments ?? 0} />
                 <Tuile icone={Layers} libelle="Étages" valeur={totaux.etages ?? 0} />
                 <Tuile icone={BedDouble} libelle="Salles" valeur={totaux.salles ?? 0} />
-                <Tuile icone={BedDouble} libelle={totaux.lits ? 'Lits libres' : 'Places libres'}
-                    valeur={totaux.lits ? `${totaux.lits_libres} / ${totaux.lits}` : `${libres} / ${places}`}
-                    detail={totaux.lits ? `${totaux.lits_occupes} occupé(s)` : (places ? `${Math.round((libres / places) * 100)} % libres` : null)} />
+                <Tuile icone={BedDouble} libelle="Lits libres (chambres)" valeur={`${totaux.lits_libres ?? 0} / ${totaux.lits ?? 0}`}
+                    detail={`${totaux.lits_occupes ?? 0} occupé(s) · ${totaux.places ?? 0} place(s) dans les salles d'accueil`} />
             </div>
             {batiments.map((batiment) => (
                 <section key={batiment.id} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">

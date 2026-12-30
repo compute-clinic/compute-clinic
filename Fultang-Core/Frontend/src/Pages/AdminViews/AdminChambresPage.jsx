@@ -57,6 +57,7 @@ export function AdminChambresPage() {
     const [formBatiment] = Form.useForm();
     const [formEtage] = Form.useForm();
     const batimentDeLaSalle = Form.useWatch('batiment', formSalle);
+    const typeDeLaSalle = Form.useWatch('type', formSalle);
 
     const charger = async () => {
         setChargement(true);
@@ -82,6 +83,10 @@ export function AdminChambresPage() {
     useEffect(() => { charger(); }, []);
 
     const batimentsValides = batiments.filter((b) => b.statut === 'VALIDE');
+    // Ce que la salle accueille dépend de son type : lits (chambre), places (attente…), ou une capacité libre.
+    const typeChoisi = typesSalle.find((t) => t.id === typeDeLaSalle)
+        || typesSalle.find((t) => t.nom === "Chambre d'hospitalisation");
+    const accueil = typeChoisi?.accueil || 'LITS';
     const enAttente = batiments.filter((b) => b.statut === 'DEMANDE');
     const sallesFiltrees = useMemo(() => {
         const q = recherche.trim().toLowerCase();
@@ -97,6 +102,7 @@ export function AdminChambresPage() {
             formSalle.setFieldsValue({
                 batiment: salle.batiment, etage: salle.etage, type: salle.type, nom: salle.nom,
                 nb_places_total: salle.nb_places_total, nb_lits: salle.nb_lits, service: salle.service ?? undefined,
+                unite_capacite: salle.unite_capacite || undefined,
                 tarif_journalier: salle.tarif_journalier ? Number(salle.tarif_journalier) : undefined, statut: salle.statut,
             });
         } else if (batimentsValides.length === 1) {
@@ -109,13 +115,15 @@ export function AdminChambresPage() {
         setEnvoi(true);
         setErreurFormulaire('');
         const corps = {
-            etage: v.etage, type: v.type, nom: v.nom || '', nb_places_total: v.nb_places_total,
-            nb_lits: v.nb_lits ?? v.nb_places_total, service: v.service ?? null,
+            etage: v.etage, type: v.type ?? typeChoisi?.id, nom: v.nom || '', service: v.service ?? null,
             tarif_journalier: v.tarif_journalier ?? null, ...(v.statut ? { statut: v.statut } : {}),
+            ...(accueil === 'LITS' ? { nb_lits: v.nb_lits } : { nb_places_total: v.nb_places_total ?? 0, nb_lits: 0 }),
+            ...(accueil === 'AUCUN' ? { unite_capacite: v.unite_capacite || '' } : {}),
         };
         try {
             const salle = salleOuverte?.id ? await updateChambre(salleOuverte.id, corps) : await createChambre(corps);
-            message.success(salleOuverte?.id ? `Salle ${salle.code} modifiée.` : `Salle ${salle.code} créée avec ${salle.nb_lits} lit(s).`);
+            message.success(salleOuverte?.id ? `Salle ${salle.code} modifiée.`
+                : `Salle ${salle.code} créée${salle.accueil === 'LITS' ? ` avec ${salle.nb_lits} lit(s)` : ''}.`);
             setSalleOuverte(null);
             charger();
         } catch (err) {
@@ -151,7 +159,9 @@ export function AdminChambresPage() {
         { title: 'Bâtiment · étage', render: (_, s) => <span className="text-gray-600 text-sm">{s.batiment_nom} · {s.etage_nom || libelleEtage(s.etage_numero)}</span> },
         { title: 'Type', dataIndex: 'type_nom' },
         { title: 'Service', dataIndex: 'service_nom', render: (n, s) => (s.service ? <Tag color="blue">{n}</Tag> : <Tag>Non affectée</Tag>) },
-        { title: 'Lits', render: (_, s) => (
+        { title: 'Lits ou places', render: (_, s) => (s.accueil && s.accueil !== 'LITS'
+            ? <span className="text-sm text-gray-600">{s.accueil === 'PLACES' ? `${s.nb_places_total} place(s)` : (s.nb_places_total ? `${s.nb_places_total} ${s.unite_capacite || ''}` : '—')}</span>
+            : (
             <Space size={2} wrap>
                 {(s.lits || []).map((l) => (
                     <Tooltip key={l.id} title={`Lit ${l.numero} : ${ETATS_LIT[l.etat]?.libelle}`}>
@@ -160,7 +170,7 @@ export function AdminChambresPage() {
                 ))}
                 <span className="text-xs text-gray-500 ml-1">{s.nb_lits_libres}/{s.nb_lits || 0} libre(s)</span>
             </Space>
-        ) },
+        )) },
         { title: 'Statut', dataIndex: 'statut', render: (st) => <Tag color={{ DISPONIBLE: 'green', OCCUPEE: 'red', EN_MAINTENANCE: 'gold', HORS_SERVICE: 'default', RESERVEE: 'purple' }[st]}>{st?.replace('_', ' ').toLowerCase()}</Tag> },
         { title: 'Tarif / jour', dataIndex: 'tarif_journalier', render: (t) => (t ? `${Number(t).toLocaleString('fr-FR')} FCFA` : '—') },
         { title: '', key: 'actions', width: 100, render: (_, s) => (
@@ -408,22 +418,36 @@ export function AdminChambresPage() {
                                 .map((e) => ({ value: e.id, label: e.nom || libelleEtage(e.numero) }))} />
                     </Form.Item>
                     <Form.Item name="type" label="Type de salle">
-                        <Select allowClear placeholder="Chambre d'hospitalisation" options={typesSalle.map((t) => ({ value: t.id, label: t.nom }))} />
+                        <Select allowClear placeholder="Chambre d'hospitalisation"
+                            options={typesSalle.map((t) => ({ value: t.id, label: `${t.nom} — ${{ LITS: 'lits', PLACES: 'places', AUCUN: 'capacité libre' }[t.accueil] || ''}` }))} />
                     </Form.Item>
                     <Form.Item name="nom" label="Nom (facultatif)">
                         <Input placeholder="Par défaut : Salle 301" />
                     </Form.Item>
-                    <Form.Item name="nb_places_total" label="Capacité (places)" rules={[
-                        { required: true, message: 'La capacité est obligatoire : combien de patients la salle accueille-t-elle ?' },
-                        { type: 'number', min: 1, message: "La capacité est d'au moins une place." }]}>
-                        <InputNumber className="w-full" min={1} />
-                    </Form.Item>
-                    <Form.Item name="nb_lits" label="Nombre de lits" dependencies={['nb_places_total']}
-                        extra="Par défaut, un lit par place." rules={[({ getFieldValue }) => ({
-                            validator: (_, v) => (v == null || v <= (getFieldValue('nb_places_total') || 0)
-                                ? Promise.resolve() : Promise.reject(new Error('Pas plus de lits que de places.'))) })]}>
-                        <InputNumber className="w-full" min={0} />
-                    </Form.Item>
+                    {accueil === 'LITS' && (
+                        <Form.Item name="nb_lits" label="Nombre de lits" extra="Une chambre se compte en lits : sa capacité est son nombre de lits."
+                            rules={[{ required: true, message: "Indiquez le nombre de lits de la chambre." },
+                                { type: 'number', min: 1, message: 'Au moins un lit.' }]}>
+                            <InputNumber className="w-full" min={1} />
+                        </Form.Item>
+                    )}
+                    {accueil === 'PLACES' && (
+                        <Form.Item name="nb_places_total" label="Nombre de places" extra="Salle sans lits (attente, consultation, soins…)."
+                            rules={[{ required: true, message: 'Indiquez le nombre de places de la salle.' },
+                                { type: 'number', min: 1, message: 'Au moins une place.' }]}>
+                            <InputNumber className="w-full" min={1} />
+                        </Form.Item>
+                    )}
+                    {accueil === 'AUCUN' && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <Form.Item name="nb_places_total" label="Capacité (facultatif)">
+                                <InputNumber className="w-full" min={0} />
+                            </Form.Item>
+                            <Form.Item name="unite_capacite" label="Unité">
+                                <Input placeholder="m², palettes…" />
+                            </Form.Item>
+                        </div>
+                    )}
                     <Form.Item name="service" label="Service">
                         <Select allowClear placeholder="Non affectée" showSearch optionFilterProp="label"
                             options={services.map((s) => ({ value: Number(getServiceId(s)), label: s.nom_service }))} />
@@ -432,9 +456,11 @@ export function AdminChambresPage() {
                         <InputNumber className="w-full" min={0} step={500} />
                     </Form.Item>
                     {salleOuverte?.id && (
-                        <Form.Item name="statut" label="Statut">
+                        <Form.Item name="statut" label="Statut" className="col-span-2"
+                            extra={accueil === 'LITS' ? "« Occupée » est automatique quand tous les lits sont pris. Maintenance, hors service et réservée sont refusés tant qu'un patient occupe un lit." : ''}>
                             <Select options={[{ value: 'DISPONIBLE', label: 'Disponible' }, { value: 'EN_MAINTENANCE', label: 'En maintenance' },
-                                { value: 'HORS_SERVICE', label: 'Hors service' }, { value: 'RESERVEE', label: 'Réservée' }, { value: 'OCCUPEE', label: 'Occupée' }]} />
+                                { value: 'HORS_SERVICE', label: 'Hors service' }, { value: 'RESERVEE', label: 'Réservée (aucun nouveau patient)' },
+                                ...(accueil === 'LITS' ? [] : [{ value: 'OCCUPEE', label: 'Occupée' }])]} />
                         </Form.Item>
                     )}
                 </Form>
@@ -452,8 +478,9 @@ export function AdminChambresPage() {
                     <Form.Item name="type" label="Type" rules={[{ required: true, message: 'Type obligatoire' }]}>
                         <Select options={typesBatiment.map((t) => ({ value: t.id, label: t.nom }))} />
                     </Form.Item>
-                    <Form.Item name="nb_etages" label="Nombre de niveaux" extra="Rez-de-chaussée compris" rules={[{ required: true, message: 'Obligatoire' }]}>
-                        <InputNumber className="w-full" min={1} max={60} />
+                    <Form.Item name="nb_etages" label="Nombre de niveaux" rules={[{ required: true, message: 'Obligatoire' }]}
+                        extra={batimentOuvert?.statut === 'VALIDE' ? (estDirecteur ? 'Les étages suivent ce nombre.' : 'Fixé par le directeur pour un bâtiment validé.') : 'Rez-de-chaussée compris'}>
+                        <InputNumber className="w-full" min={1} max={60} disabled={batimentOuvert?.statut === 'VALIDE' && !estDirecteur} />
                     </Form.Item>
                     <Form.Item name="date_construction" label="Date de construction" rules={[{ required: true, message: 'Obligatoire' }]}>
                         <DatePicker className="w-full" format="DD/MM/YYYY" />
@@ -468,9 +495,9 @@ export function AdminChambresPage() {
                     <Form.Item name="batiment" label="Bâtiment validé" rules={[{ required: true, message: 'Choisissez le bâtiment' }]}>
                         <Select options={batimentsValides.map((b) => ({ value: b.id, label: `${b.code} — ${b.nom}` }))} />
                     </Form.Item>
-                    <Form.Item name="numero" label="Numéro de niveau" extra="0 = rez-de-chaussée, -1 = sous-sol. Un numéro par bâtiment."
-                        rules={[{ required: true, message: 'Numéro obligatoire' }]}>
-                        <InputNumber className="w-full" min={-5} max={60} />
+                    <Form.Item name="numero" label="Numéro de niveau" rules={[{ required: true, message: 'Numéro obligatoire' }]}
+                        extra="0 = rez-de-chaussée ; au plus le nombre de niveaux du bâtiment moins un. Un niveau de plus : le directeur modifie le bâtiment.">
+                        <InputNumber className="w-full" min={0} max={60} />
                     </Form.Item>
                     <Form.Item name="nom" label="Nom (facultatif)"><Input placeholder="Par défaut : 2e étage" /></Form.Item>
                 </Form>
